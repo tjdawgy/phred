@@ -2,7 +2,7 @@
 // "Check-ins" screen listing the last 14 days (tap any entry to edit or add).
 import { useEffect, useState } from 'react';
 import { db, type Checkin, type CheckinKind } from '../db';
-import { checkinDateFor, KIND_TITLE, promptDue, summaryText } from '../checkins/checkins';
+import { checkinDateFor, checkinStatusText, KIND_TITLE, promptDue, summaryText } from '../checkins/checkins';
 import { checkinsOn, useCheckinsVersion } from '../checkins/store';
 import { navigate } from '../router';
 import { ChevronRight } from '../ui/icons';
@@ -35,10 +35,24 @@ function useCurrentCheckins(version: number) {
   return { now, morningDate, nightDate, morning: find(rows, morningDate, 'morning'), night: find(rows, nightDate, 'night') };
 }
 
-/** Today: a prompt card while a check-in is due and not done. */
+/** Today: a prompt card while a check-in is due and not done; otherwise a slim status row (→ Check-ins). */
 export function CheckinPrompts({ version }: { version: number }) {
   const c = useCurrentCheckins(version);
   if (!c) return null;
+  const status = checkinStatusText(c.now, !!c.morning, !!c.night);
+  if (status)
+    return (
+      <section className="card small status-row">
+        <button className="workout" onClick={() => navigate({ name: 'checkins' })}>
+          <span className="one-line">
+            <span className="label">Check-ins</span> <span className="status-text">{status}</span>
+          </span>
+          <span className="chevron">
+            <ChevronRight />
+          </span>
+        </button>
+      </section>
+    );
   return (
     <>
       {!c.morning && promptDue('morning', c.now) && (

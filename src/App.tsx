@@ -8,6 +8,8 @@ import { Goals } from './screens/Goals';
 import { Health } from './screens/Health';
 import { Settings } from './screens/Settings';
 import { Supplements } from './screens/Supplements';
+import { SupplementEditor } from './screens/SupplementEditor';
+import { SupplementItems } from './screens/SupplementItems';
 import { TabBar } from './screens/TabBar';
 import { Today } from './screens/Today';
 import { Training } from './screens/Training';
@@ -41,6 +43,8 @@ function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync
   if (p.name === 'checkins') return <CheckinsScreen />;
   if (p.name === 'checkin') return <CheckinScreen key={`${p.kind}/${p.date ?? ''}`} kind={p.kind} date={p.date} />;
   if (p.name === 'weight') return <WeightDetail />;
+  if (p.name === 'items') return <SupplementItems />;
+  if (p.name === 'item') return <SupplementEditor key={p.id} id={p.id} />;
   if (p.name === 'water') return <WaterDetail version={sync.version} />;
   if (p.name === 'caffeine') return <CaffeineDetail version={sync.version} />;
   return <WorkoutDetail id={p.id} version={sync.version} />;

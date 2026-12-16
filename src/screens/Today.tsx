@@ -1,5 +1,6 @@
 // Today tab (D46): a compact snapshot. Greeting, sync status, gear → Settings,
-// the backup banner, Readiness, a check-in prompt when due, then small tiles
+// the backup banner, Readiness, a check-in prompt when due (else a slim status
+// row), the Supplements tile, then small tiles
 // that open their tabs (Water and Caffeine keep "+ Add").
 import { useState, type ReactNode } from 'react';
 import { agoShort, type SyncController } from '../coros/useSync';
@@ -8,6 +9,7 @@ import { CHECKIN_MAX, CHECKIN_POINTS, checkinAdjustment, computeReadiness, hours
 import { goTab, navigate, type Tab } from '../router';
 import { LogCards } from './LogCards';
 import { WeightTile } from './Weight';
+import { SupplementsTile } from './Supplements';
 import { BackupBanner } from './BackupSection';
 import { greeting, longDate, whenLabel, type TodayData } from '../today/model';
 import { useTodayData } from '../today/useTodayData';
@@ -60,6 +62,7 @@ function Cards({ data, version }: { data: TodayData; version: number }) {
         needsCheckin={checkinAdjustment(data.morning?.answers) == null}
       />
       <CheckinPrompts version={version} />
+      <SupplementsTile version={version} />
       <div className="tile-grid">
         <LogCards version={version} tiles />
         <SleepTile data={data} />

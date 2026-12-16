@@ -1200,3 +1200,197 @@ textarea.text.note {
 .food-cards .card {
   margin-bottom: 0;
 }
+
+/* Today: check-in status row (when no prompt card is due) */
+.status-row .label {
+  margin-right: var(--space-2);
+}
+.status-text {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Supplements (D41–D45) */
+.wide-tile {
+  margin-bottom: var(--space-3);
+}
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.date-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.date-control .icon-button:disabled {
+  opacity: 0.3;
+}
+.date-label {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+.date-label input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  font-size: 16px;
+}
+.dose-group.late {
+  border-color: var(--c-moderate);
+}
+.dose-group.late .card-title {
+  color: var(--c-moderate);
+}
+.dose-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+.dose-group-head .card-title {
+  margin: 0;
+}
+.dose-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dose-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.dose-row + .dose-row {
+  border-top: 1px solid var(--c-border);
+}
+.dose-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dose-main .tag {
+  margin-left: var(--space-2);
+  color: var(--c-muted);
+  border: 1px solid var(--c-border);
+}
+.dose-main .tag.missed {
+  color: var(--c-low);
+  border-color: var(--c-low);
+}
+.dose-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex: none;
+}
+.pill {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--c-border);
+  border-radius: 22px;
+  background: var(--c-bg);
+  color: var(--c-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pill.on {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: var(--c-on-accent);
+}
+.pill.on.skip {
+  background: var(--c-card-pressed);
+  border-color: var(--c-muted);
+  color: var(--c-text);
+}
+.refill-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.refill-row input.text {
+  margin-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+.taper-status {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+}
+.taper-warning {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--c-moderate);
+  border-radius: var(--r-small);
+  color: var(--c-moderate);
+  font-size: var(--fs-sm);
+}
+.segmented.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.weekday-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin-bottom: var(--space-2);
+}
+.day-toggles {
+  display: flex;
+  gap: var(--space-1);
+}
+.day {
+  width: 40px;
+  height: 44px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-small);
+  background: var(--c-bg);
+  color: var(--c-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.day.on {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: var(--c-on-accent);
+}
+.taper-weeks {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+.taper-weeks li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.taper-weeks .label {
+  width: 36px;
+  flex: none;
+}
+.taper-weeks .day {
+  width: 32px;
+}
+.icon-button.small-x {
+  width: 32px;
+  font-size: var(--fs-sm);
+}
+.dose-edit .button.danger-text,
+.taper-edit .button.danger-text {
+  padding-left: 0;
+}

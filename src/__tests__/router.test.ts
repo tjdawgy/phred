@@ -79,6 +79,36 @@ describe('tab routes', () => {
   });
 });
 
+describe('supplements sub-pages', () => {
+  it('items list and item editor live in the Supplements tab', () => {
+    const cases: [string, Route][] = [
+      ['#/supplements/items', { tab: 'supplements', page: { name: 'items' } }],
+      ['#/supplements/item/new', { tab: 'supplements', page: { name: 'item', id: 'new' } }],
+      ['#/supplements/item/12', { tab: 'supplements', page: { name: 'item', id: '12' } }],
+    ];
+    for (const [hash, route] of cases) {
+      expect(parseHash(hash)).toEqual(route);
+      expect(hrefFor(route)).toBe(hash);
+    }
+    expect(parseHash('#/supplements/item/abc')).toEqual({ tab: 'supplements' });
+    expect(parseHash('#/items')).toEqual({ tab: 'supplements', page: { name: 'items' } });
+  });
+
+  it('#/supplements is a deep link that opens straight to today\'s doses', () => {
+    expect(launchRoute('#/supplements', null)).toEqual({ route: { tab: 'supplements' }, href: '#/supplements' });
+  });
+
+  it('item editor opens from the list; back returns to the list', () => {
+    const b = fakeBrowser('#/supplements');
+    navigate({ name: 'items' });
+    navigate({ name: 'item', id: '3' });
+    expect(b.stack.map((e) => e.hash)).toEqual(['#/supplements', '#/supplements/items', '#/supplements/item/3']);
+    expect(backLabel()).toBe('Supplements & meds');
+    goBack();
+    expect(location.hash).toBe('#/supplements/items');
+  });
+});
+
 describe('launch', () => {
   it('a plain launch opens Today', () => {
     expect(launchRoute('', null)).toEqual({ route: { tab: 'today' }, href: '#/today' });
