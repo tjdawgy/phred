@@ -1,18 +1,18 @@
 # CLAUDE.md
 
-**Rule: Update CLAUDE.md whenever a decision changes.**
+**Rule: Update CLAUDE.md whenever a decision changes (D20).**
 
-**FLEXIBILITY RULE:** Nothing rigid. Logging = tap Add, then type the amount.
+**FLEXIBILITY RULE (D32):** Nothing rigid. Logging = tap Add, then type the amount.
 No fixed preset buttons (recent-amount chips are allowed only as optional
 shortcuts). Libraries (like drinks) build themselves from what I log; don't
 seed examples. Every target or threshold is editable on the Goals page; never
 hardcode goal numbers in UI or logic.
 
-**Workflow:** after finishing a change, run the tests and the build. If both pass, merge the pull request into main yourself (squash merge), then confirm the GitHub Pages deploy succeeded. Never merge if tests or the build fail. Tell me instead. When the deploy is live, tell me it's ready to test on my phone.
+**Workflow (D3):** after finishing a change, run the tests and the build. If both pass, merge the pull request into main yourself (squash merge), then confirm the GitHub Pages deploy succeeded. Never merge if tests or the build fail. Tell me instead. When the deploy is live, tell me it's ready to test on my phone.
 
 ## Project purpose
 
-**Phred** is a personal health-tracking web app used only on one iPhone 15 Pro
+**Phred** (D1) is a personal health-tracking web app used only on one iPhone 15 Pro
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
@@ -42,15 +42,15 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Scree
 
 ## Stack
 
-- Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa.
+- Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa (D4, D5, D6).
 - Vitest unit tests: `npm test`. Build: `npm run build`.
-- Routing: hash routes (`src/router.ts`), each screen change is a real history
+- Routing (D30): hash routes (`src/router.ts`), each screen change is a real history
   entry (pushState) so back works; screens also have a visible Back button
   (iOS home-screen apps have no reliable back swipe).
 - App icon: the owner's artwork is `assets/icon-original.png` (white "P" with a
   heartbeat line on black). `npm run icons` (Python + Pillow) turns it into the
   PNGs in `public/` on a solid square of the theme's `bg` color (read from `src/theme.ts`); iOS rounds the corners itself.
-- Deployed by `.github/workflows/deploy.yml` on every push to `main`.
+- Deployed (D2) by `.github/workflows/deploy.yml` on every push to `main`.
   The Vite base path comes from `BASE_PATH` (set to `/<repo-name>/` in the
   workflow; `/` locally).
 
@@ -112,7 +112,7 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Scree
   separate storage), it shows the code with "Copy code"; the Settings page has a
   "Paste code" field to finish sign-in (Settings page, gear icon).
 
-## Design system
+## Design system (D26)
 
 Every screen uses the tokens in `src/theme.ts` (never hardcode a color, space
 or font size in a component or CSS). `vite.config.ts` injects them into each
@@ -129,10 +129,10 @@ color; `scripts/make-icons.py` reads `bg` for the icon.
   small (13px) and muted grey `#8B97A4`; card titles small uppercase. Generous
   spacing (4/8/12/16/20/24/32/40 scale). Respect safe areas.
 - Status bar: black-translucent; content padded by safe-area insets.
-- Sparklines: thin accent line, last point highlighted, gaps for missing or
+- Sparklines (D28): thin accent line, last point highlighted, gaps for missing or
   not-worn days. Hand-drawn SVG only.
 
-## Today screen
+## Today screen (D30)
 
 - "Today" = today's wake-up date (sleep and HRV for last night are dated today).
 - Sleep card: hours asleep vs the Goals sleep target (progress bar), sleep score,
@@ -264,7 +264,7 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
   from entry to bedtime / 5); entries after bedtime don't count. Shown on the
   Caffeine screen as "≈ 45 mg still active at bedtime (estimate)".
 
-## Goals
+## Goals (D31, D32)
 
 - Stored in `targets` as versions with a `startDate`; the version in effect on
   a date is the latest starting on or before it (the earliest for older
@@ -312,7 +312,7 @@ owner asks, and update this list and its tests.
   faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
   `src/weight/weight.ts`.
 
-## Backup & restore
+## Backup & restore (D18)
 
 - "Back up now" (Settings, and the Today banner) makes `phred-backup-YYYY-MM-DD.json`:
   `{ format: "phred-backup", schemaVersion (DB version), appVersion (package.json),
@@ -349,8 +349,10 @@ owner asks, and update this list and its tests.
   is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in or a weigh-in;
   ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
-## COROS sync
+## COROS sync (D21, D22, D24, D25)
 
+- COROS text often arrives as a JSON string inside "text"; decode it first.
+- Display units for COROS's metric values: miles, mph, min/mile, feet.
 - First sync backfills 90 days; later syncs re-read the last 7 days (late updates).
   Backfill is marked done only after a fully successful sync.
 - Calls are made one at a time with a 400 ms pause.
@@ -413,7 +415,7 @@ owner asks, and update this list and its tests.
 - Display: a night with sleep score 0 or no sleep data shows "—". A
   strength workout's detail screen shows its set list ("Set 1: 13 reps · 1:03 · avg 106 bpm…")
   above the raw lap data box.
-- Not worn: a date is "not worn" when steps < 1,000 AND there is no sleep
+- Not worn (D24): a date is "not worn" when steps < 1,000 AND there is no sleep
   record for it (`isNotWorn()` in `src/util/display.ts`; unknown steps never
   count). Not-worn rows are greyed out with "Not worn" in the 14-day table (Settings).
   **Any averages or baselines Phred computes must skip not-worn days.**
@@ -424,7 +426,7 @@ owner asks, and update this list and its tests.
   no network) and rebuilds the last sync's warnings, so fixes apply without a
   full re-sync. Recovery snapshots are not re-created by re-parsing.
 
-## Shelved: Apple Health Shortcut (HSYNC1)
+## Shelved: Apple Health Shortcut (HSYNC1) (D22)
 
 The Shortcut import was removed from the app (see PR #1 in git history for the
 code). Its tables (`imports`, `healthSamples`) stay in the schema so existing
@@ -448,7 +450,7 @@ type|start|end|value|unit|source
 - A blank `source` is kept, stored as `"unknown"` (shown in the per-type summary).
 - For sleep, `value` is the stage (Core, Deep, REM, Awake, In Bed).
 
-## Database (Dexie, db name "health")
+## Database (Dexie, db name "health") (D5)
 
 Version 1:
 
@@ -512,7 +514,32 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
 
 ## Decisions
 
+- D1 iPhone-only home-screen web app (PWA) named Phred. No native app, no Apple Developer account, $0 budget.
+- D2 Public GitHub repo tjdawgy/phred → GitHub Pages via GitHub Actions. The repo holds code only, never data or keys.
+- D3 Built with Claude Code cloud sessions. Each prompt: branch → PR → Claude Code squash-merges itself if tests and build pass → confirms deploy. Never merge on failure.
+- D4 React + TypeScript + Vite, Vitest tests.
+- D5 IndexedDB via Dexie, versioned schema with migrations; the schema list is shared so restore can migrate old backups. navigator.storage.persist() is requested.
+- D6 Service worker; works offline except syncing and food lookups.
+- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, and later USDA / Open Food Facts.
+- D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
+- D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
+- D16 Every record stores its source (manual, coros, etc.).
+- D17 All health data stays on the phone. API keys are entered in Settings, never committed.
+- D18 Backup = phred-backup-YYYY-MM-DD.json via share sheet → Save to Files. Includes everything except COROS tokens, including COROS history (COROS only re-sends ~90 days). Restore previews first, replaces everything in one transaction, migrates older versions, refuses newer ones. CSV export of each data type. Banner if the last backup is older than 7 days.
+- D19 One feature per prompt, tested on the phone before the next.
+- D20 Every prompt starts with "Read CLAUDE.md first"; Claude Code updates CLAUDE.md when decisions change.
+- D21 Read-only COROS allowlist enforced in code (any other tool throws): querySleepOverview, querySleepHrv, queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryDailyHealthData, queryRecoveryStatus, queryTrainingLoadAssessment, querySportRecords, getActivityDetail, queryActivityLapData. Never write tools.
+- D22 COROS official MCP is the primary data source: browser OAuth with PKCE + dynamic registration, no server. Tokens stored on the device only. Replies are mostly human-readable text: raw text is always kept, parsed by tested parsers, unparseable items flagged, never guessed. Metric converted to US for display. COROS timezone offsets are never hardcoded (15-min units, change with DST). Apple Health is not used.
+- D23 Trust levels: high = resting HR, steady-cardio HR, sleep timing/duration; trend-only = HRV, sleep score, stages, recovery %; low = workout calories and HR during lifting. Watch calories never drive food targets. Lifting effort comes from RPE.
+- D24 Not worn = steps < 1,000 AND no sleep record. Excluded from all averages and baselines.
+- D25 COROS strength laps give per-set reps (approximate), set time, HR, totals, rest. Exercise name is only a body-part category and weight is 0, so lifting details are logged in Phred.
+- D26 Always dark and calm: near-black background, lighter cards, one mint accent, muted green/amber/coral status, system font, tabular numbers, medium density. Theme lives in src/theme.ts.
+- D27 Readiness v1 (watch score) = 40% HRV + 35% RHR + 25% sleep, re-weighted if one part is missing, "Not enough data" if 2+ are missing. HRV z vs COROS baseline/range → clamp(70+30z); RHR d vs median of 30 worn days → clamp(85−7d); sleep = asleep / sleep goal. Labels ≥70 Ready, 50–69 Moderate, <50 Take it easy; reasons shown, weakest first. D35 adds the check-in adjustment.
+- D28 Small trend lines are hand-drawn SVG sparklines. A chart library is chosen only when full charts are needed.
+- D30 Today is the home screen. Gear → Settings. Explicit ‹ Back buttons (the iOS home-screen back swipe is unreliable).
+- D31 Starting goal values (the editable, versioned Goals in the app are the source of truth): water 75 oz → 85 (Mon 12-21) → 95 (Mon 12-28), +15 oz on days with ≥45 COROS exercise minutes; caffeine cap 190 mg, late cutoff 2 PM, bedtime estimate with a 5 h half-life labeled an estimate; sleep 7.5 h.
 - D32 Flexibility rule: nothing rigid. Log by tapping "+ Add" and typing the amount; recent chips are optional shortcuts; libraries (drinks) build themselves from what's logged, nothing seeded. Every goal is editable on Settings → Goals and versioned by start date (past days keep their old goal).
+- D33 New Claude Code session for each new feature prompt (CLAUDE.md carries context). Same session only for fixes to what it just built.
 - D34 Check-ins: morning (rested, energy, mood, soreness) and night (energy, mood, stress, day rating), 1–5 tap scales with word labels, any item skippable, optional note, editable later. Morning card 4 AM–noon, night card from 6 PM until done, either openable any time. A night check-in before 4 AM belongs to the previous day. No push reminders.
 - D35 Readiness v1.1: watch score (D27, unchanged) + morning check-in adjustment = round((avg − 3) × 5), −10 to +10, avg = mean of answered items (rested, energy, mood, 6 − soreness). Half-points round away from zero. No check-in = no adjustment. "Not enough data" rule unchanged.
 - D36 Tags: stored by id with a label; rename or hide, never delete. Starter set seeded once (exception to D32): work deadline, poor sleep, travel, sick, late caffeine, late meal. Tags attach to the check-in's date.
@@ -520,20 +547,15 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
 - D38 Weight entry: manual, lb to one decimal, one weigh-in per date (re-entering asks to replace), any date can be added or edited, entries can be deleted. Hint text: "Same time each morning, after the bathroom, before food or drink." Values outside 80–500 lb ask to confirm.
 - D39 Weight trend: gap-aware exponential average, α = 0.25 per day; effective α = 1 − 0.75^(days since the previous entry); first trend = first weight. The trend is the headline number; the day's scale weight is shown smaller. Weekly rate = trend today − trend 7 days ago (interpolate/carry the trend for days without entries). Amber only if losing faster than 1% of body weight per week. Gains are never colored coral.
 - D40 Weight goal: versioned in Settings → Goals like the others. Start weight defaults to the first weigh-in on or after 2026-12-15; target defaults to start × 0.95. Both editable. Until there's a weigh-in, the goal shows "Set after your first weigh-in".
-- COROS is Phred's primary data source. The Apple Health Shortcut is shelved; weight is entered manually (D38).
-- Phred may ONLY call these read-only COROS tools: querySleepOverview, querySleepHrv, queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryDailyHealthData, queryRecoveryStatus, queryTrainingLoadAssessment, querySportRecords, getActivityDetail, queryActivityLapData. Enforced by an allowlist in code (`src/coros/allowlist.ts`): any other tool name throws. Never call write tools.
-- COROS returns mostly human-readable TEXT, not JSON. Always store the raw text response, parse it with tested parsers, and if a line or block can't be parsed, keep the raw text and show a "couldn't read" warning. Never guess a value. (The text often arrives as a JSON string inside "text"; decode it first.)
-- COROS units are metric. Store as received, convert to US for display (miles, mph, min/mile, feet).
-- Sleep and HRV are dated by wake-up day (matches our rule that sleep belongs to the morning it ends).
+
+### Other notes (not numbered)
+
 - App name is Phred; repo is tjdawgy/phred; URL is https://tjdawgy.github.io/phred/
   (The IndexedDB database keeps the name "health"; the Shortcut is still named "Health Sync Test".)
-- iPhone-only home-screen web app; no backend, accounts, analytics, or third-party scripts. All health data stays on the phone in IndexedDB (Dexie, versioned schema).
-- Public repo, deployed to GitHub Pages via GitHub Actions. Never commit data or API keys; keys get entered in app Settings and stored on device.
-- Apple Health is READ-ONLY and nothing is ever written to it; Siri is not used. (The Shortcut import is shelved, see above.) Water, caffeine, food, check-ins, and supplements are logged directly in the app.
-- Backup = a dated JSON file the user saves via the share sheet ("Save to Files"); restore = pick that file. Never write data anywhere else.
-- US units (lb, fl oz, °F); nutrients in USDA units (g, mg, µg). ISO 8601 timestamps with offset; a day starts at local midnight; sleep belongs to the morning it ends.
-- Every record stores its source (blank → "unknown").
-- COROS connection: official MCP at https://mcp.coros.com/mcp, OAuth from the browser, tokens stored on device only.
+- Siri is not used. Water, caffeine, food, check-ins, and supplements are logged directly in the app.
+- A blank source is stored as "unknown" (D16).
+- Backups are the only place data is written outside the phone's database (D17, D18).
+- COROS connection details (D22): official MCP at https://mcp.coros.com/mcp.
   What we learned (Dec 2026): metadata at mcp.coros.com points to the US server
   https://mcpus.coros.com (resource `https://mcpus.coros.com/mcp`); CORS allows
   https://tjdawgy.github.io on discovery, registration, token and /mcp; dynamic
@@ -543,7 +565,6 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
   https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md
   Dates are yyyyMMdd in the COROS account
   timezone; sleep dates are wake-up dates. No client secret; nothing secret in the repo.
-- One feature per change; keep it simple and readable.
 
 ## iPhone notes
 
