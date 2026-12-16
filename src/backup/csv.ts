@@ -1,5 +1,6 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
 import type { CaffeineEntry, Checkin, DailyMetrics, Drink, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
+import { ingredientsCsvText } from '../supplements/ingredients';
 import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } from '../supplements/supplements';
 import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
 import { WEEKDAYS } from '../goals';
@@ -172,7 +173,7 @@ export function weightCsv(weights: WeightEntry[]): string {
 /** One row per item, with the schedule in effect today (or its newest) in words. */
 export function supplementsCsv(items: SupplementItem[], schedules: SupplementSchedule[], today = isoDate(new Date())): string {
   return toCsv(
-    ['name', 'brand', 'kind', 'strength', 'unit', 'start_date', 'stop_date', 'on_hand', 'refill_alert_days', 'schedule', 'notes'],
+    ['name', 'brand', 'kind', 'strength', 'ingredients', 'unit', 'start_date', 'stop_date', 'on_hand', 'refill_alert_days', 'schedule', 'notes'],
     [...items]
       .sort((a, b) => a.name.localeCompare(b.name) || (a.id ?? 0) - (b.id ?? 0))
       .map((i) => [
@@ -180,6 +181,7 @@ export function supplementsCsv(items: SupplementItem[], schedules: SupplementSch
         i.brand,
         KIND_LABEL[i.kind] ?? i.kind,
         i.strength,
+        ingredientsCsvText(i.ingredients),
         i.unit,
         i.startDate,
         i.stopDate,

@@ -93,3 +93,13 @@ export async function migrateToV7(tx: Transaction): Promise<void> {
   if ((await tx.table('targets').where('kind').equals('weight').count()) === 0)
     await tx.table('targets').add({ ...INITIAL_GOALS.weight, startDate: INITIAL_GOALS_DATE });
 }
+
+/** v8 → v9: ingredients per item (D47). Existing items get an empty list. */
+export async function migrateToV9(tx: Transaction): Promise<void> {
+  await tx
+    .table('supplementItems')
+    .toCollection()
+    .modify((i: Record<string, unknown>) => {
+      if (!Array.isArray(i.ingredients)) i.ingredients = [];
+    });
+}

@@ -16,7 +16,7 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -37,11 +37,18 @@ Screens:
   the "stop the replaced item?" question, taper status cards, a date control
   (‹ date ›, past days only), then today's doses grouped by label in time order
   (Taken / Skip, tap again to undo; "Take all" per group; amber when its time has
-  passed and a dose isn't logged; past days show "Missed"). "Items" → the list.
+  passed and a dose isn't logged; past days show "Missed"); each row shows its
+  ingredients on one muted line and the boron warning. "Items" → the list.
 - **Supplements & meds** (`#/supplements/items`): active, upcoming ("Starts Feb 15"),
-  stopped; each with 7- and 30-day adherence; "+ Add item".
-- **Item editor** (`#/supplements/item/<id|new>`): fields, doses, weekday picker,
-  as-needed, taper editor, on hand + "+ Refill", Stop (date, confirm) / Resume, Delete item.
+  stopped; each with its label (strength, or the ingredients), 7- and 30-day adherence,
+  the boron warning; "+ Add item".
+- **Item editor** (`#/supplements/item/<id|new>`, also the item's detail): boron warning
+  at the top, fields (Strength optional), Ingredients (rows, "Scan label", "Paste from
+  label" → the label reader sheet), doses, weekday picker, as-needed, taper editor,
+  on hand + "+ Refill", Stop (date, confirm) / Resume, Delete item.
+- **Label reader** (bottom sheet from the item editor): photo → crop → "Read label"
+  (on-device OCR), or pasted text → "Check the label" review → "Add to ingredients"
+  (into the editor; Save stores it).
 - **Training** (tab): Activity, Last workout, the last 10 workouts (→ workout detail).
 - **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
   one-line summaries of today's done check-ins, and the "Check-ins" row (→ list).
@@ -67,6 +74,13 @@ Screens:
 ## Stack
 
 - Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa (D4, D5, D6).
+- On-device OCR (D48): Tesseract.js (npm `tesseract.js`, English data from the
+  `@tesseract.js-data/eng` dev dependency, `4.0.0_best_int`). `vite.config.ts` copies
+  the worker, the three LSTM-only core builds (the worker picks one for the phone) and
+  `eng.traineddata.gz` to `ocr/<tesseract.js version>/` on our own site (and serves
+  them in dev). They are NOT precached; the service worker caches them on first use
+  (CacheFirst, cache `phred-ocr`). Tesseract's own IndexedDB cache is off
+  (`cacheMethod: 'none'`), so there is one copy. Never point any path at a CDN.
 - Vitest unit tests: `npm test`. Build: `npm run build`.
 - Routing (D30, D46): hash routes (`src/router.ts`), route = `{ tab, page? }`.
   Each screen change is a real history entry (pushState) so back works; sub-pages
@@ -130,7 +144,16 @@ Screens:
   versions, logs with on-hand updates, Take all, refill, stop, repeat week),
   change event, `useSupplements`. Tested in `supplements.test.ts`.
 - `src/screens/Supplements.tsx` (tab page, Today tile, taper status card),
-  `SupplementItems.tsx` (list), `SupplementEditor.tsx` (item + taper editor).
+  `SupplementItems.tsx` (list), `SupplementEditor.tsx` (item + taper editor),
+  `IngredientsSection.tsx` (ingredient rows, nutrient picker), `LabelReader.tsx`
+  (crop, OCR progress, paste, review sheet).
+- `src/supplements/ingredients.ts` – the fixed nutrient list (keys, names, aliases),
+  `matchNutrient`, boron warning, label text, drafts, merge. Tested in `ingredients.test.ts`.
+- `src/labels/` (reused for food labels later): `parseLabel.ts` (the pure label parser),
+  `ocr.ts` (the `OcrEngine` interface — image in → text + line confidences out — and the
+  Tesseract.js engine, loaded on demand), `image.ts` (crop math, grayscale + contrast
+  stretch, upscaling), `PhotoInput.tsx` (camera / Photos button, reusable for a barcode
+  scanner). Tested in `labels.test.ts` (OCR mocked).
 - `src/screens/Weight.tsx` – Today's Weight tile, Health's Weight card, the Weight screen, the
   add/edit sheet, the weight sparkline (trend line + scale dots).
 - `src/backup/csv.ts` – the CSV exports. `src/backup/share.ts` – iOS share
@@ -290,6 +313,57 @@ The decisions are D41–D45 (see Decisions). Details:
   when days left ≤ the item's alert days.
 - Today tile: taken / total counts only due, non-as-needed doses.
 
+## Ingredients (D47)
+
+The decision is D47 (see Decisions). Details:
+- `supplementItems.ingredients`: `[{id, key|null, name, amount, unit}]`, per one unit
+  (cap/tab). Units: IU, mcg, mg, g, CFU, other. Zero rows allowed; every row needs a
+  nutrient (listed, or Other with a typed name) and an amount > 0 to save.
+- The list (`NUTRIENTS` in `src/supplements/ingredients.ts`): Vitamin A, C, D, E, K1,
+  K2, Thiamin (B1), Riboflavin (B2), Niacin (B3), Pantothenic acid (B5), Vitamin B6,
+  Biotin (B7), Folate, Vitamin B12, Choline, Calcium, Iron, Magnesium, Zinc, Selenium,
+  Copper, Manganese, Chromium, Iodine, Molybdenum, Potassium, Boron, EPA, DHA,
+  Omega-3 (total), Caffeine. Keys are stable (e.g. `vitamin_d`); never rename one.
+  Aliases (cholecalciferol/D3, MK-7/menaquinone, pyridoxine, cobalamin, folic
+  acid/methylfolate, …) are matched as whole words, longest first.
+- Editor: picker = search field over names and aliases + "Other"; ↑/↓ reorder; ✕ remove.
+- Boron (`boron`): amber "Contains boron — your plan says to avoid it (low SHBG)." on
+  the row, the item (editor top), the Items list, the Supplements tab row and the review.
+- Label text (`itemLabel`): the strength if set, else the ingredients ("D3 5,000 IU ·
+  K2 100 mcg"; CFU as "10 billion CFU").
+- No nutrient totals or upper-limit alerts yet (D41).
+
+## Label reading (D48)
+
+The decision is D48 (see Decisions). Details:
+- Scan: `<input type=file accept=image/* capture=environment>` → the photo with a
+  draggable crop box (default whole image) → `prepareForOcr` (crop, scale so the long
+  side is ≥ 1800 px (max ×3) or ≤ 3200 px, grayscale, stretch so the darkest/brightest
+  1% go black/white) → Tesseract (English, LSTM only, PSM auto). Progress shows
+  "Getting the text reader ready…" / "Reading label…". Until the first successful load
+  (`localStorage` `phred.ocrReady`) the crop screen notes the one-time ~7 MB download.
+- Paste: `navigator.clipboard.readText()` in the tap; if it fails or is empty, a text box
+  with "Camera or Photos → tap the text icon → Copy All on the Supplement Facts panel."
+- Parser (`parseLabel`): a row = a listed nutrient name + an amount with a unit. The
+  first amount/unit as printed is used; other amounts on the line become a note
+  ("also 5,000 IU on the label"). Only the name before any "(" counts (a blend listing
+  "(… Caffeine)" is not caffeine), except "Vitamin K (as MK-7)" → K2. A name alone on a
+  line takes the amount on the next line. Ignored: %DV, "Daily Value", "Amount Per
+  Serving", "Servings Per Container", footnotes (`*`, `†`), and everything after "Other
+  ingredients" / "Suggested use" / "Warning" … until the next "Supplement Facts".
+  OCR fixes: O/o → 0 and l/I → 1 inside numbers, "meg"/"rncg"/"mcq"/"µg" → mcg,
+  "rng"/"mq" → mg, "lU"/"1U" → IU, glued units ("125mcg"); a row with a fix, or from a
+  line with OCR confidence < 70 (`LOW_CONFIDENCE`), is amber ("Check"). "10 billion CFU"
+  → 10,000,000,000 CFU. Lines with an amount but no listed nutrient (e.g. "Proprietary
+  Blend 250 mg"), names with no amount, and other text lines go to "Not recognized".
+- "Serving Size N capsules/tablets/softgels/gummies" → "Label serving: 2 capsules → per
+  capsule", N editable (amounts not typed by hand follow it). No serving found → N = 1.
+- Review: every row editable (nutrient, amount, unit) with Include; amber rows; "Not
+  recognized" lines → "Add as Other" (name = text before the amount, amount/unit only if
+  printed) or "Ignore"; "Scan another photo" appends rows (earlier edits kept). "Add to
+  ingredients": a duplicate nutrient (same key, or same Other name) asks "Replace" (in
+  place) / "Keep both" / Cancel. Nothing is stored until the editor's Save.
+
 ## Weight (D38, D39, D40)
 
 The decisions are D38, D39 and D40 (see Decisions). Details:
@@ -396,6 +470,9 @@ owner asks, and update this list and its tests.
   (`DAYS_LEFT_HORIZON`), in `src/supplements/supplements.ts`.
 - Check-in hours: night before 4 AM → previous date; morning prompt 4 AM–noon;
   night prompt from 6 PM (`src/checkins/checkins.ts`).
+- Label reader: rows from OCR lines under 70% confidence are amber (`LOW_CONFIDENCE` in
+  `src/labels/parseLabel.ts`); OCR image scaling 1800–3200 px long side, contrast
+  stretch at 1% (`src/labels/image.ts`).
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
   faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
   `src/weight/weight.ts`.
@@ -421,6 +498,9 @@ owner asks, and update this list and its tests.
   failure changes nothing. Afterwards COROS is disconnected ("Restored. Reconnect
   COROS to resume syncing."), the next sync backfills 90 days again, and
   `backup.lastAt` = the backup's exportedAt.
+- Ingredients are in every backup (on the item). An older backup (before version 9)
+  restores with `ingredients: []`. supplements.csv has an `ingredients` column
+  ("Vitamin D 5000 IU; Vitamin K2 100 mcg").
 - CSV export (shared together, US units, local times "YYYY-MM-DD HH:mm", ISO dates,
   commas/quotes quoted, BOM for Excel): water.csv (includes drinks that count as
   water), caffeine.csv, sleep.csv, daily.csv (with not_worn), workouts.csv
@@ -432,7 +512,7 @@ owner asks, and update this list and its tests.
   restores with no check-ins and the starter tags.
 - Supplement items, schedule versions and logs are in every backup. An older
   backup (before version 8) restores with none. CSVs: supplements.csv (name, brand,
-  kind, strength, unit, start/stop date, on hand, refill alert days, the schedule in
+  kind, strength, ingredients, unit, start/stop date, on hand, refill alert days, the schedule in
   effect today in words, notes) and supplement_log.csv (date, item, dose label,
   status, time "YYYY-MM-DD HH:mm"; missed doses have no row).
 - Weigh-ins are in every backup. An older backup (before version 7) restores
@@ -610,6 +690,10 @@ Version 8 adds (no data to move):
 - `supplementLogs`: ++id, &[date+itemId+doseId], date, itemId: status 'taken' |
   'skipped', amount, at (ISO with offset), source 'manual'.
 
+Version 9 adds (migration in `src/migrations.ts` gives existing items `ingredients: []`):
+- `supplementItems.ingredients`: [{id, key (stable nutrient key) | null (Other), name,
+  amount, unit 'IU' | 'mcg' | 'mg' | 'g' | 'CFU' | 'other'}], per one unit. Same indexes.
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
@@ -623,7 +707,7 @@ Version 8 adds (no data to move):
 - D4 React + TypeScript + Vite, Vitest tests.
 - D5 IndexedDB via Dexie, versioned schema with migrations; the schema list is shared so restore can migrate old backups. navigator.storage.persist() is requested.
 - D6 Service worker; works offline except syncing and food lookups.
-- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, and later USDA / Open Food Facts.
+- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, and later USDA / Open Food Facts. (The OCR files are served from our own site, D48.)
 - D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
 - D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
 - D16 Every logged or synced data record stores its source (manual, COROS, etc.). Config tables (settings, tags) and raw COROS response logs don't need one.
@@ -655,6 +739,8 @@ Version 8 adds (no data to move):
 - D43 Doses: each has a label (e.g. "With breakfast"), clock time, amount, weekdays (every day or chosen days), and an "as needed" flag (shown, never counted as missed). Logs: one per date × item × dose, Taken or Skipped. Unlogged doses become Missed after the day ends. Adherence = taken ÷ (taken + skipped + missed), excluding as-needed.
 - D44 Tapers: a taper is a list of weeks, each with its weekdays, from a start date; after the last week the last set continues. A taper can replace another item: on taper days the replaced item isn't due. "Repeat this week" inserts a copy of the current week after it; "Stop taper" sets the taper item's stop date and the replaced item returns to its normal schedule. When the last week starts, ask once whether to stop the replaced item. The taper screen shows "call your provider" warning signs.
 - D45 Refills: if on-hand is set, Taken subtracts the dose amount (un-marking adds it back). Alert when days left (from the current schedule) ≤ 7 (editable per item). At 0, ask "Refill or stop?". No push reminders; #/supplements opens straight to today's doses so an iPhone Reminder or Shortcut can link there.
+- D47 Ingredients per item: name picked from a fixed USDA-style nutrient list (stable key) or 'Other', amount, unit (IU, mcg, mg, g, CFU, other), per one unit. Boron shows a warning. Strength stays an optional label. Food will total these later.
+- D48 Label reading: in-app Scan label (camera photo, crop, Tesseract.js bundled and self-hosted, cached for offline, no outside calls) is primary; Paste from label (iPhone Live Text) is the fallback. One tested parser proposes rows; every row is reviewed before saving; unmatched lines are shown, never guessed. Reused for food labels later.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, check-in when due, small tiles; Water and Caffeine keep '+ Add' there). Food = water, caffeine, later food. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, later labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)
@@ -680,6 +766,8 @@ Version 8 adds (no data to move):
 - Don't use `window.confirm` / `window.alert` / `prompt`: they behave badly in
   iOS home-screen apps. Use in-page confirms.
 - `navigator.clipboard.readText()` must be called directly inside the tap handler.
+- The camera opens from a real `<input type="file" capture="environment">` inside a
+  `<label>` (`PhotoInput`), so the tap itself opens it.
 - The tab bar is fixed at the bottom (height `layout.tabBar` in `src/theme.ts`,
   `--tab-bar-h`) plus the home-indicator safe area; every `main` pads its bottom
   by both so content never sits under it. The toast sits just above it; bottom

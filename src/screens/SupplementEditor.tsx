@@ -26,9 +26,11 @@ import {
   WEEKDAY_LETTER,
   WEEKDAY_SHORT,
 } from '../supplements/supplements';
+import { BORON_WARNING, hasBoron, ingredientsFromDrafts, ingredientsLine, toIngredientDraft, type IngredientDraft } from '../supplements/ingredients';
 import { useToast } from '../ui/Toast';
 import { isoDate } from '../util/time';
 import { BackBar } from './BackBar';
+import { IngredientsSection } from './IngredientsSection';
 import { positive } from './logParts';
 import { TaperStatusCard } from './Supplements';
 
@@ -74,6 +76,7 @@ export function SupplementEditor({ id }: { id: string }) {
   const [onHand, setOnHand] = useState('');
   const [alertDays, setAlertDays] = useState(String(DEFAULT_REFILL_ALERT_DAYS));
   const [notes, setNotes] = useState('');
+  const [ingredients, setIngredients] = useState<IngredientDraft[]>([]);
   const [doses, setDoses] = useState<DoseDraft[]>([blankDose()]);
   const [taper, setTaper] = useState<TaperDraft | null>(null);
   const [effectiveFrom, setEffectiveFrom] = useState(today);
@@ -98,6 +101,7 @@ export function SupplementEditor({ id }: { id: string }) {
           setOnHand(it.onHand == null ? '' : String(it.onHand));
           setAlertDays(String(it.refillAlertDays));
           setNotes(it.notes);
+          setIngredients((it.ingredients ?? []).map(toIngredientDraft));
           const s = latestSchedule(all, it.id!);
           setSaved(s);
           setDoses(s ? s.doses.map(toDraft) : []);
@@ -139,8 +143,10 @@ export function SupplementEditor({ id }: { id: string }) {
   const scheduleChanged = isNew || !sameSchedule(saved, scheduleDraft);
   const onHandNum = onHand.trim() === '' ? null : Number(onHand.replace(',', '.'));
   const alertNum = Number(alertDays);
+  const ingredientList = ingredientsFromDrafts(ingredients);
   const valid =
     name.trim() !== '' &&
+    ingredientList != null &&
     /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
     dosesOk &&
     (onHandNum == null || (Number.isFinite(onHandNum) && onHandNum >= 0)) &&
@@ -163,6 +169,7 @@ export function SupplementEditor({ id }: { id: string }) {
       onHand: onHandNum,
       refillAlertDays: alertNum,
       notes: notes.trim(),
+      ingredients: ingredientList!,
       taperAsked: item?.taperAsked ?? null,
     };
     const from = isNew ? maxDate(startDate, today) : effectiveFrom;
@@ -180,6 +187,8 @@ export function SupplementEditor({ id }: { id: string }) {
   return (
     <main className="supp-editor">
       <BackBar title={isNew ? 'Add item' : item!.name} />
+
+      {hasBoron(ingredientList ?? ingredients) && <p className="card small boron-warning">{BORON_WARNING}</p>}
 
       {item && item.stopDate != null && (
         <section className="card small">
@@ -212,8 +221,13 @@ export function SupplementEditor({ id }: { id: string }) {
           ))}
         </div>
         <div className="field-row">
-          <Field label="Strength">
-            <input className="text" value={strength} onChange={(e) => setStrength(e.target.value)} placeholder="e.g. 200 mg" />
+          <Field label="Strength (optional)">
+            <input
+              className="text"
+              value={strength}
+              onChange={(e) => setStrength(e.target.value)}
+              placeholder={ingredientList?.length ? ingredientsLine(ingredientList) : 'e.g. 200 mg'}
+            />
           </Field>
           <Field label="Unit">
             <input className="text" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="cap, tab…" />
@@ -226,6 +240,8 @@ export function SupplementEditor({ id }: { id: string }) {
           <textarea className="text" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
       </section>
+
+      <IngredientsSection drafts={ingredients} onChange={setIngredients} itemUnit={unit} />
 
       <h2>Doses</h2>
       {doses.map((d, i) => (
@@ -291,7 +307,7 @@ export function SupplementEditor({ id }: { id: string }) {
       <button className="button primary" disabled={!valid} onClick={onSave}>
         Save
       </button>
-      {!valid && <p className="muted small-text">Needs a name, and an amount (and at least one day) for each dose.</p>}
+      {!valid && <p className="muted small-text">Needs a name, an amount (and at least one day) for each dose, and a nutrient and amount for each ingredient.</p>}
 
       {item && item.stopDate == null && <StopControl item={item} today={today} />}
       {item && <DeleteControl item={item} />}

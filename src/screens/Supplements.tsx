@@ -36,6 +36,7 @@ import {
   type DoseRow,
   type SupplementCtx,
 } from '../supplements/supplements';
+import { BORON_WARNING, hasBoron, ingredientsLine } from '../supplements/ingredients';
 import { useToast } from '../ui/Toast';
 import { ChevronLeft, ChevronRight } from '../ui/icons';
 import { isoDate } from '../util/time';
@@ -175,6 +176,8 @@ function DoseRowView({ r, date }: { r: DoseRow; date: string }) {
           {r.dose.asNeeded && <span className="tag">as needed</span>}
           {r.status === 'missed' && <span className="tag missed">Missed</span>}
         </span>
+        {(r.item.ingredients ?? []).length > 0 && <span className="muted small-text one-line ingredients-line">{ingredientsLine(r.item.ingredients)}</span>}
+        {hasBoron(r.item.ingredients) && <span className="small-text one-line boron-text">{BORON_WARNING}</span>}
       </div>
       <div className="dose-actions">
         <button className={`pill${r.status === 'taken' ? ' on' : ''}`} aria-pressed={r.status === 'taken'} onClick={() => set('taken')}>

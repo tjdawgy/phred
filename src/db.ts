@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV5, migrateToV6, migrateToV7 } from './migrations';
+import { migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -298,11 +298,26 @@ export interface SupplementItem {
   onHand: number | null; // null = not counted
   refillAlertDays: number;
   notes: string;
+  /** What one unit (one cap/tab) contains (D47). [] = none entered. Added in version 9. */
+  ingredients: Ingredient[];
   /** Key of the taper whose "last week started: stop the replaced item?" question was answered (D44). */
   taperAsked?: string | null;
   source: ManualSource;
   createdAt: string; // ISO 8601 with offset
   updatedAt: string;
+}
+
+// ---- Version 9: ingredients per item (D47).
+export type IngredientUnit = 'IU' | 'mcg' | 'mg' | 'g' | 'CFU' | 'other';
+
+/** One ingredient, per one unit of the item. */
+export interface Ingredient {
+  id: string;
+  /** Stable nutrient key from the fixed list (src/supplements/ingredients.ts), or null for "Other". */
+  key: string | null;
+  name: string; // the list's display name, or the typed name for "Other"
+  amount: number;
+  unit: IngredientUnit;
 }
 
 export interface Dose {
@@ -378,10 +393,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
     supplementSchedules: '++id, &[itemId+effectiveFrom], itemId',
     supplementLogs: '++id, &[date+itemId+doseId], date, itemId',
   },
+  // v9: ingredients per item (D47). Same indexes; migrateToV9 gives every item ingredients: [].
+  9: { supplementItems: '++id, name' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));
