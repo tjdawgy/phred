@@ -3,6 +3,7 @@ import { db } from '../db';
 import { agoShort, type SyncController } from '../coros/useSync';
 import { computeReadiness, hoursMinutes, readinessInputs, SLEEP_TARGET_MIN, usualRhr, WEIGHTS, type Readiness } from '../readiness';
 import { navigate } from '../router';
+import { LogCards } from './LogCards';
 import { asleepHours, clockTime, greeting, loadToday, longDate, series, whenLabel, type TodayData } from '../today/model';
 import { GearIcon, ChevronRight } from '../ui/icons';
 import { Ring } from '../ui/Ring';
@@ -33,7 +34,7 @@ export function Today({ s }: { s: SyncController }) {
           <GearIcon />
         </button>
       </header>
-      {data && <Cards data={data} />}
+      {data && <Cards data={data} version={s.version} />}
     </main>
   );
 }
@@ -46,13 +47,14 @@ function syncLine(s: SyncController): string {
   return `Synced ${agoShort(s.sync?.lastSyncAt ?? null)}`;
 }
 
-function Cards({ data }: { data: TodayData }) {
+function Cards({ data, version }: { data: TodayData; version: number }) {
   const [today, yesterday] = data.days;
   const history = data.days.slice(1);
   const readiness = computeReadiness(readinessInputs(today, history));
   return (
     <>
       <ReadinessCard r={readiness} />
+      <LogCards version={version} />
       <SleepCard data={data} />
       <HeartCard data={data} usual={usualRhr(history)} />
       <section className="card">

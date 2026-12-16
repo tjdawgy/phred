@@ -180,7 +180,8 @@ label {
   display: block;
   margin-bottom: var(--space-2);
 }
-input.text {
+input.text,
+select.text {
   width: 100%;
   min-height: 44px;
   margin-bottom: var(--space-3);
@@ -491,4 +492,302 @@ button.workout {
   margin-top: var(--space-1);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Water & caffeine ---------- */
+.log-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.log-cards .card {
+  margin-bottom: 0;
+}
+.log-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+}
+.log-card .card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.log-value {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.log-value.big {
+  font-size: var(--fs-xl);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.log-card .bar {
+  margin: var(--space-2) 0;
+}
+.log-note {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+  min-height: 16px;
+}
+.quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+.quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+.quick {
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-small);
+  background: var(--c-bg);
+  color: var(--c-accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.quick:active {
+  background: var(--c-card-pressed);
+}
+.tag {
+  display: inline-block;
+  padding: 1px var(--space-2);
+  border-radius: var(--r-small);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: middle;
+}
+.tag.late {
+  color: var(--c-moderate);
+  border: 1px solid var(--c-moderate);
+  margin-left: var(--space-2);
+}
+.tag.note {
+  color: var(--c-muted);
+  border: 1px dashed var(--c-border);
+  margin-top: var(--space-1);
+  align-self: flex-start;
+}
+.small-text {
+  font-size: var(--fs-sm);
+}
+.estimate {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--c-border);
+}
+
+/* Entry lists */
+.entries,
+.drinks,
+.edit-list,
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.entries > li + li,
+.drinks > li + li {
+  border-top: 1px solid var(--c-border);
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2) 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.entry.static {
+  cursor: default;
+}
+.entry-time {
+  width: 76px;
+  flex: none;
+  color: var(--c-muted);
+}
+.entry-amount {
+  width: 72px;
+  flex: none;
+  font-weight: 600;
+}
+.entry-name {
+  min-width: 0;
+  flex: 1;
+}
+.entry-edit,
+.drink-form {
+  padding: var(--space-3) 0;
+}
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.field {
+  display: block;
+  margin: 0;
+}
+.field .label,
+.entry-edit .label {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+select.text {
+  appearance: none;
+  -webkit-appearance: none;
+  color: var(--c-text);
+}
+input[type='time'].text,
+input[type='date'].text {
+  min-height: 44px;
+}
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.button-row .button.small {
+  margin: 0;
+}
+.button.danger-text {
+  background: transparent;
+  color: var(--c-low);
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+}
+.toggle input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--c-accent);
+}
+
+/* Small editor rows (bottle sizes, drinks) */
+.edit-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.edit-list input.text {
+  width: 90px;
+  margin: 0;
+}
+.edit-list .unit {
+  flex: 1;
+}
+.mini {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-small);
+  background: var(--c-bg);
+  color: var(--c-text);
+  font: inherit;
+  cursor: pointer;
+}
+.mini:disabled {
+  opacity: 0.3;
+}
+.mini.danger-text {
+  color: var(--c-low);
+}
+.drink-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.drink-main {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 14-day bar list */
+.history li {
+  display: grid;
+  grid-template-columns: 80px 1fr 84px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 3px 0;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.history .bar {
+  margin: 0;
+}
+.history-date {
+  color: var(--c-muted);
+}
+.history-num {
+  text-align: right;
+}
+.history li.history-unit {
+  display: block;
+  text-align: right;
+  font-size: var(--fs-xs);
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: calc(env(safe-area-inset-left) + var(--space-4));
+  right: calc(env(safe-area-inset-right) + var(--space-4));
+  bottom: calc(env(safe-area-inset-bottom) + var(--space-4));
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: var(--c-card-pressed);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-control);
+  box-shadow: 0 8px 24px var(--c-shadow);
+  font-size: var(--fs-sm);
+  z-index: 10;
+}
+.toast-undo {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  background: none;
+  border: none;
+  color: var(--c-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
