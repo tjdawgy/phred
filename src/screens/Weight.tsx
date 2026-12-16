@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { db, type WeightEntry } from '../db';
 import { goalOn, type Goals } from '../goals';
-import { navigate } from '../router';
+import { goTab, navigate } from '../router';
 import { useToast } from '../ui/Toast';
 import { rangeOf, sparkGeometry, sparkPoints } from '../ui/sparkline';
 import { isoDate } from '../util/time';
@@ -127,7 +127,25 @@ function Headline({ s, today }: { s: Summary; today: string }) {
   );
 }
 
-/** Today's Weight card (after Sleep). */
+/** Today's small Weight tile: trend + weekly rate; opens the Health tab. */
+export function WeightTile({ version }: { version: number }) {
+  const data = useWeights(db, version);
+  const today = isoDate(new Date());
+  const s = data ? summarize(data.weights, data.goals, today) : null;
+  return (
+    <section className="card tile">
+      <button className="card-button" onClick={() => goTab('health')}>
+        <h2 className="card-title">Weight</h2>
+        <div className="log-value">
+          {s?.trend == null ? '—' : lb1(s.trend)} {s?.trend != null && <span className="unit">lb</span>}
+        </div>
+        <div className="log-note one-line">{!s || s.trend == null ? 'No weigh-ins yet' : <RateLine s={s} />}</div>
+      </button>
+    </section>
+  );
+}
+
+/** The Health tab's Weight card (opens the Weight screen). */
 export function WeightCard({ version }: { version: number }) {
   const data = useWeights(db, version);
   if (!data) return <section className="card" />;
@@ -165,7 +183,7 @@ export function WeightDetail() {
 
   return (
     <main>
-      <BackBar title="Weight" back="Back" />
+      <BackBar title="Weight" />
       <section className="card">
         <Headline s={s} today={today} />
         <GoalLine s={s} />

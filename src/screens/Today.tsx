@@ -1,41 +1,28 @@
-import { useEffect, useState } from 'react';
-import { db } from '../db';
+// Today tab (D46): a compact snapshot. Greeting, sync status, gear → Settings,
+// the backup banner, Readiness, a check-in prompt when due, then small tiles
+// that open their tabs (Water and Caffeine keep "+ Add").
+import { useState, type ReactNode } from 'react';
 import { agoShort, type SyncController } from '../coros/useSync';
-import { GOALS_EVENT } from '../goals';
-import { CHECKINS_EVENT } from '../checkins/store';
-import { CheckinCards } from './Checkins';
-import { CHECKIN_MAX, CHECKIN_POINTS, checkinAdjustment, computeReadiness, hoursMinutes, readinessInputs, usualRhr, WEIGHTS, type Readiness } from '../readiness';
-import { navigate } from '../router';
+import { CheckinPrompts } from './Checkins';
+import { CHECKIN_MAX, CHECKIN_POINTS, checkinAdjustment, computeReadiness, hoursMinutes, readinessInputs, WEIGHTS, type Readiness } from '../readiness';
+import { goTab, navigate, type Tab } from '../router';
 import { LogCards } from './LogCards';
-import { WeightCard } from './Weight';
+import { WeightTile } from './Weight';
 import { BackupBanner } from './BackupSection';
-import { asleepHours, clockTime, greeting, loadToday, longDate, series, whenLabel, type TodayData } from '../today/model';
-import { GearIcon, ChevronRight } from '../ui/icons';
+import { greeting, longDate, whenLabel, type TodayData } from '../today/model';
+import { useTodayData } from '../today/useTodayData';
+import { GearIcon } from '../ui/icons';
 import { Ring } from '../ui/Ring';
-import { Sparkline } from '../ui/Sparkline';
-import { hasSleep, isLowHrv, isNotWorn } from '../util/display';
-import { formatDuration, kmToMiles } from '../util/units';
+import { hasSleep, isNotWorn } from '../util/display';
 
 const STATUS_VAR = { good: 'var(--c-good)', moderate: 'var(--c-moderate)', low: 'var(--c-low)', none: 'var(--c-faint)' };
 const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('en-US'));
 
 export function Today({ s }: { s: SyncController }) {
-  const [data, setData] = useState<TodayData | null>(null);
-
-  // Reload whenever a sync or re-parse may have changed the stored data.
-  useEffect(() => {
-    const load = () => loadToday(db).then(setData);
-    load();
-    window.addEventListener(GOALS_EVENT, load); // sleep goal edited
-    window.addEventListener(CHECKINS_EVENT, load); // morning check-in changes Readiness
-    return () => {
-      window.removeEventListener(GOALS_EVENT, load);
-      window.removeEventListener(CHECKINS_EVENT, load);
-    };
-  }, [s.version]);
+  const data = useTodayData(s.version); // reloads after a sync, goal edit or check-in
 
   return (
-    <main className="today">
+    <main className="tab-page today">
       <header className="today-header">
         <div>
           <h1>{greeting()}, Ty</h1>
@@ -61,7 +48,7 @@ function syncLine(s: SyncController): string {
 }
 
 function Cards({ data, version }: { data: TodayData; version: number }) {
-  const [today, yesterday] = data.days;
+  const today = data.days[0];
   const history = data.days.slice(1);
   const readiness = computeReadiness(readinessInputs(today, history), data.sleepTargetMin, data.morning?.answers);
   return (
@@ -72,34 +59,65 @@ function Cards({ data, version }: { data: TodayData; version: number }) {
         date={today.date}
         needsCheckin={checkinAdjustment(data.morning?.answers) == null}
       />
-      <CheckinCards version={version} />
-      <LogCards version={version} />
-      <SleepCard data={data} />
-      <WeightCard version={version} />
-      <HeartCard data={data} usual={usualRhr(history)} />
-      <section className="card">
-        <h2 className="card-title">Activity</h2>
-        <div className="grid2">
-          <Stat label="Steps today" value={num(today.daily?.steps)} />
-          <Stat label="Yesterday" value={num(yesterday?.daily?.steps)} />
-          <Stat label="Exercise" value={today.daily?.exerciseMin == null ? '—' : `${today.daily.exerciseMin}`} unit="min" />
-          <Stat label="Avg stress" value={num(today.daily?.stressAvg ?? today.daily?.stress)} />
-        </div>
-      </section>
-      <WorkoutCard data={data} />
+      <CheckinPrompts version={version} />
+      <div className="tile-grid">
+        <LogCards version={version} tiles />
+        <SleepTile data={data} />
+        <WeightTile version={version} />
+        <ActivityTile data={data} />
+        <WorkoutTile data={data} />
+      </div>
     </>
   );
 }
 
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+/** A small Today tile that opens its tab. */
+function Tile({ title, tab, value, note }: { title: string; tab: Tab; value: ReactNode; note: ReactNode }) {
   return (
-    <div className="stat">
-      <div className="label">{label}</div>
-      <div className="value">
-        {value}
-        {unit && value !== '—' && <span className="unit"> {unit}</span>}
-      </div>
-    </div>
+    <section className="card tile">
+      <button className="card-button" onClick={() => goTab(tab)}>
+        <h2 className="card-title">{title}</h2>
+        <div className="log-value">{value}</div>
+        <div className="log-note one-line">{note}</div>
+      </button>
+    </section>
+  );
+}
+
+function SleepTile({ data }: { data: TodayData }) {
+  const night = data.days[0];
+  const ok = hasSleep(night.sleep) && !isNotWorn(night.daily, night.sleep) && night.sleep!.asleepMin;
+  if (!ok) return <Tile title="Sleep" tab="health" value="—" note="No data for last night" />;
+  const sl = night.sleep!;
+  return <Tile title="Sleep" tab="health" value={hoursMinutes(sl.asleepMin!)} note={`Score ${sl.sleepScore ?? '—'}`} />;
+}
+
+function ActivityTile({ data }: { data: TodayData }) {
+  const d = data.days[0].daily;
+  return (
+    <Tile
+      title="Activity"
+      tab="training"
+      value={
+        <>
+          {num(d?.steps)} {d?.steps != null && <span className="unit">steps</span>}
+        </>
+      }
+      note={d?.exerciseMin == null ? 'Exercise —' : `${d.exerciseMin} min exercise`}
+    />
+  );
+}
+
+function WorkoutTile({ data }: { data: TodayData }) {
+  const w = data.lastWorkout;
+  return (
+    <section className="card tile">
+      <button className="card-button" onClick={() => goTab('training')}>
+        <h2 className="card-title">Last workout</h2>
+        <div className="one-line tile-line">{w ? w.sportName : 'No workouts yet'}</div>
+        <div className="log-note one-line">{w ? whenLabel(w) : ''}</div>
+      </button>
+    </section>
   );
 }
 
@@ -180,130 +198,3 @@ function ReadinessExplainer({ r, sleepTargetMin }: { r: Readiness; sleepTargetMi
   );
 }
 
-function SleepCard({ data }: { data: TodayData }) {
-  const night = data.days[0];
-  const ok = hasSleep(night.sleep) && !isNotWorn(night.daily, night.sleep) && night.sleep!.asleepMin;
-  const target = data.sleepTargetMin;
-  const spark = <Sparkline values={series(data.days, 7, asleepHours)} label="Hours asleep, last 7 nights" />;
-  if (!ok) {
-    return (
-      <section className="card">
-        <h2 className="card-title">Sleep</h2>
-        <p className="muted empty">No sleep data for last night</p>
-        <div className="spark-row">
-          <span className="label">7 nights</span>
-          {spark}
-        </div>
-      </section>
-    );
-  }
-  const sl = night.sleep!;
-  const asleep = sl.asleepMin!;
-  const bed = clockTime(sl.sleepStartLocal ?? sl.sleepStart);
-  const wake = clockTime(sl.sleepEndLocal ?? sl.sleepEnd);
-  return (
-    <section className="card">
-      <h2 className="card-title">Sleep</h2>
-      <div className="split">
-        <div>
-          <div className="big-value">{hoursMinutes(asleep)}</div>
-          <div className="label">asleep · goal {hoursMinutes(target)}</div>
-        </div>
-        <div className="right">
-          <div className="big-value">{sl.sleepScore ?? '—'}</div>
-          <div className="label">sleep score</div>
-        </div>
-      </div>
-      <div className="bar" role="progressbar" aria-valuenow={Math.round((asleep / target) * 100)}>
-        <div style={{ width: `${Math.min(100, (asleep / target) * 100)}%` }} />
-      </div>
-      {bed && wake && (
-        <div className="muted times">
-          {bed} → {wake}
-        </div>
-      )}
-      <div className="spark-row">
-        <span className="label">7 nights</span>
-        {spark}
-      </div>
-    </section>
-  );
-}
-
-function HeartCard({ data, usual }: { data: TodayData; usual: number | null }) {
-  const d = data.days[0].daily;
-  const rhr = d?.rhr ?? null;
-  const diff = rhr != null && usual != null ? Math.round(rhr - usual) : null;
-  const diffText = diff == null ? null : diff === 0 ? 'same as usual' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} vs usual`;
-  const diffColor = diff == null ? undefined : diff >= 5 ? 'var(--c-low)' : diff >= 3 ? 'var(--c-moderate)' : 'var(--c-good)';
-  const status = d?.hrvStatus ?? null;
-  const statusColor = !status ? undefined : isLowHrv(status) ? 'var(--c-low)' : status === 'Normal' || status === 'Above' ? 'var(--c-good)' : 'var(--c-muted)';
-  return (
-    <section className="card">
-      <h2 className="card-title">Heart</h2>
-      <div className="grid2">
-        <div className="stat">
-          <div className="label">Resting HR</div>
-          <div className="value">
-            {rhr ?? '—'}
-            {rhr != null && <span className="unit"> bpm</span>}
-          </div>
-          <div className="sub" style={{ color: diffColor }}>
-            {diffText ?? (usual == null ? 'no usual yet' : '')}
-            {usual != null && <span className="muted"> · usual {Math.round(usual)}</span>}
-          </div>
-          <Sparkline values={series(data.days, 7, (x) => x.daily?.rhr)} label="Resting HR, last 7 days" />
-        </div>
-        <div className="stat">
-          <div className="label">HRV</div>
-          <div className="value">
-            {d?.hrvAvg ?? '—'}
-            {d?.hrvAvg != null && <span className="unit"> ms</span>}
-          </div>
-          <div className="sub" style={{ color: statusColor }}>
-            {status ?? ''}
-          </div>
-          <Sparkline values={series(data.days, 7, (x) => x.daily?.hrvAvg)} label="HRV, last 7 days" />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function WorkoutCard({ data }: { data: TodayData }) {
-  const w = data.lastWorkout;
-  if (!w) {
-    return (
-      <section className="card">
-        <h2 className="card-title">Last workout</h2>
-        <p className="muted empty">No workouts yet</p>
-      </section>
-    );
-  }
-  const sets = w.strength?.totalSets ?? w.sets;
-  const reps = w.strength?.totalReps;
-  const facts = [
-    w.durationSec != null && formatDuration(w.durationSec),
-    w.avgHr != null && `${w.avgHr} bpm avg`,
-    w.distanceKm != null && w.distanceKm > 0 && `${kmToMiles(w.distanceKm).toFixed(2)} mi`,
-    w.isStrength && sets != null && `${sets} sets`,
-    w.isStrength && reps != null && `${reps} reps`,
-  ].filter(Boolean);
-  return (
-    <section className="card">
-      <button className="card-button" onClick={() => navigate({ name: 'workout', id: w.labelId })}>
-        <h2 className="card-title">Last workout</h2>
-        <div className="workout-row">
-          <div>
-            <div className="workout-name">{w.sportName}</div>
-            <div className="muted">{whenLabel(w)}</div>
-            <div className="facts">{facts.join(' · ')}</div>
-          </div>
-          <span className="chevron">
-            <ChevronRight />
-          </span>
-        </div>
-      </button>
-    </section>
-  );
-}

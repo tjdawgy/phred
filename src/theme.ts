@@ -40,6 +40,11 @@ export const fontSize = {
   hero: 56, // readiness number
 } as const;
 
+/** Fixed layout sizes in px. */
+export const layout = {
+  tabBar: 56, // bottom tab bar height, above the home-indicator safe area
+} as const;
+
 export const font = {
   family: '-apple-system, BlinkMacSystemFont, system-ui, sans-serif',
   mono: 'ui-monospace, Menlo, monospace',
@@ -52,6 +57,7 @@ export function cssVariables(): Record<string, string> {
   for (const [k, v] of Object.entries(space)) vars[`--space-${k}`] = `${v}px`;
   for (const [k, v] of Object.entries(radius)) vars[`--r-${k}`] = `${v}px`;
   for (const [k, v] of Object.entries(fontSize)) vars[`--fs-${k}`] = `${v}px`;
+  vars['--tab-bar-h'] = `${layout.tabBar}px`;
   vars['--font'] = font.family;
   vars['--font-mono'] = font.mono;
   return vars;

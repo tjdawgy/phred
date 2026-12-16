@@ -15,7 +15,7 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
   if (w === null)
     return (
       <main>
-        <BackBar title="Workout" back="Back" />
+        <BackBar title="Workout" />
         <p className="muted">This workout isn't stored on the phone.</p>
       </main>
     );
@@ -30,7 +30,7 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
 
   return (
     <main>
-      <BackBar title={w.sportName} back="Back" />
+      <BackBar title={w.sportName} />
       <section className="card">
         <dl>
           {facts.map(([k, v]) => (

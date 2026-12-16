@@ -28,7 +28,7 @@ function CaffeineScreen({ data }: { data: LogsData }) {
 
   return (
     <main>
-      <BackBar title="Caffeine" back="Today" />
+      <BackBar title="Caffeine" />
       <section className="card">
         <div className="log-value big">
           {fmt(c.totalMg)} <span className="unit">/ {c.capMg} mg today</span>

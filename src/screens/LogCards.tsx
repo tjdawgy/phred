@@ -1,23 +1,26 @@
-// The compact WATER and CAFFEINE cards on Today, each with one "+ Add" button.
+// The WATER and CAFFEINE cards, each with one "+ Add" button. On Today they are
+// tiles that open the Food tab; on Food they open the Water / Caffeine screens.
+// Renders the two cards only: the caller puts them in a grid.
 import { clock12 } from '../logging/day';
 import { caffeineDay, fmt, waterDay } from '../logging/summary';
 import { useLogs } from '../logging/useLogs';
-import { navigate } from '../router';
+import { goTab, navigate } from '../router';
 import { AddCaffeineButton, AddWaterButton } from './AddSheets';
 
 export const CAP_COLOR = { ok: 'var(--c-accent)', near: 'var(--c-moderate)', over: 'var(--c-low)' } as const;
 
-export function LogCards({ version }: { version: number }) {
+export function LogCards({ version, tiles = false }: { version: number; tiles?: boolean }) {
   const data = useLogs(version);
-  if (!data) return <div className="log-cards" />;
+  if (!data) return null;
+  const open = (name: 'water' | 'caffeine') => (tiles ? goTab('food') : navigate({ name }));
   const { today } = data;
   const w = waterDay(today, data.water, data.caffeine, data.goals, data.daily[today]?.exerciseMin);
   const c = caffeineDay(today, data.caffeine, data.goals);
 
   return (
-    <div className="log-cards">
+    <>
       <section className="card log-card">
-        <button className="card-button" onClick={() => navigate({ name: 'water' })}>
+        <button className="card-button" onClick={() => open('water')}>
           <h2 className="card-title">Water</h2>
           <div className="log-value">
             {fmt(w.totalOz)} <span className="unit">/ {w.goal.totalOz} oz</span>
@@ -29,7 +32,7 @@ export function LogCards({ version }: { version: number }) {
       </section>
 
       <section className="card log-card">
-        <button className="card-button" onClick={() => navigate({ name: 'caffeine' })}>
+        <button className="card-button" onClick={() => open('caffeine')}>
           <h2 className="card-title">
             Caffeine {c.late && <span className="tag late">Late</span>}
           </h2>
@@ -41,7 +44,7 @@ export function LogCards({ version }: { version: number }) {
         </button>
         <AddCaffeineButton data={data} />
       </section>
-    </div>
+    </>
   );
 }
 

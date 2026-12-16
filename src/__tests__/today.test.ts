@@ -64,13 +64,13 @@ describe('labels', () => {
 });
 
 describe('routing', () => {
-  it('parses and builds hashes', () => {
-    expect(parseHash('')).toEqual({ name: 'today' });
-    expect(parseHash('#/')).toEqual({ name: 'today' });
-    expect(parseHash('#/settings')).toEqual({ name: 'settings' });
-    expect(parseHash('#/workout/476123456789012345')).toEqual({ name: 'workout', id: '476123456789012345' });
-    expect(parseHash('#/nope')).toEqual({ name: 'today' });
-    expect(hrefFor({ name: 'workout', id: '42' })).toBe('#/workout/42');
+  it('parses and builds hashes (old routes map to their tab)', () => {
+    expect(parseHash('')).toEqual({ tab: 'today' });
+    expect(parseHash('#/')).toEqual({ tab: 'today' });
+    expect(parseHash('#/settings')).toEqual({ tab: 'today', page: { name: 'settings' } });
+    expect(parseHash('#/workout/476123456789012345')).toEqual({ tab: 'training', page: { name: 'workout', id: '476123456789012345' } });
+    expect(parseHash('#/nope')).toEqual({ tab: 'today' });
+    expect(hrefFor({ tab: 'training', page: { name: 'workout', id: '42' } })).toBe('#/training/workout/42');
   });
 });
 
