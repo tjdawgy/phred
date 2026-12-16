@@ -12,6 +12,8 @@ export interface ParseWarning {
 export interface Parsed<T> {
   records: T[];
   warnings: ParseWarning[];
+  /** Dates COROS says have no data (not warnings). */
+  noData?: string[];
 }
 
 // ---------------------------------------------------------------- text helpers
@@ -150,11 +152,20 @@ export interface SleepRecord {
   napsMin: number | null;
 }
 
+/** "Sleep detail for this day is not available yet.", "No sleep data", "No data" */
+const SLEEP_NO_DATA = /not available yet|^no (sleep )?data\.?$/i;
+
 export function parseSleepOverview(text: string): Parsed<SleepRecord> {
   const records: SleepRecord[] = [];
   const warnings: ParseWarning[] = [];
+  const noData: string[] = [];
 
   for (const b of splitDateBlocks(text).blocks) {
+    const body = [b.rest, ...b.lines].filter(Boolean);
+    if (body.length > 0 && body.every((l) => SLEEP_NO_DATA.test(l))) {
+      noData.push(b.date);
+      continue;
+    }
     const f = fieldsOf(b.lines);
     const rec: SleepRecord = {
       date: b.date,
@@ -207,13 +218,10 @@ export function parseSleepOverview(text: string): Parsed<SleepRecord> {
       }
     }
 
-    if (known > 0) {
-      records.push(rec);
-    } else if (!/no (sleep )?data/i.test(b.raw)) {
-      warnings.push({ date: b.date, reason: "Couldn't read this sleep entry", raw: b.raw });
-    }
+    if (known > 0) records.push(rec);
+    else warnings.push({ date: b.date, reason: "Couldn't read this sleep entry", raw: b.raw });
   }
-  return { records, warnings };
+  return { records, warnings, noData };
 }
 
 // ---------------------------------------------------------------- queryRestingHeartRate
@@ -255,12 +263,34 @@ function readHrvStatus(s: string): HrvStatus | null {
   return null;
 }
 
-/** Daily HRV assessments only; any raw time-series points are ignored. */
+const HRV_TIME_SERIES = /^[ \t]*Sleep HRV Time Series\b/im;
+export const HRV_TIME_SERIES_OMITTED = '[HRV points section removed by Phred]';
+
+/**
+ * querySleepHrv answers with two sections: "HRV Assessment" (daily summaries)
+ * and "Sleep HRV Time Series — Last N days" (raw points). Phred never keeps
+ * the time series: this returns the text up to that header, plus a note.
+ */
+export function stripHrvTimeSeries(text: string): string {
+  const t = decodeText(text);
+  const i = t.search(HRV_TIME_SERIES);
+  return i < 0 ? t : `${t.slice(0, i).trimEnd()}\n\n${HRV_TIME_SERIES_OMITTED}`;
+}
+
+/** "No data", "no official sleep HRV value for this day; raw HRV points omitted." */
+const HRV_NO_DATA = /^no data\.?$|no official sleep hrv value/i;
+
+/** Daily HRV assessments only. The time-series section is ignored entirely. */
 export function parseSleepHrv(text: string): Parsed<HrvRecord> {
   const records: HrvRecord[] = [];
   const warnings: ParseWarning[] = [];
-  for (const b of splitDateBlocks(text).blocks) {
-    if (/no official sleep hrv value/i.test(b.rest) || /no data/i.test(b.rest)) continue; // a day without HRV
+  const noData: string[] = [];
+  for (const b of splitDateBlocks(stripHrvTimeSeries(text)).blocks) {
+    const body = [b.rest, ...b.lines].filter((l) => l && !/^=+$/.test(l) && l !== HRV_TIME_SERIES_OMITTED);
+    if (body.length > 0 && body.every((l) => HRV_NO_DATA.test(l))) {
+      noData.push(b.date); // a day without HRV
+      continue;
+    }
     const f = fieldsOf(b.lines);
     const rec: HrvRecord = { date: b.date, hrvAvg: null, hrvStatus: null, hrvLow: null, hrvHigh: null, hrvBaseline: null };
     let known = 0;
@@ -298,7 +328,7 @@ export function parseSleepHrv(text: string): Parsed<HrvRecord> {
     if (known > 0) records.push(rec);
     else warnings.push({ date: b.date, reason: "Couldn't read this HRV entry", raw: b.raw });
   }
-  return { records, warnings };
+  return { records, warnings, noData };
 }
 
 // ---------------------------------------------------------------- querySportRecords

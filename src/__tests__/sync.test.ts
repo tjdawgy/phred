@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HealthDB } from '../db';
-import { dateChunks, getSyncState, isNetworkError, runSync, shouldAutoSync, type ToolCaller } from '../coros/sync';
+import { PARSER_VERSION, dateChunks, getSyncState, isNetworkError, reparseIfParsersChanged, reparseStored, runSync, shouldAutoSync, type ToolCaller } from '../coros/sync';
+import { KEYS, getSetting, setSetting } from '../coros/tokens';
+import { HRV_TWO_SECTIONS } from './fixtures';
 
 const TODAY = new Date(2026, 11, 15, 9, 0); // Dec 15 2026, local
 
@@ -183,3 +185,92 @@ describe('sync helpers', () => {
     expect(isNetworkError(new Error('Token refresh failed: HTTP 400'))).toBe(false);
   });
 });
+
+describe('real-format handling in the sync', () => {
+  it('sleep "not available yet": leaves the last 2 days unset, marks older days as no data, keeps real data', async () => {
+    await db.sleepNights.put({ date: '2026-12-01', sleepScore: 80, asleepMin: 400 } as never);
+    const NA = 'Sleep detail for this day is not available yet.';
+    const coros = fakeCoros({
+      querySleepOverview: (a) =>
+        a.endDate === '20261215'
+          ? { text: `2026-12-15\n${NA}\n\n2026-12-14\n${NA}\n\n2026-12-13\n${NA}` }
+          : a.endDate === '20261201'
+            ? { text: `2026-12-01\n${NA}` }
+            : { text: '' },
+    });
+    const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
+    expect(state.warnings.filter((w) => w.tool === 'querySleepOverview')).toEqual([]);
+    expect(await db.sleepNights.get('2026-12-15')).toBeUndefined();
+    expect(await db.sleepNights.get('2026-12-14')).toBeUndefined();
+    expect(await db.sleepNights.get('2026-12-13')).toMatchObject({ noData: true, sleepScore: null });
+    expect(await db.sleepNights.get('2026-12-01')).toMatchObject({ sleepScore: 80 }); // not overwritten
+  });
+
+  it('HRV with a time series: no warnings, and the series is not stored', async () => {
+    const coros = fakeCoros({
+      querySleepHrv: (a) => (a.endDate === '20261215' ? { text: JSON.stringify(HRV_TWO_SECTIONS) } : { text: '' }),
+    });
+    const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
+    expect(state.warnings.filter((w) => w.tool === 'querySleepHrv')).toEqual([]);
+    expect(await db.dailyMetrics.get('2026-12-15')).toMatchObject({ hrvAvg: 27, hrvStatus: 'Below' });
+    const raws = await db.corosRaw.where('tool').equals('querySleepHrv').toArray();
+    expect(raws.some((r) => /timestamp=/.test(r.rawText))).toBe(false);
+  });
+
+  it('stores sleep times with the offset for that date', async () => {
+    const coros = fakeCoros({
+      querySleepOverview: (a) =>
+        a.endDate === '20261215' ? { text: '2026-12-15\nSleep Score: 75\nMain Sleep Window: 2026-12-14 23:25 - 2026-12-15 07:27' } : { text: '' },
+    });
+    await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
+    expect(await db.sleepNights.get('2026-12-15')).toMatchObject({
+      sleepStartLocal: '2026-12-14T23:25',
+      sleepStart: '2026-12-14T23:25:00-07:00',
+      sleepEnd: '2026-12-15T07:27:00-07:00',
+    });
+  });
+});
+
+describe('reparseStored', () => {
+  it('re-reads stored responses, clears fixed warnings, strips the time series, adds no duplicates', async () => {
+    // Responses stored by the old parsers, plus the warnings they produced.
+    const at = '2026-12-15T09:00:00-07:00';
+    const raw = (tool: string, args: Record<string, unknown>, rawText: string) =>
+      db.corosRaw.add({ tool, args, fetchedAt: '2026-12-15T09:00:05-07:00', rawText, isError: false });
+    await raw('querySleepHrv', { startDate: '20261209', endDate: '20261215' }, JSON.stringify(HRV_TWO_SECTIONS));
+    await raw('querySleepOverview', { startDate: '20261009', endDate: '20261017' }, '2026-10-17\nSleep detail for this day is not available yet.');
+    await raw('queryRecoveryStatus', {}, 'Recovery: 85%');
+    await db.recoverySnapshots.add({ syncedAt: at, fields: {}, rawText: 'Recovery: 85%', rawId: 3, source: 'COROS' });
+    await setSetting(db, KEYS.sync, {
+      lastSyncAt: at,
+      lastAttemptAt: at,
+      lastError: null,
+      backfillDone: true,
+      warnings: [
+        ...Array.from({ length: 6 }, () => ({ tool: 'querySleepHrv', reason: "Couldn't read this HRV entry", raw: 'x' })),
+        { tool: 'queryRecoveryStatus', reason: 'COROS returned an error', raw: 'busy' },
+      ],
+    });
+
+    expect(await reparseIfParsersChanged(db)).toBe(true);
+    const s = await getSyncState(db);
+    expect(s.warnings).toEqual([{ tool: 'queryRecoveryStatus', reason: 'COROS returned an error', raw: 'busy' }]);
+    expect(await db.dailyMetrics.get('2026-12-15')).toMatchObject({ hrvAvg: 27, hrvStatus: 'Below' });
+    expect(await db.sleepNights.get('2026-10-17')).toMatchObject({ noData: true });
+    expect((await db.corosRaw.get(1))?.rawText).not.toMatch(/timestamp=/);
+    expect(await db.recoverySnapshots.count()).toBe(1);
+    expect(await getSetting(db, KEYS.parserVersion)).toBe(PARSER_VERSION);
+
+    expect(await reparseIfParsersChanged(db)).toBe(false); // only once
+  });
+
+  it('keeps the newest answer when the same date was stored twice', async () => {
+    const add = (fetchedAt: string, rawText: string) =>
+      db.corosRaw.add({ tool: 'queryRestingHeartRate', args: { days: 7 }, fetchedAt, rawText, isError: false });
+    await add('2026-12-14T09:00:00-07:00', '2026-12-14: 70 bpm');
+    await add('2026-12-15T09:00:00-07:00', '2026-12-14: 72 bpm');
+    await reparseStored(db);
+    expect((await db.dailyMetrics.get('2026-12-14'))?.rhr).toBe(72);
+  });
+});
+

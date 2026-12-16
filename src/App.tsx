@@ -4,10 +4,12 @@ import { RawBox } from './coros/RawBox';
 import { callCorosTool, resetConnection } from './coros/mcp';
 import { disconnect, errorText, finishSignIn, getPending, startSignIn } from './coros/oauth';
 import { parseCodeInput } from './coros/pkce';
-import { getSyncState, isNetworkError, runSync, shouldAutoSync, type SyncState } from './coros/sync';
+import { getSyncState, isNetworkError, reparseIfParsersChanged, runSync, shouldAutoSync, type SyncState } from './coros/sync';
+import { WarningsBox } from './coros/WarningsBox';
 import { loadTokens, type StoredTokens } from './coros/tokens';
 import { daysAgo, isoDate } from './util/time';
 import { formatDuration, kmToMiles } from './util/units';
+import { hasSleep } from './util/display';
 
 function formatWhen(iso: string | null): string {
   if (!iso) return 'never';
@@ -22,7 +24,7 @@ function shortDate(date: string): string {
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' });
 }
 
-const hm = (min: number | null | undefined) => (min == null ? '—' : `${Math.floor(min / 60)}h ${min % 60}m`);
+const hm = (min: number | null | undefined) => (!min ? '—' : `${Math.floor(min / 60)}h ${min % 60}m`);
 const dash = (v: number | null | undefined, suffix = '') => (v == null ? '—' : `${v}${suffix}`);
 
 interface DayRow {
@@ -91,7 +93,10 @@ export default function App() {
 
   useEffect(() => {
     navigator.storage?.persist?.().catch(() => {}); // ask iOS not to clear our data
-    maybeAutoSync();
+    // After a parser update, re-read stored responses first (no network needed).
+    reparseIfParsersChanged(db)
+      .catch((err) => setError(`Re-reading stored COROS data failed: ${errorText(err)}`))
+      .finally(() => maybeAutoSync());
     const onVisible = () => document.visibilityState === 'visible' && maybeAutoSync();
     const onOnline = () => setOffline(false);
     document.addEventListener('visibilitychange', onVisible);
@@ -193,20 +198,7 @@ export default function App() {
         </section>
       )}
 
-      {warnings.length > 0 && (
-        <details className="card json danger">
-          <summary>⚠️ Couldn't read {warnings.length} item{warnings.length === 1 ? '' : 's'} in the last sync</summary>
-          {warnings.map((w, i) => (
-            <div className="bad" key={i}>
-              <div>
-                {w.tool}
-                {w.date ? ` · ${w.date}` : ''}: {w.reason}
-              </div>
-              <pre className="mono">{w.raw}</pre>
-            </div>
-          ))}
-        </details>
-      )}
+      <WarningsBox warnings={warnings} />
 
       <h2>Last 14 days</h2>
       <div className="card table-wrap">
@@ -224,8 +216,8 @@ export default function App() {
             {days.map(({ date, sleep, daily }) => (
               <tr key={date}>
                 <td>{shortDate(date)}</td>
-                <td>{dash(sleep?.sleepScore)}</td>
-                <td>{hm(sleep?.asleepMin)}</td>
+                <td>{hasSleep(sleep) ? dash(sleep!.sleepScore) : '—'}</td>
+                <td>{hasSleep(sleep) ? hm(sleep!.asleepMin) : '—'}</td>
                 <td>{dash(daily?.rhr)}</td>
                 <td>
                   {daily?.hrvAvg == null ? '—' : `${daily.hrvAvg}`}

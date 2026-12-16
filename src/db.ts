@@ -59,7 +59,12 @@ export interface SleepNight {
   /** "YYYY-MM-DDTHH:mm" in the COROS account's local time (COROS gives no offset). */
   sleepStartLocal: string | null;
   sleepEndLocal: string | null;
+  /** The same times as ISO 8601 with the phone's offset for that date. */
+  sleepStart?: string | null;
+  sleepEnd?: string | null;
   napsMin: number | null;
+  /** True when COROS said there's no sleep data for this (older) date. */
+  noData?: boolean;
   source: Source;
   rawId: number;
   updatedAt: string;
