@@ -16,16 +16,21 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup**. Screens:
+Current stage: **Flexible logging + Goals + Backup + Check-ins**. Screens:
 - **Today** (home, `#/`): greeting + date, gear → Settings, "Synced 5m ago",
-  the backup reminder banner (see Backup & restore), then cards: Readiness, Water + Caffeine (side by side), Sleep, Heart,
-  Activity, Last workout.
+  the backup reminder banner (see Backup & restore), then cards: Readiness,
+  check-in cards (Morning / Night prompt or one-line summary, and a "Check-ins" row),
+  Water + Caffeine (side by side), Sleep, Heart, Activity, Last workout.
+- **Check-ins** (`#/checkins`): "Morning check-in" / "Night check-in" buttons and
+  the last 14 days (Morning and Night per date; tap to edit, or "Add").
+- **Check-in** (`#/checkin/morning` or `#/checkin/night`, optional `/YYYY-MM-DD`;
+  no date = the current one): items, tags, note, Save.
 - **Water** (`#/water`) and **Caffeine** (`#/caffeine`): today's total with
   "+ Add" and an "Edit goal" link, today's entries (tap to edit amount/time
   or delete), last 14 days as bars (total vs goal); Caffeine also lists
   "Drinks you've used" (rename, change default mg, delete).
 - **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
-- **Settings** (`#/settings`): link to Goals, COROS connection status, last sync, "Sync now",
+- **Settings** (`#/settings`): link to Goals, "Check-in tags" (rename / hide), COROS connection status, last sync, "Sync now",
   Connect/Disconnect, warnings, "Backup & restore" (Back up now, Export CSV,
   Restore from backup, "Last backup: …"), plus the temporary data view (last 14 days,
   last 10 workouts) for checking the sync.
@@ -51,10 +56,11 @@ Current stage: **Flexible logging + Goals + Backup**. Screens:
 - `src/App.tsx` – picks the screen for the current route; owns the shared sync state.
 - `src/theme.ts` – the design system tokens (see "Design system").
 - `src/router.ts` – hash routing, `navigate()`, `goBack()`.
-- `src/readiness.ts` – Readiness v1 (tested in `readiness.test.ts`).
+- `src/readiness.ts` – Readiness v1 watch score + v1.1 check-in adjustment
+  (tested in `readiness.test.ts` and `checkins.test.ts`).
 - `src/goals.ts` – goal versions: first-run values, `goalOn()`, water goal
   (fixed/ramp + active bonus), `ensureGoals`, `saveGoal`, `useGoals`.
-- `src/migrations.ts` – data-moving database upgrades (v5: drinks library, goals).
+- `src/migrations.ts` – data-moving database upgrades (v5: drinks library, goals; v6: starter tags).
 - `src/today/model.ts` – loads Today's data from Dexie; sparkline series, labels.
 - `src/screens/Today.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
 - `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG, no chart library.
@@ -67,6 +73,13 @@ Current stage: **Flexible logging + Goals + Backup**. Screens:
   sheets), `WaterDetail.tsx`, `CaffeineDetail.tsx`, `Goals.tsx`,
   `logParts.tsx` (shared rows/forms, "Edit goal" link).
 - `src/ui/Toast.tsx` – toast with "Undo" (5 s), shown after every add or delete.
+- `src/checkins/checkins.ts` – check-in items and words, the 4 AM date rule
+  (`checkinDateFor`), prompt hours, starter tags (`LATE_CAFFEINE_TAG`), the
+  late-caffeine suggestion (`hadLateCaffeine`), summary line.
+  `src/checkins/store.ts` – Dexie reads/writes (save = replace), tags (add,
+  rename, hide, `ensureTags`), change event. Tested in `checkins.test.ts`.
+- `src/screens/CheckinScreen.tsx` (one check-in), `Checkins.tsx` (Today cards +
+  the 14-day list), `TagsSection.tsx` (Settings).
 - `src/backup/backup.ts` – backup file (create, validate, migrate older
   versions, preview, restore in one transaction), reminder rule.
 - `src/backup/csv.ts` – the six CSV exports. `src/backup/share.ts` – iOS share
@@ -127,7 +140,7 @@ color; `scripts/make-icons.py` reads `bg` for the icon.
 - Data comes only from Dexie. Today makes no COROS calls of its own (the
   normal auto-sync rule still runs).
 
-## Readiness v1
+## Readiness v1 (D27, the watch score)
 
 Each component is 0–100 (clamped):
 - HRV: z = (todayHrvAvg − baseline) / ((rangeHigh − rangeLow) / 2);
@@ -146,6 +159,50 @@ component says so ("No HRV reading for last night"). Not-worn days are skipped
 in all medians and averages. Tapping the card shows how it's calculated.
 Examples (tests): HRV 27 / 38 / 33–43, RHR 69 vs 60, 461 min → 34 Take it easy;
 HRV 43 / 38 / 33–43, RHR 58 vs 59, 452 min → 97 Ready.
+
+## Readiness v1.1 (D35)
+
+- The v1 score above is the **watch score**, unchanged.
+- If today's morning check-in exists: avg = mean of the ANSWERED items among
+  Rested, Energy, Mood and (6 − Soreness); adjustment = round((avg − 3) × 5),
+  so −10…+10 (halves round away from zero: +2.5 → +3, −2.5 → −3).
+  final = clamp(watch + adjustment, 0, 100). Labels use the final score.
+- No morning check-in, or nothing answered: no adjustment, and the Readiness
+  card shows a small "Add morning check-in" link.
+- Watch "Not enough data" stays "Not enough data": the check-in never creates a score.
+- The card shows "Watch 72 · Check-in +5". At −5 or lower, a reason
+  "You feel: low energy, sore" (items at 2 or lower, lowest first) is sorted
+  with the other reasons by its 0–100 value ((avg − 1) / 4 × 100), weakest first.
+
+## Check-ins (D34, D36, D37)
+
+- D34 screens: Morning items Rested, Energy, Mood, Soreness; Night items Energy,
+  Mood, Stress, Day rating. Each is a row of five word buttons (1–5):
+  Rested/Energy Drained · Low · OK · Good · Great; Mood Rough · Low · OK · Good ·
+  Great; Soreness None · Mild · Moderate · Sore · Very sore (1 = none); Stress
+  Calm · Low · Some · High · Very high (1 = calm); Day rating Bad · Meh · OK ·
+  Good · Great. Tapping the selected word clears it; every item can be skipped.
+  Then tag chips (non-hidden tags, plus hidden ones already on this check-in),
+  "+ New tag" (type a name → added and selected; an existing name, any case, is
+  reused and un-hidden), an optional note, Save. Aim: under 30 seconds.
+- One check-in per kind per date; saving again replaces it (createdAt kept).
+- D36 dates and tags: a night check-in made before 4:00 AM belongs to the
+  previous date (`checkinDateFor`); morning check-ins never shift. Starter tags
+  are seeded once (migration v6 for existing data, `ensureTags` on a fresh
+  install): work deadline, poor sleep, travel, sick, late caffeine (id
+  `late-caffeine`), late meal. Tags can be renamed (no duplicate names) or
+  hidden in Settings, never deleted, so history keeps its labels.
+- Today: "Morning check-in" prompt card from 4 AM to noon if not done; "Night
+  check-in" prompt from 6 PM until done (through 4 AM). Once done, each is a
+  one-line summary ("Morning ✓ Rested Good · …") that opens it for editing.
+  A "Check-ins" row opens the list (any time, any of the last 14 days).
+- D37 late caffeine: on the night check-in, if any caffeine that date is AFTER
+  that date's cutoff goal (the goal version in effect on that date; exactly at
+  the cutoff is not late here), the "late caffeine" chip shows as "Suggested"
+  (dashed amber, not selected). One tap selects it. Never auto-applied. (The
+  Caffeine card's "Late" tag still uses "at or after".)
+- Out of scope for now (Insights later): charts/trends of check-in data, push
+  notifications, any check-in effect on goals.
 
 ## Water & caffeine
 
@@ -214,6 +271,11 @@ owner asks, and update this list and its tests.
 - Not worn = steps < 1,000 and no sleep record (`NOT_WORN_STEPS` in
   `src/util/display.ts`).
 - Backup reminder after 7 days (`BACKUP_REMINDER_DAYS` in `src/backup/backup.ts`).
+- Readiness check-in adjustment: ×5 per point of the average away from 3
+  (`CHECKIN_POINTS`), capped at ±10 (`CHECKIN_MAX`); the "You feel" reason
+  appears at −5 or lower (`CHECKIN_REASON_AT`), all in `src/readiness.ts`.
+- Check-in hours: night before 4 AM → previous date; morning prompt 4 AM–noon;
+  night prompt from 6 PM (`src/checkins/checkins.ts`).
 
 ## Backup & restore
 
@@ -239,10 +301,14 @@ owner asks, and update this list and its tests.
 - CSV export (shared together, US units, local times "YYYY-MM-DD HH:mm", ISO dates,
   commas/quotes quoted, BOM for Excel): water.csv (includes drinks that count as
   water), caffeine.csv, sleep.csv, daily.csv (with not_worn), workouts.csv
-  (minutes, miles), goals.csv (goal, value in words, start date).
+  (minutes, miles), goals.csv (goal, value in words, start date), checkins.csv
+  (date, kind, rested, energy, mood, soreness, stress, day_rating as 1–5 or
+  blank, tags as labels joined with "; ", note).
+- Check-ins and tags are in every backup. An older backup (no such tables)
+  restores with no check-ins and the starter tags.
 - Reminder: Settings shows "Last backup: Never / Today / Yesterday / N days ago".
   Today shows a dismissible banner "Back up your Phred data" when the last backup
-  is over 7 days old (or never) AND there is manually logged water/caffeine;
+  is over 7 days old (or never) AND there is manually logged water/caffeine or a check-in;
   ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
 ## COROS sync
@@ -388,6 +454,13 @@ Version 5 adds (migration in `src/migrations.ts`):
 - Water goals get mode "ramp", stepDay 1 (Monday), fixedOz = goalOz; a sleep
   goal (`kind: 'sleep'`, targetMin) is added. Settings `water.bottles` and
   `logging.seeded` are removed.
+
+Version 6 adds (migration in `src/migrations.ts` seeds the starter tags):
+- `checkins`: ++id, &[date+kind], date: kind ('morning' | 'night'), answers
+  (item id → 1–5 or null), tagIds[], note, source 'manual', createdAt,
+  updatedAt (ISO with offset).
+- `tags`: key `id` (text; starter ids fixed, e.g. 'late-caffeine'): label,
+  hidden, createdAt.
 
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;

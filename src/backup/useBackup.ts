@@ -121,15 +121,17 @@ export function useBackupActions(): BackupActions {
       run(
         'csv',
         async () => {
-          const [water, caffeine, sleep, daily, workouts, targets] = await Promise.all([
+          const [water, caffeine, sleep, daily, workouts, targets, checkins, tags] = await Promise.all([
             db.waterEntries.toArray(),
             db.caffeineEntries.toArray(),
             db.sleepNights.toArray(),
             db.dailyMetrics.toArray(),
             db.workouts.toArray(),
             db.targets.toArray(),
+            db.checkins.toArray(),
+            db.tags.toArray(),
           ]);
-          return allCsvFiles({ water, caffeine, sleep, daily, workouts, targets }).map((f) =>
+          return allCsvFiles({ water, caffeine, sleep, daily, workouts, targets, checkins, tags }).map((f) =>
             shareableFile(f.name, f.text, ['text/csv', 'text/plain']),
           );
         },

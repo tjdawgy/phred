@@ -1,5 +1,6 @@
 // Plain helpers for the Today screen (tested in today.test.ts).
-import type { HealthDB, Workout } from '../db';
+import type { Checkin, HealthDB, Workout } from '../db';
+import { getCheckin } from '../checkins/store';
 import type { DayData } from '../readiness';
 import { goalOn, loadGoals } from '../goals';
 import { hasSleep, isNotWorn } from '../util/display';
@@ -14,22 +15,26 @@ export interface TodayData {
   lastWorkout: Workout | null;
   /** The Goals sleep target (minutes asleep) for today. */
   sleepTargetMin: number;
+  /** Today's morning check-in (Readiness v1.1), if done. */
+  morning: Checkin | null;
 }
 
 /** Reads everything Today needs from Dexie. No COROS calls. */
 export async function loadToday(db: HealthDB, now = new Date()): Promise<TodayData> {
   const dates = Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => isoDate(daysAgo(i, now)));
-  const [sleeps, dailies, workouts, goals] = await Promise.all([
+  const [sleeps, dailies, workouts, goals, morning] = await Promise.all([
     db.sleepNights.bulkGet(dates),
     db.dailyMetrics.bulkGet(dates),
     db.workouts.toArray(),
     loadGoals(db),
+    getCheckin(db, dates[0], 'morning'),
   ]);
   workouts.sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date));
   return {
     days: dates.map((date, i) => ({ date, sleep: sleeps[i], daily: dailies[i] })),
     lastWorkout: workouts[0] ?? null,
     sleepTargetMin: goalOn(goals, 'sleep', dates[0]).targetMin,
+    morning: morning ?? null,
   };
 }
 

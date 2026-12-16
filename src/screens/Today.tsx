@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { agoShort, type SyncController } from '../coros/useSync';
 import { GOALS_EVENT } from '../goals';
-import { computeReadiness, hoursMinutes, readinessInputs, usualRhr, WEIGHTS, type Readiness } from '../readiness';
+import { CHECKINS_EVENT } from '../checkins/store';
+import { CheckinCards } from './Checkins';
+import { CHECKIN_MAX, CHECKIN_POINTS, checkinAdjustment, computeReadiness, hoursMinutes, readinessInputs, usualRhr, WEIGHTS, type Readiness } from '../readiness';
 import { navigate } from '../router';
 import { LogCards } from './LogCards';
 import { BackupBanner } from './BackupSection';
@@ -24,7 +26,11 @@ export function Today({ s }: { s: SyncController }) {
     const load = () => loadToday(db).then(setData);
     load();
     window.addEventListener(GOALS_EVENT, load); // sleep goal edited
-    return () => window.removeEventListener(GOALS_EVENT, load);
+    window.addEventListener(CHECKINS_EVENT, load); // morning check-in changes Readiness
+    return () => {
+      window.removeEventListener(GOALS_EVENT, load);
+      window.removeEventListener(CHECKINS_EVENT, load);
+    };
   }, [s.version]);
 
   return (
@@ -56,10 +62,16 @@ function syncLine(s: SyncController): string {
 function Cards({ data, version }: { data: TodayData; version: number }) {
   const [today, yesterday] = data.days;
   const history = data.days.slice(1);
-  const readiness = computeReadiness(readinessInputs(today, history), data.sleepTargetMin);
+  const readiness = computeReadiness(readinessInputs(today, history), data.sleepTargetMin, data.morning?.answers);
   return (
     <>
-      <ReadinessCard r={readiness} sleepTargetMin={data.sleepTargetMin} />
+      <ReadinessCard
+        r={readiness}
+        sleepTargetMin={data.sleepTargetMin}
+        date={today.date}
+        needsCheckin={checkinAdjustment(data.morning?.answers) == null}
+      />
+      <CheckinCards version={version} />
       <LogCards version={version} />
       <SleepCard data={data} />
       <HeartCard data={data} usual={usualRhr(history)} />
@@ -89,7 +101,10 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   );
 }
 
-function ReadinessCard({ r, sleepTargetMin }: { r: Readiness; sleepTargetMin: number }) {
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '+0');
+
+function ReadinessCard(props: { r: Readiness; sleepTargetMin: number; date: string; needsCheckin: boolean }) {
+  const { r, sleepTargetMin, date, needsCheckin } = props;
   const [open, setOpen] = useState(false);
   const color = r.enough ? STATUS_VAR[r.status] : 'var(--c-faint)';
   return (
@@ -112,9 +127,19 @@ function ReadinessCard({ r, sleepTargetMin }: { r: Readiness; sleepTargetMin: nu
                 </li>
               ))}
             </ul>
+            {r.enough && r.checkin != null && (
+              <div className="breakdown">
+                Watch {r.watch} · Check-in {signed(r.checkin)}
+              </div>
+            )}
           </div>
         </div>
       </button>
+      {needsCheckin && (
+        <button className="text-link checkin-link" onClick={() => navigate({ name: 'checkin', kind: 'morning', date })}>
+          Add morning check-in
+        </button>
+      )}
       {open && <ReadinessExplainer r={r} sleepTargetMin={sleepTargetMin} />}
     </section>
   );
@@ -142,6 +167,11 @@ function ReadinessExplainer({ r, sleepTargetMin }: { r: Readiness; sleepTargetMi
         HRV scores 70 at your baseline and moves 30 points for each half-range above or below it. Resting HR scores 85 at
         your usual (median of your last 30 worn days) and loses 7 points per bpm above it. Sleep scores 100 at your sleep goal ({goal}).
         If one score is missing, the other two share its weight. With two missing, there isn't enough data.
+      </p>
+      <p className="muted">
+        Morning check-in: the average of Rested, Energy, Mood and Soreness (counted the other way round) moves the watch
+        score {CHECKIN_POINTS} points for each step away from OK, at most ±{CHECKIN_MAX}. With no check-in, or not enough
+        watch data, it changes nothing.
       </p>
       <p className="muted">70+ Ready · 50–69 Moderate · under 50 Take it easy.</p>
     </div>

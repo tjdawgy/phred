@@ -1,0 +1,134 @@
+// Check-ins: the Today cards (prompt / one-line summary), and the
+// "Check-ins" screen listing the last 14 days (tap any entry to edit or add).
+import { useEffect, useState } from 'react';
+import { db, type Checkin, type CheckinKind } from '../db';
+import { checkinDateFor, KIND_TITLE, promptDue, summaryText } from '../checkins/checkins';
+import { checkinsOn, useCheckinsVersion } from '../checkins/store';
+import { navigate } from '../router';
+import { ChevronRight } from '../ui/icons';
+import { daysAgo, isoDate } from '../util/time';
+import { BackBar } from './BackBar';
+import { dayLabel } from './CheckinScreen';
+
+const KINDS: CheckinKind[] = ['morning', 'night'];
+
+/** Check-ins on the given dates, reloaded when any check-in changes. */
+function useCheckins(dates: string[], version = 0): Checkin[] | null {
+  const v = useCheckinsVersion();
+  const [rows, setRows] = useState<Checkin[] | null>(null);
+  const key = dates.join(',');
+  useEffect(() => {
+    checkinsOn(db, key.split(',')).then(setRows);
+  }, [key, v, version]);
+  return rows;
+}
+
+const find = (rows: Checkin[], date: string, kind: CheckinKind) => rows.find((c) => c.date === date && c.kind === kind);
+
+/** Today: a prompt card when a check-in is due, a one-line summary once done, and a "Check-ins" row. */
+export function CheckinCards({ version }: { version: number }) {
+  const now = new Date();
+  const morningDate = checkinDateFor('morning', now);
+  const nightDate = checkinDateFor('night', now);
+  const rows = useCheckins([...new Set([morningDate, nightDate])], version);
+  if (!rows) return null;
+
+  const morning = find(rows, morningDate, 'morning');
+  const night = find(rows, nightDate, 'night');
+  return (
+    <>
+      {morning ? (
+        <SummaryCard c={morning} />
+      ) : (
+        promptDue('morning', now) && <PromptCard kind="morning" date={morningDate} text="How did you wake up? Under 30 seconds." />
+      )}
+      {night ? (
+        <SummaryCard c={night} />
+      ) : (
+        promptDue('night', now) && <PromptCard kind="night" date={nightDate} text="How was today? Under 30 seconds." />
+      )}
+      <section className="card small">
+        <button className="workout" onClick={() => navigate({ name: 'checkins' })}>
+          <span>
+            <strong>Check-ins</strong>
+            <span className="muted block">Morning and night, last 14 days</span>
+          </span>
+          <span className="chevron">
+            <ChevronRight />
+          </span>
+        </button>
+      </section>
+    </>
+  );
+}
+
+function PromptCard({ kind, date, text }: { kind: CheckinKind; date: string; text: string }) {
+  return (
+    <section className="card checkin-prompt">
+      <h2 className="card-title">{KIND_TITLE[kind]}</h2>
+      <p className="muted small-text">{text}</p>
+      <button className="button primary" onClick={() => navigate({ name: 'checkin', kind, date })}>
+        Start
+      </button>
+    </section>
+  );
+}
+
+function SummaryCard({ c }: { c: Checkin }) {
+  return (
+    <section className="card small">
+      <button className="workout" onClick={() => navigate({ name: 'checkin', kind: c.kind, date: c.date })}>
+        <span className="one-line">
+          <strong>{c.kind === 'morning' ? 'Morning' : 'Night'} ✓</strong> <span className="muted">{summaryText(c)}</span>
+        </span>
+        <span className="chevron">
+          <ChevronRight />
+        </span>
+      </button>
+    </section>
+  );
+}
+
+export const LIST_DAYS = 14;
+
+/** The Check-ins screen. */
+export function CheckinsScreen() {
+  const [now] = useState(() => new Date());
+  const dates = Array.from({ length: LIST_DAYS }, (_, i) => isoDate(daysAgo(i, now)));
+  const rows = useCheckins(dates);
+  const today = isoDate(now);
+
+  return (
+    <main>
+      <BackBar title="Check-ins" />
+      <button className="button primary" onClick={() => navigate({ name: 'checkin', kind: 'morning', date: checkinDateFor('morning', now) })}>
+        Morning check-in
+      </button>
+      <button className="button secondary" onClick={() => navigate({ name: 'checkin', kind: 'night', date: checkinDateFor('night', now) })}>
+        Night check-in
+      </button>
+
+      <h2>Last {LIST_DAYS} days</h2>
+      {rows &&
+        dates.map((date) => (
+          <section className="card small checkin-day" key={date}>
+            <div className="checkin-day-title">{dayLabel(date, today)}</div>
+            {KINDS.map((kind) => {
+              const c = find(rows, date, kind);
+              return (
+                <button key={kind} className="workout" onClick={() => navigate({ name: 'checkin', kind, date })}>
+                  <span className="one-line">
+                    <span className="checkin-kind">{kind === 'morning' ? 'Morning' : 'Night'}</span>{' '}
+                    <span className={c ? '' : 'muted'}>{c ? summaryText(c) : 'Add'}</span>
+                  </span>
+                  <span className="chevron">
+                    <ChevronRight />
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+        ))}
+    </main>
+  );
+}
