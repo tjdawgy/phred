@@ -1,0 +1,10 @@
+node_modules
+dist
+dev-dist
+*.local
+.DS_Store
+# Never commit health data or backups
+*.hsync.txt
+phred-backup-*.json
+health-backup-*.json
+*.tsbuildinfo
