@@ -33,8 +33,8 @@ You only need to do the one-time setup once.
 
 1. Open the live app link above in **Safari**.
 2. Tap the **Share** button → **Add to Home Screen** → **Add**.
-3. Open **Phred** from the home screen. "Running mode" should say
-   "Home screen app".
+3. Open **Phred** from the home screen. It opens on **Today**; the gear icon
+   (top right) opens **Settings**, where you connect COROS.
 
 After a new deploy, close the app (swipe it away) and reopen it, once or
 twice, to pick up the new version.
