@@ -188,3 +188,56 @@ export async function undoTakeAll(db: HealthDB, date: string, before: Awaited<Re
   });
   notify();
 }
+
+// ---- delete (Stop is the normal way to end an item; Delete removes it)
+/** What deleting an item would also remove: its logged doses, and taper links from other items. */
+export async function deleteImpact(db: HealthDB, itemId: number): Promise<{ logs: number; taperItems: SupplementItem[] }> {
+  const [logs, schedules, items] = await Promise.all([
+    db.supplementLogs.where('itemId').equals(itemId).count(),
+    db.supplementSchedules.toArray(),
+    db.supplementItems.toArray(),
+  ]);
+  const ids = new Set(schedules.filter((s) => s.itemId !== itemId && s.taper?.replacesItemId === itemId).map((s) => s.itemId));
+  return { logs, taperItems: items.filter((i) => ids.has(i.id!)) };
+}
+
+/** Everything a delete removed or changed, so Undo can put it back exactly. */
+export interface DeletedItem {
+  item: SupplementItem;
+  schedules: SupplementSchedule[];
+  logs: SupplementLog[];
+  /** Other items' schedule versions whose taper pointed at this item (as they were). */
+  linked: SupplementSchedule[];
+}
+
+/** Deletes an item, its schedule versions and its logs, and clears taper links to it, in one transaction. */
+export async function deleteItem(db: HealthDB, itemId: number): Promise<DeletedItem | null> {
+  const out = await db.transaction('rw', db.supplementItems, db.supplementSchedules, db.supplementLogs, async () => {
+    const item = await db.supplementItems.get(itemId);
+    if (!item) return null;
+    const schedules = await db.supplementSchedules.where('itemId').equals(itemId).toArray();
+    const logs = await db.supplementLogs.where('itemId').equals(itemId).toArray();
+    const linked = (await db.supplementSchedules.toArray()).filter((s) => s.itemId !== itemId && s.taper?.replacesItemId === itemId);
+    for (const s of linked) await db.supplementSchedules.put({ ...s, taper: { ...s.taper!, replacesItemId: null } });
+    await db.supplementLogs.bulkDelete(logs.map((l) => l.id!));
+    await db.supplementSchedules.bulkDelete(schedules.map((s) => s.id!));
+    await db.supplementItems.delete(itemId);
+    return { item, schedules, logs, linked };
+  });
+  notify();
+  return out;
+}
+
+/** Undo a delete: the item, schedules, logs (same ids) and the taper links come back. */
+export async function restoreDeletedItem(db: HealthDB, d: DeletedItem): Promise<void> {
+  await db.transaction('rw', db.supplementItems, db.supplementSchedules, db.supplementLogs, async () => {
+    await db.supplementItems.put(d.item);
+    if (d.schedules.length) await db.supplementSchedules.bulkPut(d.schedules);
+    if (d.logs.length) await db.supplementLogs.bulkPut(d.logs);
+    for (const s of d.linked) {
+      const now = await db.supplementSchedules.get(s.id!);
+      if (now?.taper && now.taper.replacesItemId == null) await db.supplementSchedules.put({ ...now, taper: { ...now.taper, replacesItemId: d.item.id! } });
+    }
+  });
+  notify();
+}

@@ -5,7 +5,20 @@ import { DB_VERSION, HealthDB, STORES, type Dose, type SupplementItem, type Supp
 import { BACKUP_FORMAT, backupToJson, createBackup, hasManualData, migrateBackup, parseBackup, previewRows, restoreRows, type BackupFile } from '../backup/backup';
 import { allCsvFiles, supplementLogCsv, supplementsCsv } from '../backup/csv';
 import { checkinStatusText } from '../checkins/checkins';
-import { refillItem, restoreDoseLog, saveItem, setDoseLog, stopItem, takeAll, undoTakeAll, type ItemInput } from '../supplements/store';
+import {
+  deleteImpact,
+  deleteItem,
+  loadSupplements,
+  refillItem,
+  restoreDeletedItem,
+  restoreDoseLog,
+  saveItem,
+  setDoseLog,
+  stopItem,
+  takeAll,
+  undoTakeAll,
+  type ItemInput,
+} from '../supplements/store';
 import {
   addDays,
   adherence,
@@ -514,5 +527,70 @@ describe('supplement CSVs', () => {
     ]);
     const files = allCsvFiles({ water: [], caffeine: [], sleep: [], daily: [], workouts: [], targets: [], supplementItems: items, supplementSchedules: schedules, supplementLogs: logs });
     expect(files.map((f) => f.name)).toEqual(expect.arrayContaining(['supplements.csv', 'supplement_log.csv']));
+  });
+});
+
+// ---- delete
+describe('deleting an item', () => {
+  async function dumpSupp(db: HealthDB) {
+    return {
+      items: await db.supplementItems.toArray(),
+      schedules: await db.supplementSchedules.toArray(),
+      logs: await db.supplementLogs.toArray(),
+    };
+  }
+
+  it('without logs: removes the item and its schedules', async () => {
+    const db = new HealthDB(`del-${Math.random()}`);
+    const { id: _id, ...rest } = item(0, 'Zinc');
+    const id = await saveItem(db, rest, { effectiveFrom: '2026-12-01', doses: [dose('z')], taper: null });
+    await saveItem(db, rest, { effectiveFrom: '2026-12-10', doses: [dose('z', { amount: 2 })], taper: null }, id);
+    expect(await deleteImpact(db, id)).toEqual({ logs: 0, taperItems: [] });
+    const d = await deleteItem(db, id);
+    expect(d?.schedules).toHaveLength(2);
+    expect(await dumpSupp(db)).toEqual({ items: [], schedules: [], logs: [] });
+  });
+
+  it('with logs: deletes them too; Undo restores item, schedules and logs exactly', async () => {
+    const db = new HealthDB(`del-${Math.random()}`);
+    const { pId } = await seedSupplements(db);
+    const before = await dumpSupp(db);
+    expect((await deleteImpact(db, pId)).logs).toBe(2);
+    const d = await deleteItem(db, pId);
+    expect(d!.logs).toHaveLength(2);
+    expect(await db.supplementLogs.count()).toBe(0);
+    expect((await db.supplementItems.toArray()).map((i) => i.name)).toEqual(['Betaine, HCl']);
+    await restoreDeletedItem(db, d!);
+    expect(await dumpSupp(db)).toEqual(before);
+  });
+
+  it("deleting a replaced item clears the taper's link; Undo restores it", async () => {
+    const db = new HealthDB(`del-${Math.random()}`);
+    const { pId, bId } = await seedSupplements(db);
+    const impact = await deleteImpact(db, pId);
+    expect(impact.taperItems.map((i) => i.id)).toEqual([bId]);
+    const d = await deleteItem(db, pId);
+    const taper = async () => (await db.supplementSchedules.where('itemId').equals(bId).first())!.taper;
+    expect((await taper())!.replacesItemId).toBeNull();
+    expect((await taper())!.weeks).toEqual(REAL_WEEKS.map((w) => [...w].sort((a, b) => a - b))); // the taper itself stays
+    await restoreDeletedItem(db, d!);
+    expect((await taper())!.replacesItemId).toBe(pId);
+  });
+
+  it('adherence and due-today no longer include it; a backup no longer contains it', async () => {
+    const db = new HealthDB(`del-${Math.random()}`);
+    const { pId } = await seedSupplements(db);
+    const { id: _id, ...rest } = item(0, 'Fish oil');
+    await saveItem(db, rest, { effectiveFrom: '2026-12-01', doses: [dose('f')], taper: null });
+    await deleteItem(db, pId);
+    const data = await loadSupplements(db);
+    expect(dueNames(data, '2026-12-16')).toEqual(['Fish oil']);
+    expect(dueNames(data, '2026-12-22')).toEqual(['Fish oil']); // Prilosec's normal day: gone
+    expect(adherence(data, data.logs, '2026-12-16', '2026-12-17', '2026-12-18')).toMatchObject({ taken: 0, skipped: 0, missed: 2 }); // Fish oil only
+    const json = backupToJson(await createBackup(db));
+    expect(json).not.toContain('Prilosec');
+    const file = parseBackup(json);
+    expect(file.tables.supplementLogs).toHaveLength(0);
+    expect(file.tables.supplementSchedules.every((s) => s.itemId !== pId)).toBe(true);
   });
 });
