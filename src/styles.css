@@ -1394,3 +1394,222 @@ textarea.text.note {
 .taper-edit .button.danger-text {
   padding-left: 0;
 }
+
+/* Ingredients (D47) and label reading (D48) */
+.photo-input {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.photo-input input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  font-size: 16px;
+}
+.label-buttons {
+  margin-bottom: var(--space-3);
+}
+.ingredient-rows,
+.review-rows,
+.unrecognized,
+.nutrient-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ingredient-rows > li,
+.review-rows > li {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--c-border);
+}
+.review-rows > li.low {
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-2);
+  border: 1px solid var(--c-moderate);
+  border-radius: var(--r-small);
+}
+.review-rows > li + li.low,
+.review-rows > li.low + li {
+  margin-top: var(--space-2);
+}
+.review-rows > li.excluded .ingredient-row {
+  opacity: 0.45;
+}
+.ingredient-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.ingredient-line input.text,
+.ingredient-line select.text {
+  margin-bottom: 0;
+}
+.ingredient-line .amount {
+  flex: 1;
+  min-width: 0;
+}
+.ingredient-line .unit {
+  width: 96px;
+  flex: none;
+}
+.reorder {
+  display: flex;
+  flex: none;
+}
+.nutrient-button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  text-align: left;
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-control);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+.nutrient-search,
+.nutrient-other {
+  flex: 1;
+  min-width: 0;
+}
+.nutrient-other {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.nutrient-search input.text {
+  margin-bottom: var(--space-2);
+}
+.nutrient-options {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-small);
+}
+.nutrient-options button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--c-border);
+  color: var(--c-text);
+  font: inherit;
+  cursor: pointer;
+}
+.nutrient-options button.muted {
+  color: var(--c-muted);
+}
+.boron-warning {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--c-moderate);
+  border-radius: var(--r-small);
+  color: var(--c-moderate);
+  font-size: var(--fs-sm);
+}
+.ingredient-row .boron-warning {
+  margin-top: 0;
+}
+.boron-text {
+  color: var(--c-moderate);
+}
+.ingredients-line {
+  color: var(--c-faint);
+}
+.note {
+  color: var(--c-muted);
+  border-left: 2px solid var(--c-accent);
+  padding-left: var(--space-3);
+}
+.reading {
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+.serving-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+input.text.serving-n {
+  width: 72px;
+  margin-bottom: 0;
+  text-align: center;
+}
+.toggle.include {
+  margin-bottom: 0;
+  min-height: 36px;
+}
+.unrecognized li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--c-border);
+  color: var(--c-muted);
+}
+.crop-wrap {
+  /* Hugs the photo exactly, so crop fractions are fractions of the picture. */
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  margin: 0 auto var(--space-3);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.crop-wrap img {
+  display: block;
+  max-width: 100%;
+  max-height: 45vh;
+  width: auto;
+  height: auto;
+  -webkit-touch-callout: none;
+}
+.crop-box {
+  position: absolute;
+  border: 2px solid var(--c-accent);
+  box-shadow: 0 0 0 9999px var(--c-shadow);
+}
+.crop-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+}
+.crop-handle::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  box-shadow: 0 0 0 2px var(--c-bg);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--c-accent);
+}
+.crop-handle.nw {
+  left: -14px;
+  top: -14px;
+}
+.crop-handle.ne {
+  right: -14px;
+  top: -14px;
+}
+.crop-handle.sw {
+  left: -14px;
+  bottom: -14px;
+}
+.crop-handle.se {
+  right: -14px;
+  bottom: -14px;
+}
