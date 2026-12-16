@@ -11,6 +11,7 @@ import { daysAgo, isoDate } from '../util/time';
 import { formatDuration, kmToMiles } from '../util/units';
 import { BackBar } from './BackBar';
 import { BackupSection } from './BackupSection';
+import { TagsSection } from './TagsSection';
 
 function formatWhen(iso: string | null): string {
   if (!iso) return 'never';
@@ -84,6 +85,8 @@ export function Settings({ s }: { s: SyncController }) {
           </span>
         </button>
       </section>
+
+      <TagsSection />
 
       <h2>COROS sync</h2>
       <section className={`card${lastError ? ' danger' : ''}`}>

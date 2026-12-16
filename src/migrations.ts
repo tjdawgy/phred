@@ -2,6 +2,7 @@
 import type { Transaction } from 'dexie';
 import type { CaffeineEntry, Drink, DrinkPreset, Target } from './db';
 import { INITIAL_GOALS, INITIAL_GOALS_DATE } from './goals';
+import { starterTags } from './checkins/checkins';
 
 /** The three example drinks version 4 seeded. */
 export const OLD_SEED_NAMES = ['brewed coffee', 'espresso shot', 'energy drink'];
@@ -79,4 +80,10 @@ export async function migrateToV5(tx: Transaction): Promise<void> {
 
   await tx.table('settings').delete('water.bottles');
   await tx.table('settings').delete('logging.seeded');
+}
+
+/** v5 → v6: new check-in and tag tables; the starter tags are added once. */
+export async function migrateToV6(tx: Transaction): Promise<void> {
+  const tags = tx.table('tags');
+  for (const t of starterTags()) if (!(await tags.get(t.id))) await tags.add(t);
 }

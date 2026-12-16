@@ -1,5 +1,6 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { CaffeineEntry, DailyMetrics, Drink, SleepNight, Target, WaterEntry, Workout } from '../db';
+import type { CaffeineEntry, Checkin, DailyMetrics, Drink, SleepNight, Tag, Target, WaterEntry, Workout } from '../db';
+import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
 import { WEEKDAYS } from '../goals';
 import { hhmmOf } from '../logging/day';
 import { displayName, waterFromDrink } from '../logging/store';
@@ -35,6 +36,8 @@ export interface CsvSource {
   workouts: Workout[];
   targets: Target[];
   drinks?: Drink[];
+  checkins?: Checkin[];
+  tags?: Tag[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -125,6 +128,28 @@ export function goalsCsv(targets: Target[]): string {
   );
 }
 
+/** Every item of both kinds, once: rested, energy, mood, soreness, stress, dayRating. */
+const CHECKIN_COLUMNS = [...new Set([...MORNING_ITEMS, ...NIGHT_ITEMS].map((i) => i.id))];
+const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+/** One row per check-in: each item 1–5 (blank = skipped or not asked), tags by label. */
+export function checkinsCsv(checkins: Checkin[], tags: Tag[]): string {
+  const labels = new Map(tags.map((t) => [t.id, t.label]));
+  const order = { morning: 0, night: 1 };
+  return toCsv(
+    ['date', 'kind', ...CHECKIN_COLUMNS.map(snake), 'tags', 'note'],
+    [...checkins]
+      .sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind])
+      .map((c) => [
+        c.date,
+        c.kind,
+        ...CHECKIN_COLUMNS.map((id) => c.answers[id] ?? null),
+        c.tagIds.map((id) => labels.get(id) ?? id).join('; '),
+        c.note,
+      ]),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -138,6 +163,7 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'daily.csv', text: dailyCsv(s.daily, s.sleep) },
     { name: 'workouts.csv', text: workoutsCsv(s.workouts) },
     { name: 'goals.csv', text: goalsCsv(s.targets) },
+    { name: 'checkins.csv', text: checkinsCsv(s.checkins ?? [], s.tags ?? []) },
   ];
 }
 

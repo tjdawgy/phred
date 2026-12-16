@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV5 } from './migrations';
+import { migrateToV5, migrateToV6 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -235,6 +235,31 @@ export interface SleepTarget extends GoalVersion {
 
 export type Target = WaterTarget | CaffeineTarget | SleepTarget;
 
+// ---- Version 6: morning and night check-ins with quick tags.
+export type CheckinKind = 'morning' | 'night';
+
+/** One check-in per kind per date. Editing replaces it. */
+export interface Checkin {
+  id?: number;
+  date: string; // local YYYY-MM-DD (a night check-in before 4 AM belongs to the day before)
+  kind: CheckinKind;
+  /** Item id → 1–5, or null when skipped. Items: see src/checkins/checkins.ts. */
+  answers: Record<string, number | null>;
+  tagIds: string[];
+  note: string;
+  source: ManualSource;
+  createdAt: string; // ISO 8601 with offset
+  updatedAt: string;
+}
+
+/** Quick tags. Never deleted (only renamed or hidden), so history keeps its labels. */
+export interface Tag {
+  id: string; // starter tags have fixed ids, e.g. 'late-caffeine'
+  label: string;
+  hidden: boolean;
+  createdAt: string;
+}
+
 /**
  * The schema of each version (only what changed). Never edit a shipped version:
  * add a new one. Backups use this to rebuild an older database and migrate it.
@@ -260,10 +285,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   },
   // v5: drinks library from logged entries; flexible goals (see src/migrations.ts).
   5: { drinks: '++id, &key, lastUsedAt', caffeineEntries: '++id, date, time, drinkId' },
+  // v6: check-ins and tags (starter tags seeded by migrateToV6 / ensureTags).
+  6: { checkins: '++id, &[date+kind], date', tags: 'id' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));
@@ -282,6 +309,8 @@ export class HealthDB extends Dexie {
   drinkPresets!: EntityTable<DrinkPreset, 'id'>;
   drinks!: EntityTable<Drink, 'id'>;
   targets!: EntityTable<Target, 'id'>;
+  checkins!: EntityTable<Checkin, 'id'>;
+  tags!: EntityTable<Tag, 'id'>;
 
   constructor(name = 'health') {
     super(name);

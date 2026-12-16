@@ -181,7 +181,8 @@ label {
   margin-bottom: var(--space-2);
 }
 input.text,
-select.text {
+select.text,
+textarea.text {
   width: 100%;
   min-height: 44px;
   margin-bottom: var(--space-3);
@@ -985,4 +986,125 @@ input.text.big-input {
 }
 .confirm-box p {
   margin: 0 0 var(--space-3);
+}
+
+/* Check-ins */
+.checkin-date {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+}
+.scale-item + .scale-item {
+  margin-top: var(--space-4);
+}
+.scale-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+.scale {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-1);
+}
+.scale button {
+  min-height: 48px;
+  padding: var(--space-1) 2px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-small);
+  background: var(--c-bg);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.15;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.scale button.on {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: var(--c-on-accent);
+  font-weight: 650;
+}
+.tag-chips {
+  margin-bottom: 0;
+}
+.chip.on {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: var(--c-on-accent);
+}
+.chip.suggested {
+  border-style: dashed;
+  border-color: var(--c-moderate);
+  color: var(--c-moderate);
+}
+.chip-hint {
+  margin-left: var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  opacity: 0.85;
+}
+.chip.new-tag {
+  color: var(--c-muted);
+  border-style: dashed;
+}
+.new-tag-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+.new-tag-form input.text {
+  flex: 1 1 160px;
+  margin: 0;
+}
+.new-tag-form .button.small {
+  margin: 0;
+}
+textarea.text.note {
+  margin: 0;
+  resize: vertical;
+}
+.one-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.checkin-prompt .button {
+  margin-bottom: 0;
+}
+.checkin-prompt p {
+  margin: 0 0 var(--space-3);
+}
+.checkin-day-title {
+  padding-top: var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-muted);
+}
+.checkin-kind {
+  display: inline-block;
+  width: 76px;
+  color: var(--c-muted);
+}
+.breakdown {
+  margin-top: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--c-faint);
+  font-variant-numeric: tabular-nums;
+}
+.checkin-link {
+  margin-top: var(--space-1);
+}
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 48px;
+}
+.tag.hidden-tag {
+  margin-left: var(--space-2);
+  color: var(--c-faint);
+  border: 1px solid var(--c-border);
 }

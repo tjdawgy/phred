@@ -1,4 +1,6 @@
-// Readiness v1. The formula is written out in CLAUDE.md ("Readiness v1").
+// Readiness v1.1. The formula is written out in CLAUDE.md ("Readiness"):
+// the v1 watch score, plus a small adjustment from the morning check-in.
+import { MORNING_ITEMS } from './checkins/checkins';
 import type { DailyMetrics, SleepNight } from './db';
 import type { Status } from './theme';
 import { hasSleep, isNotWorn } from './util/display';
@@ -36,6 +38,10 @@ export type Readiness =
       score: number;
       label: 'Ready' | 'Moderate' | 'Take it easy';
       status: Status;
+      /** The v1 watch score (before the check-in). */
+      watch: number;
+      /** Check-in adjustment (−10…+10), or null when there's none. */
+      checkin: number | null;
       components: Partial<Record<Component, number>>;
       reasons: Reason[];
     }
@@ -75,8 +81,55 @@ export function labelFor(score: number): { label: 'Ready' | 'Moderate' | 'Take i
 /** Minutes → "7h 41m". */
 export const hoursMinutes = (min: number) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, '0')}m`;
 
-/** `sleepTargetMin` is the Goals sleep target in effect for that date. */
-export function computeReadiness(inputs: ReadinessInputs, sleepTargetMin: number): Readiness {
+// ---- Readiness v1.1: morning check-in adjustment
+/** Each point of the check-in average away from 3 moves the score this much… */
+export const CHECKIN_POINTS = 5;
+/** …so the adjustment is at most ±10. */
+export const CHECKIN_MAX = 10;
+/** An adjustment this low or lower adds a "You feel: …" reason. */
+export const CHECKIN_REASON_AT = -5;
+
+export interface CheckinAdjustment {
+  avg: number;
+  adjustment: number;
+  /** Phrases for the lowest items (value ≤ 2), lowest first, e.g. ["low energy", "sore"]. */
+  low: string[];
+}
+
+/** Rounds halves away from zero, so +2.5 → +3 and −2.5 → −3. */
+const roundHalfAway = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
+
+/**
+ * avg = mean of the answered items among Rested, Energy, Mood and (6 − Soreness);
+ * adjustment = round((avg − 3) × 5), −10…+10. Null when nothing was answered.
+ */
+export function checkinAdjustment(answers: Record<string, number | null | undefined> | null | undefined): CheckinAdjustment | null {
+  if (!answers) return null;
+  const vals: { v: number; phrase: string }[] = [];
+  for (const item of MORNING_ITEMS) {
+    const a = answers[item.id];
+    if (a == null || !(a >= 1 && a <= 5)) continue;
+    vals.push({ v: item.inverted ? 6 - a : a, phrase: item.lowPhrase ?? item.label.toLowerCase() });
+  }
+  if (!vals.length) return null;
+  const avg = vals.reduce((s, x) => s + x.v, 0) / vals.length;
+  const adjustment = clamp(roundHalfAway((avg - 3) * CHECKIN_POINTS), -CHECKIN_MAX, CHECKIN_MAX) + 0; // + 0 turns −0 into 0
+  const low = vals
+    .filter((x) => x.v <= 2)
+    .sort((a, b) => a.v - b.v)
+    .map((x) => x.phrase);
+  return { avg, adjustment, low };
+}
+
+/**
+ * `sleepTargetMin` is the Goals sleep target in effect for that date.
+ * `morningAnswers` is that date's morning check-in (if any).
+ */
+export function computeReadiness(
+  inputs: ReadinessInputs,
+  sleepTargetMin: number,
+  morningAnswers?: Record<string, number | null> | null,
+): Readiness {
   const components: Partial<Record<Component, number>> = {};
   const reasons: (Reason & { score: number })[] = [];
   const missing: Reason[] = [];
@@ -113,17 +166,27 @@ export function computeReadiness(inputs: ReadinessInputs, sleepTargetMin: number
     reasons.push({ text, status: a >= sleepTargetMin ? 'good' : a >= nearly ? 'moderate' : 'low', score });
   } else missing.push({ text: 'No sleep data for last night', status: 'none' });
 
+  const present = Object.keys(components) as Component[];
+  const enough = present.length >= 2;
+
+  // The check-in never creates a score by itself: only with enough watch data.
+  const adj = enough ? checkinAdjustment(morningAnswers) : null;
+  if (adj && adj.adjustment <= CHECKIN_REASON_AT && adj.low.length) {
+    // Its 1–5 average on the same 0–100 scale, so it sorts with the others.
+    reasons.push({ text: `You feel: ${adj.low.join(', ')}`, status: 'low', score: ((adj.avg - 1) / 4) * 100 });
+  }
+
   // Weakest component first: that's the most useful line to read.
   reasons.sort((a, b) => a.score - b.score);
   const allReasons = [...reasons.map(({ text, status }) => ({ text, status })), ...missing].slice(0, 3);
 
-  const present = Object.keys(components) as Component[];
-  if (present.length < 2) return { enough: false, components, reasons: allReasons };
+  if (!enough) return { enough: false, components, reasons: allReasons };
 
   // Missing component → the others are re-weighted proportionally.
   const totalWeight = present.reduce((sum, c) => sum + WEIGHTS[c], 0);
-  const score = Math.round(present.reduce((sum, c) => sum + WEIGHTS[c] * components[c]!, 0) / totalWeight);
-  return { enough: true, score, ...labelFor(score), components, reasons: allReasons };
+  const watch = Math.round(present.reduce((sum, c) => sum + WEIGHTS[c] * components[c]!, 0) / totalWeight);
+  const score = adj ? clamp(watch + adj.adjustment) : watch;
+  return { enough: true, score, ...labelFor(score), watch, checkin: adj ? adj.adjustment : null, components, reasons: allReasons };
 }
 
 /** Days that count for medians and averages: worn days only. */
