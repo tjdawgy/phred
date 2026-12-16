@@ -170,3 +170,28 @@ describe('back from a deep link', () => {
     expect(location.hash).toBe('#/health');
   });
 });
+
+describe('food pages (D49–D52)', () => {
+  it('parse and round-trip in the Food tab', () => {
+    const cases: [string, Route][] = [
+      ['#/food/add', { tab: 'food', page: { name: 'foodAdd' } }],
+      ['#/food/add/lunch', { tab: 'food', page: { name: 'foodAdd', meal: 'lunch' } }],
+      ['#/food/estimate/dinner', { tab: 'food', page: { name: 'estimate', meal: 'dinner' } }],
+      ['#/food/estimate', { tab: 'food', page: { name: 'estimate' } }],
+      ['#/food/entry/12', { tab: 'food', page: { name: 'foodEntry', id: '12' } }],
+      ['#/food/custom/new', { tab: 'food', page: { name: 'customFood', id: 'new' } }],
+      ['#/food/custom/7', { tab: 'food', page: { name: 'customFood', id: '7' } }],
+      ['#/food/library', { tab: 'food', page: { name: 'library' } }],
+    ];
+    for (const [hash, route] of cases) {
+      expect(parseHash(hash)).toEqual(route);
+      expect(hrefFor(route)).toBe(hash);
+    }
+  });
+
+  it('old-style links open in the Food tab; unknown meals are not pages', () => {
+    expect(parseHash('#/library')).toEqual({ tab: 'food', page: { name: 'library' } });
+    expect(parseHash('#/add/breakfast')).toEqual({ tab: 'food', page: { name: 'foodAdd', meal: 'breakfast' } });
+    expect(parseHash('#/food/add/brunch')).toEqual({ tab: 'food' });
+  });
+});

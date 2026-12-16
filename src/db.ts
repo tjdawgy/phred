@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
+import { migrateToV10, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -244,7 +244,23 @@ export interface WeightTarget extends GoalVersion {
   targetLb: number | null; // null = start × 0.95
 }
 
-export type Target = WaterTarget | CaffeineTarget | SleepTarget | WeightTarget;
+/** Food targets (D51): carbs per meal and per day are limits (amber when over); fiber is a goal to reach. */
+export interface FoodTarget extends GoalVersion {
+  kind: 'food';
+  mealCarbsG: number; // ≤ per meal
+  dayCarbsG: number; // ≤ per day
+  fiberG: number; // goal per day
+}
+
+/** Eating window (D52). Versions give the on/off dates; `end` is after `start` (same day). */
+export interface EatingWindowTarget extends GoalVersion {
+  kind: 'eatingWindow';
+  enabled: boolean;
+  start: string; // "HH:mm" local
+  end: string; // "HH:mm" local
+}
+
+export type Target = WaterTarget | CaffeineTarget | SleepTarget | WeightTarget | FoodTarget | EatingWindowTarget;
 
 // ---- Version 6: morning and night check-ins with quick tags.
 export type CheckinKind = 'morning' | 'night';
@@ -358,6 +374,66 @@ export interface SupplementLog {
   source: ManualSource;
 }
 
+// ---- Version 10: food (D49, D50). The library builds itself from what's logged.
+export type FoodKind = 'usda' | 'custom' | 'estimate';
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+/**
+ * A way to measure a food. `grams` when known. For per-serving foods,
+ * `servings` says how many servings it is (the serving itself is 1).
+ */
+export interface Portion {
+  label: string; // "1 cup slices", "1 container", "g", "oz"
+  grams: number | null;
+  servings?: number;
+}
+
+/** Nutrient key → amount (units: see src/food/nutrients.ts). Unknown nutrients are left out, never 0. */
+export type Nutrients = Record<string, number>;
+
+export interface Food {
+  id?: number;
+  name: string;
+  brand: string | null;
+  kind: FoodKind;
+  fdcId: number | null;
+  usdaDataType: string | null; // 'Foundation' | 'SR Legacy' | 'Branded' | …
+  /** What `nutrients` are for: 100 g, or one serving (portions with `servings: 1`). */
+  basis: 'per100g' | 'perServing';
+  /** Grams in one serving (perServing foods), when known. */
+  servingGrams: number | null;
+  nutrients: Nutrients;
+  portions: Portion[];
+  barcode: string | null; // for Food v2
+  /** Hidden from search and Recent (a used food can't be deleted). */
+  hidden: boolean;
+  lastUsedAt: string; // ISO; '' if never logged
+  useCount: number;
+  source: 'USDA' | ManualSource;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One logged food. `nutrients` is a snapshot of this entry's totals: editing the library food never changes it. */
+export interface FoodLog {
+  id?: number;
+  date: string; // local YYYY-MM-DD of `at`
+  at: string; // ISO 8601 with offset
+  meal: Meal;
+  foodId: number | null; // null: a quick estimate not saved to the library
+  foodName: string; // copied at logging time
+  kind: FoodKind;
+  amount: number;
+  portionLabel: string;
+  grams: number | null;
+  /** How many basis units (100 g, or servings) this entry is; editing the amount scales the snapshot by it. */
+  factor: number;
+  nutrients: Nutrients;
+  source: ManualSource;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /**
  * The schema of each version (only what changed). Never edit a shipped version:
  * add a new one. Backups use this to rebuild an older database and migrate it.
@@ -395,10 +471,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   },
   // v9: ingredients per item (D47). Same indexes; migrateToV9 gives every item ingredients: [].
   9: { supplementItems: '++id, name' },
+  // v10: food library and food logs (D49, D50). migrateToV10 adds the food and eating-window goals.
+  10: { foods: '++id, name, fdcId, lastUsedAt', foodLogs: '++id, date, at, foodId' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));
@@ -423,6 +501,8 @@ export class HealthDB extends Dexie {
   supplementItems!: EntityTable<SupplementItem, 'id'>;
   supplementSchedules!: EntityTable<SupplementSchedule, 'id'>;
   supplementLogs!: EntityTable<SupplementLog, 'id'>;
+  foods!: EntityTable<Food, 'id'>;
+  foodLogs!: EntityTable<FoodLog, 'id'>;
 
   constructor(name = 'health') {
     super(name);

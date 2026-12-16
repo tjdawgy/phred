@@ -4,14 +4,15 @@
 import Dexie from 'dexie';
 import { DB_VERSION, HealthDB, STORES } from '../db';
 import { KEYS } from '../coros/tokens';
+import { USDA_KEY_SETTING } from '../food/store';
 import { isoDate } from '../util/time';
 
 export const BACKUP_FORMAT = 'phred-backup';
 export const LAST_BACKUP_KEY = 'backup.lastAt';
 export const BANNER_DISMISSED_KEY = 'backup.bannerDismissedOn';
 
-/** Settings that never go into a backup (or come back from one). */
-const NEVER_BACKED_UP = new Set<string>([KEYS.server, KEYS.client, KEYS.pending, KEYS.tokens]);
+/** Settings that never go into a backup (or come back from one): COROS sign-in data and the USDA API key. */
+const NEVER_BACKED_UP = new Set<string>([KEYS.server, KEYS.client, KEYS.pending, KEYS.tokens, USDA_KEY_SETTING]);
 const isPrivateSetting = (key: string) => NEVER_BACKED_UP.has(key) || key.startsWith('backup.');
 
 export type Rows = Record<string, Record<string, unknown>[]>;
@@ -162,6 +163,8 @@ const LABELS: Record<string, [label: string, dateField: string | null]> = {
   supplementItems: ['Supplements & meds', null],
   supplementSchedules: ['Supplement schedules (all versions)', 'effectiveFrom'],
   supplementLogs: ['Supplement logs', 'date'],
+  foodLogs: ['Food log entries', 'date'],
+  foods: ['Food library', null],
   tags: ['Tags', null],
   settings: ['Settings', null],
   imports: ['Old Shortcut imports', 'importedAt'],
@@ -197,7 +200,8 @@ export async function hasManualData(db: HealthDB): Promise<boolean> {
       (await db.caffeineEntries.count()) +
       (await db.checkins.count()) +
       (await db.weights.count()) +
-      (await db.supplementLogs.count()) >
+      (await db.supplementLogs.count()) +
+      (await db.foodLogs.count()) >
     0
   );
 }

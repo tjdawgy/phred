@@ -3,12 +3,15 @@
 //   #/<tab>/<page>                                            a sub-page shown in that tab:
 //     settings, goals, water, caffeine, weight, checkins,
 //     checkin/morning[/YYYY-MM-DD], checkin/night[/YYYY-MM-DD], workout/ID,
-//     items (supplements & meds list), item/new, item/ID (item editor)
+//     items (supplements & meds list), item/new, item/ID (item editor),
+//     add[/<meal>] (Add food), entry/ID (edit a food entry), custom/new, custom/ID
+//     (create / edit your own food), estimate[/<meal>] (Quick estimate), library
 // A sub-page opens in the tab you're in (Goals from Water stays in Food).
 // Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
 // their home tab (see HOME_TAB) and the address is rewritten.
 // Each screen change is a real history entry (pushState), so back works.
 import { useEffect, useState } from 'react';
+import type { Meal } from './db';
 
 export const TABS = ['today', 'food', 'supplements', 'training', 'health'] as const;
 export type Tab = (typeof TABS)[number];
@@ -31,7 +34,12 @@ export type Page =
   | { name: 'checkin'; kind: 'morning' | 'night'; date?: string }
   | { name: 'workout'; id: string }
   | { name: 'items' }
-  | { name: 'item'; id: string }; // 'new' or the item's id
+  | { name: 'item'; id: string } // 'new' or the item's id
+  | { name: 'foodAdd'; meal?: Meal }
+  | { name: 'foodEntry'; id: string }
+  | { name: 'customFood'; id: string } // 'new' or the food's id
+  | { name: 'estimate'; meal?: Meal }
+  | { name: 'library' };
 
 /** A tab, and the sub-page open in it (none = the tab's top page). */
 export interface Route {
@@ -51,6 +59,11 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   workout: 'training',
   items: 'supplements',
   item: 'supplements',
+  foodAdd: 'food',
+  foodEntry: 'food',
+  customFood: 'food',
+  estimate: 'food',
+  library: 'food',
 };
 
 const PAGE_TITLE: Record<Page['name'], string> = {
@@ -64,13 +77,28 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   workout: 'Workout',
   items: 'Supplements & meds',
   item: 'Item',
+  foodAdd: 'Add food',
+  foodEntry: 'Food entry',
+  customFood: 'My food',
+  estimate: 'Quick estimate',
+  library: 'Food library',
 };
+
+const MEAL_NAMES = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 const isTab = (s: string): s is Tab => (TABS as readonly string[]).includes(s);
 
 function parsePage(path: string): Page | null {
   if (path === 'settings' || path === 'water' || path === 'caffeine' || path === 'goals' || path === 'weight' || path === 'checkins' || path === 'items')
     return { name: path };
+  if (path === 'library') return { name: 'library' };
+  const fa = path.match(/^(add|estimate)(?:\/(\w+))?$/);
+  if (fa && (!fa[2] || MEAL_NAMES.includes(fa[2])))
+    return { name: fa[1] === 'add' ? 'foodAdd' : 'estimate', ...(fa[2] ? { meal: fa[2] as Meal } : {}) };
+  const fe = path.match(/^entry\/(\d+)$/);
+  if (fe) return { name: 'foodEntry', id: fe[1] };
+  const cf = path.match(/^custom\/(new|\d+)$/);
+  if (cf) return { name: 'customFood', id: cf[1] };
   const it = path.match(/^item\/(new|\d+)$/);
   if (it) return { name: 'item', id: it[1] };
   const c = path.match(/^checkin\/(morning|night)(?:\/(\d{4}-\d{2}-\d{2}))?$/);
@@ -97,6 +125,10 @@ export function parseHash(hash: string): Route {
 function pagePath(p: Page): string {
   if (p.name === 'workout') return `workout/${encodeURIComponent(p.id)}`;
   if (p.name === 'item') return `item/${p.id}`;
+  if (p.name === 'foodAdd') return `add${p.meal ? `/${p.meal}` : ''}`;
+  if (p.name === 'estimate') return `estimate${p.meal ? `/${p.meal}` : ''}`;
+  if (p.name === 'foodEntry') return `entry/${p.id}`;
+  if (p.name === 'customFood') return `custom/${p.id}`;
   if (p.name === 'checkin') return `checkin/${p.kind}${p.date ? `/${p.date}` : ''}`;
   return p.name;
 }

@@ -1,0 +1,660 @@
+// Food sub-pages (all in the Food tab): Add food (search → amount), edit an
+// entry, create/edit your own food, Quick estimate, and the Food library.
+import { useEffect, useRef, useState } from 'react';
+import { db, type Food, type FoodLog, type Meal, type Nutrients, type Portion } from '../db';
+import { canDeleteFood, defaultPortion, entryValues, isEditableFood, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
+import { MICROS } from '../food/nutrients';
+import { NOTE_TEXT, searchFoods, type FoodSearch } from '../food/search';
+import {
+  deleteFood,
+  deleteLog,
+  FoodInUseError,
+  logEstimate,
+  logFood,
+  restoreFood,
+  restoreLog,
+  saveCustomFood,
+  setFoodHidden,
+  undoLogFood,
+  updateLog,
+  usedFoodIds,
+  useFood,
+  FOOD_EVENT,
+  type FoodInput,
+} from '../food/store';
+import { fetchUsdaFood, GRAM_PORTIONS, type FoodData, type UsdaHit } from '../food/usda';
+import { atLocal, hhmmOf } from '../logging/day';
+import { parseAmount } from '../logging/store';
+import { goBack, navigate } from '../router';
+import { useToast } from '../ui/Toast';
+import { isoDate } from '../util/time';
+import { BackBar } from './BackBar';
+import { AmountForm, foodLine, MealPicker, NutrientPreview } from './FoodParts';
+import { nowHHMM } from './logParts';
+import { amountLabel } from './Food';
+
+const today = () => isoDate(new Date());
+
+// ---------------------------------------------------------------- Add food
+type Picked = { food: FoodInput; title: string; subtitle: string };
+
+export function FoodAdd({ meal }: { meal?: Meal }) {
+  const data = useFood(db);
+  const toast = useToast();
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState<FoodSearch | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [loadingId, setLoadingId] = useState<number | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [online, setOnline] = useState(() => navigator.onLine);
+
+  useEffect(() => {
+    const on = () => setOnline(navigator.onLine);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', on);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', on);
+    };
+  }, []);
+
+  // Debounced search: library at once, USDA after a pause.
+  useEffect(() => {
+    if (!data) return;
+    const q = query.trim();
+    if (!q) {
+      setResult(null);
+      setSearching(false);
+      return;
+    }
+    setResult((r) => ({ library: searchLibrary(data.foods, q), whole: r?.whole ?? [], branded: r?.branded ?? [], note: r?.note ?? null, message: r?.message ?? null }));
+    const ctrl = new AbortController();
+    setSearching(!!data.usdaKey && online);
+    const t = setTimeout(() => {
+      searchFoods(q, data.foods, { key: data.usdaKey, online, signal: ctrl.signal })
+        .then((r) => {
+          setResult(r);
+          setSearching(false);
+        })
+        .catch(() => {});
+    }, 450);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [query, data, online]);
+
+  if (!data) return <main />;
+
+  if (picked)
+    return (
+      <main>
+        <header className="back-bar">
+          <button className="back-button" onClick={() => setPicked(null)}>
+            ‹ Search
+          </button>
+          <h1 className="one-line">{picked.title}</h1>
+        </header>
+        {picked.subtitle && <p className="muted small-text">{picked.subtitle}</p>}
+        <section className="card">
+          <AmountFormFor
+            food={picked.food}
+            meal={meal ?? null}
+            onSaved={async (v) => {
+              const r = await logFood(db, { food: picked.food, portion: v.portion, amount: v.amount, meal: v.meal, at: atLocal(today(), v.time) });
+              toast(`Added ${picked.title} to ${MEAL_LABEL[v.meal]}`, () => undoLogFood(db, r));
+              goBack();
+            }}
+          />
+        </section>
+      </main>
+    );
+
+  const pickLibrary = (f: Food) => setPicked({ food: f, title: f.name, subtitle: foodLine(f) });
+  const pickUsda = async (h: UsdaHit) => {
+    setPickError(null);
+    setLoadingId(h.fdcId);
+    try {
+      const food = await fetchUsdaFood(h.fdcId, data.usdaKey);
+      setPicked({ food, title: food.name, subtitle: foodLine(food) });
+    } catch (err) {
+      setPickError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  const q = query.trim();
+  const { recent, frequent } = recentAndFrequent(data.foods);
+  const note = !q ? (!data.usdaKey ? NOTE_TEXT['no-key'] : !online ? NOTE_TEXT.offline : null) : result?.message;
+
+  return (
+    <main>
+      <BackBar title={meal ? `Add to ${MEAL_LABEL[meal]}` : 'Add food'} />
+      <input
+        className="text search-input"
+        type="search"
+        autoFocus
+        autoComplete="off"
+        autoCorrect="off"
+        enterKeyHint="search"
+        placeholder="Search foods"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {note && (
+        <p className="muted small-text search-note">
+          {note}{' '}
+          {(!data.usdaKey || result?.note === 'error') && (
+            <button className="text-link" onClick={() => navigate({ name: 'settings' })}>
+              Settings
+            </button>
+          )}
+        </p>
+      )}
+      {pickError && <p className="error">{pickError}</p>}
+
+      {!q && (
+        <>
+          <FoodList title="Recent" foods={recent} onPick={pickLibrary} />
+          <FoodList title="Most used" foods={frequent} onPick={pickLibrary} />
+          {recent.length === 0 && <p className="muted empty">Foods you log show up here.</p>}
+        </>
+      )}
+      {q && result && (
+        <>
+          <FoodList title="Your foods" foods={result.library} onPick={pickLibrary} />
+          <HitList title="Whole foods" hits={result.whole} loadingId={loadingId} onPick={pickUsda} />
+          <HitList title="Branded" hits={result.branded} loadingId={loadingId} onPick={pickUsda} />
+          {searching && <p className="muted small-text">Searching USDA…</p>}
+          {!searching && result.library.length + result.whole.length + result.branded.length === 0 && <p className="muted empty">No matches.</p>}
+        </>
+      )}
+
+      <div className="button-row food-add-actions">
+        <button className="button secondary" onClick={() => navigate({ name: 'customFood', id: 'new' })}>
+          Create food
+        </button>
+        <button className="button secondary" onClick={() => navigate({ name: 'estimate', meal })}>
+          Quick estimate
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function FoodList({ title, foods, onPick }: { title: string; foods: Food[]; onPick: (f: Food) => void }) {
+  if (!foods.length) return null;
+  return (
+    <>
+      <h2>{title}</h2>
+      <section className="card small">
+        <ul className="result-list">
+          {foods.map((f) => (
+            <li key={f.id}>
+              <button className="result" onClick={() => onPick(f)}>
+                <span className="one-line">{f.name}</span>
+                <span className="muted small-text block one-line">{foodLine(f)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function HitList(props: { title: string; hits: UsdaHit[]; loadingId: number | null; onPick: (h: UsdaHit) => void }) {
+  if (!props.hits.length) return null;
+  return (
+    <>
+      <h2>{props.title}</h2>
+      <section className="card small">
+        <ul className="result-list">
+          {props.hits.map((h) => (
+            <li key={h.fdcId}>
+              <button className="result" disabled={props.loadingId != null} onClick={() => props.onPick(h)}>
+                <span className="one-line">{h.name}</span>
+                <span className="muted small-text block one-line">
+                  {props.loadingId === h.fdcId ? 'Loading…' : [h.brand, h.detail].filter(Boolean).join(' · ')}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function AmountFormFor({ food, meal, onSaved }: { food: FoodInput; meal: Meal | null; onSaved: (v: { portion: Portion; amount: number; meal: Meal; time: string }) => Promise<void> }) {
+  const start = defaultPortion(food);
+  return <AmountForm food={food} initial={{ portionLabel: start.portion.label, amount: start.amount, meal, time: nowHHMM() }} saveLabel="Add" onSave={onSaved} />;
+}
+
+// ---------------------------------------------------------------- edit an entry
+export function FoodEntryScreen({ id }: { id: string }) {
+  const toast = useToast();
+  const [state, setState] = useState<{ log: FoodLog; food: Food | null } | null | 'missing'>(null);
+  useEffect(() => {
+    (async () => {
+      const log = await db.foodLogs.get(Number(id));
+      if (!log) return setState('missing');
+      setState({ log, food: log.foodId != null ? ((await db.foods.get(log.foodId)) ?? null) : null });
+    })();
+  }, [id]);
+  if (state === null) return <main />;
+  if (state === 'missing')
+    return (
+      <main>
+        <BackBar title="Food entry" />
+        <p className="muted">This entry no longer exists.</p>
+      </main>
+    );
+  const { log, food } = state;
+  const base = snapshotFood(log, food);
+  return (
+    <main>
+      <BackBar title={log.foodName} />
+      <p className="muted small-text">
+        {amountLabel(log)} · logged {MEAL_LABEL[log.meal]}. Changes use this entry's own numbers.
+      </p>
+      <section className="card">
+        <AmountForm
+          food={base}
+          initial={{ portionLabel: log.portionLabel, amount: log.amount, meal: log.meal, time: hhmmOf(log.at) }}
+          saveLabel="Save"
+          onSave={async (v) => {
+            const vals = entryValues(base, v.portion, v.amount);
+            if (!vals) return;
+            await updateLog(db, log.id!, { ...vals, meal: v.meal, at: atLocal(log.date, v.time) });
+            goBack();
+          }}
+        >
+          <button
+            type="button"
+            className="button danger-text"
+            onClick={async () => {
+              const row = await deleteLog(db, log.id!);
+              if (row) toast(`Deleted ${log.foodName}`, () => restoreLog(db, row));
+              goBack();
+            }}
+          >
+            Delete entry
+          </button>
+        </AmountForm>
+      </section>
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------- create / edit your own food
+const FACTS: { key: string; label: string }[] = [
+  { key: 'energy_kcal', label: 'Calories' },
+  { key: 'fat', label: 'Fat (g)' },
+  { key: 'sat_fat', label: 'Saturated fat (g)' },
+  { key: 'trans_fat', label: 'Trans fat (g)' },
+  { key: 'cholesterol', label: 'Cholesterol (mg)' },
+  { key: 'sodium', label: 'Sodium (mg)' },
+  { key: 'carbs', label: 'Carbs (g)' },
+  { key: 'fiber', label: 'Fiber (g)' },
+  { key: 'sugars', label: 'Total sugars (g)' },
+  { key: 'added_sugars', label: 'Added sugars (g)' },
+  { key: 'protein', label: 'Protein (g)' },
+];
+
+/** 0 is a real value on a label ("0 g trans fat"); blank = unknown. */
+const zeroOrMore = (s: string): number | null => (/^\s*0*[.,]?0*\s*$/.test(s) && /0/.test(s) ? 0 : parseAmount(s));
+const valid = (s: string) => s.trim() === '' || zeroOrMore(s) != null;
+const fieldText = (v: number | undefined) => (v == null ? '' : String(Math.round(v * 1000) / 1000));
+
+export function CustomFoodScreen({ id }: { id: string }) {
+  const toast = useToast();
+  const isNew = id === 'new';
+  const [food, setFood] = useState<Food | null | 'missing'>(null);
+  const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
+  const [serving, setServing] = useState('1 serving');
+  const [servingGrams, setServingGrams] = useState('');
+  const [facts, setFacts] = useState<Record<string, string>>({});
+  const [extra, setExtra] = useState<string[]>([]); // micro keys shown
+  const [adding, setAdding] = useState(false);
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    if (isNew || loaded.current) return;
+    loaded.current = true;
+    db.foods.get(Number(id)).then((f) => {
+      if (!f || !isEditableFood(f)) return setFood('missing');
+      setFood(f);
+      setName(f.name);
+      setBrand(f.brand ?? '');
+      const s = f.portions.find((p) => p.servings === 1);
+      setServing(s?.label ?? '1 serving');
+      setServingGrams(f.servingGrams ? fieldText(f.servingGrams) : '');
+      setFacts(Object.fromEntries(Object.entries(f.nutrients).map(([k, v]) => [k, fieldText(v)])));
+      setExtra(MICROS.filter((m) => f.nutrients[m.key] != null).map((m) => m.key));
+    });
+  }, [id, isNew]);
+
+  if (food === 'missing')
+    return (
+      <main>
+        <BackBar title="My food" />
+        <p className="muted">This food can't be edited here.</p>
+      </main>
+    );
+
+  const grams = servingGrams.trim() === '' ? null : parseAmount(servingGrams);
+  const allKeys = [...FACTS.map((f) => f.key), ...extra];
+  const ok = name.trim() !== '' && (servingGrams.trim() === '' || grams != null) && allKeys.every((k) => valid(facts[k] ?? ''));
+
+  const save = async () => {
+    const nutrients: Nutrients = {};
+    for (const k of allKeys) {
+      const v = (facts[k] ?? '').trim() === '' ? null : zeroOrMore(facts[k]);
+      if (v != null) nutrients[k] = v;
+    }
+    const label = serving.trim() || '1 serving';
+    const data: FoodData = {
+      name: name.trim(),
+      brand: brand.trim() || null,
+      kind: food ? food.kind : 'custom',
+      fdcId: null,
+      usdaDataType: null,
+      basis: 'perServing',
+      servingGrams: grams,
+      nutrients,
+      portions: [{ label, grams, servings: 1 }, ...(grams ? GRAM_PORTIONS(grams) : [])],
+      barcode: food ? food.barcode : null,
+      source: 'manual',
+    };
+    await saveCustomFood(db, isNew ? null : Number(id), data);
+    toast(isNew ? `Saved ${data.name} to your foods` : `Saved ${data.name}. Past entries keep their numbers.`);
+    goBack();
+  };
+
+  const remaining = MICROS.filter((m) => !extra.includes(m.key));
+  return (
+    <main>
+      <BackBar title={isNew ? 'Create food' : 'Edit food'} />
+      <section className="card">
+        <label className="field">
+          <span className="label">Name</span>
+          <input className="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Protein bar" />
+        </label>
+        <label className="field">
+          <span className="label">Brand (optional)</span>
+          <input className="text" value={brand} onChange={(e) => setBrand(e.target.value)} />
+        </label>
+        <div className="field-row">
+          <label className="field">
+            <span className="label">Serving</span>
+            <input className="text" value={serving} onChange={(e) => setServing(e.target.value)} placeholder="1 bar" />
+          </label>
+          <label className="field">
+            <span className="label">Serving grams (optional)</span>
+            <input className="text" inputMode="decimal" value={servingGrams} onChange={(e) => setServingGrams(e.target.value)} />
+          </label>
+        </div>
+      </section>
+      <h2>Nutrition Facts per serving</h2>
+      <section className="card">
+        <p className="muted small-text">Leave a field blank if the label doesn't say.</p>
+        <div className="facts-grid">
+          {FACTS.map((f) => (
+            <FactField key={f.key} label={f.label} value={facts[f.key] ?? ''} onChange={(v) => setFacts({ ...facts, [f.key]: v })} />
+          ))}
+          {extra.map((k) => {
+            const m = MICROS.find((x) => x.key === k)!;
+            return <FactField key={k} label={`${m.name} (${m.unit})`} value={facts[k] ?? ''} onChange={(v) => setFacts({ ...facts, [k]: v })} />;
+          })}
+        </div>
+        {adding ? (
+          <label className="field">
+            <span className="label">Add a nutrient</span>
+            <select
+              className="text"
+              value=""
+              onChange={(e) => {
+                if (e.target.value) setExtra([...extra, e.target.value]);
+                setAdding(false);
+              }}
+            >
+              <option value="">Choose…</option>
+              {remaining.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.name} ({m.unit})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          remaining.length > 0 && (
+            <button type="button" className="text-link" onClick={() => setAdding(true)}>
+              + more nutrients
+            </button>
+          )
+        )}
+      </section>
+      <button className="button primary" disabled={!ok} onClick={save}>
+        {isNew ? 'Save food' : 'Save changes'}
+      </button>
+    </main>
+  );
+}
+
+function FactField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className={`field${valid(value) ? '' : ' invalid'}`}>
+      <span className="label">{label}</span>
+      <input className="text" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+// ---------------------------------------------------------------- Quick estimate
+const ESTIMATE_FIELDS = [
+  { key: 'energy_kcal', label: 'Calories' },
+  { key: 'carbs', label: 'Carbs (g)' },
+  { key: 'protein', label: 'Protein (g)' },
+  { key: 'fat', label: 'Fat (g)' },
+  { key: 'fiber', label: 'Fiber (g)' },
+];
+
+export function EstimateScreen({ meal: routeMeal }: { meal?: Meal }) {
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [time, setTime] = useState(nowHHMM());
+  const [meal, setMeal] = useState<Meal>(routeMeal ?? mealForTime(nowHHMM()));
+  const [touched, setTouched] = useState(routeMeal != null);
+  const [save, setSave] = useState(false);
+
+  const nutrients: Nutrients = {};
+  for (const f of ESTIMATE_FIELDS) {
+    const v = (vals[f.key] ?? '').trim() === '' ? null : zeroOrMore(vals[f.key]);
+    if (v != null) nutrients[f.key] = v;
+  }
+  const allValid = ESTIMATE_FIELDS.every((f) => valid(vals[f.key] ?? ''));
+  const ok = allValid && /^\d{2}:\d{2}$/.test(time) && (name.trim() !== '' || Object.keys(nutrients).length > 0);
+
+  return (
+    <main>
+      <BackBar title="Quick estimate" />
+      <p className="muted small-text">For eating out: your best guess. Any number can stay blank.</p>
+      <section className="card">
+        <label className="field">
+          <span className="label">What was it?</span>
+          <input className="text" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Burrito bowl" />
+        </label>
+        <div className="facts-grid">
+          {ESTIMATE_FIELDS.map((f) => (
+            <FactField key={f.key} label={f.label} value={vals[f.key] ?? ''} onChange={(v) => setVals({ ...vals, [f.key]: v })} />
+          ))}
+        </div>
+        <span className="label">Meal</span>
+        <MealPicker
+          meal={meal}
+          onChange={(m) => {
+            setMeal(m);
+            setTouched(true);
+          }}
+        />
+        <label className="field inline-field">
+          <span className="label">Time</span>
+          <input
+            className="text"
+            type="time"
+            value={time}
+            onChange={(e) => {
+              setTime(e.target.value);
+              if (!touched && /^\d{2}:\d{2}$/.test(e.target.value)) setMeal(mealForTime(e.target.value));
+            }}
+          />
+        </label>
+        <label className="toggle">
+          <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+          <span>Save to my foods</span>
+        </label>
+        <button
+          className="button primary"
+          disabled={!ok}
+          onClick={async () => {
+            const r = await logEstimate(db, { name, nutrients, meal, at: atLocal(today(), time), saveToLibrary: save });
+            const label = name.trim() || 'Estimate';
+            toast(`Added ${label} to ${MEAL_LABEL[meal]}`, async () => {
+              if (r.foodId != null) await undoLogFood(db, r as Parameters<typeof undoLogFood>[1]);
+              else await deleteLog(db, r.logId);
+            });
+            goBack();
+          }}
+        >
+          Add
+        </button>
+      </section>
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------- Food library
+export function FoodLibrary() {
+  const data = useFood(db);
+  const toast = useToast();
+  const [query, setQuery] = useState('');
+  const [used, setUsed] = useState<Set<number> | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<number | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+
+  useEffect(() => {
+    const load = () => usedFoodIds(db).then(setUsed);
+    load();
+    window.addEventListener(FOOD_EVENT, load);
+    return () => window.removeEventListener(FOOD_EVENT, load);
+  }, []);
+
+  if (!data || !used) return <main />;
+  const words = query.trim();
+  const all = [...data.foods].sort((a, b) => a.name.localeCompare(b.name));
+  const matches = (f: Food) => !words || searchLibrary([{ ...f, hidden: false }], words).length > 0;
+  const visible = all.filter((f) => !f.hidden && matches(f));
+  const hidden = all.filter((f) => f.hidden && matches(f));
+
+  const row = (f: Food) => {
+    const inUse = !canDeleteFood(f.id!, [...used].map((foodId) => ({ foodId })));
+    return (
+      <li key={f.id}>
+        <button className="result" onClick={() => setOpen(open === f.id ? null : f.id!)} aria-expanded={open === f.id}>
+          <span className="one-line">
+            {f.name} {f.hidden && <span className="tag hidden-tag">Hidden</span>}
+          </span>
+          <span className="muted small-text block one-line">{foodLine(f)}</span>
+        </button>
+        {open === f.id && (
+          <div className="library-actions">
+            <NutrientPreview n={f.nutrients} />
+            <p className="muted small-text">{f.basis === 'per100g' ? 'Per 100 g.' : 'Per serving.'} Used {f.useCount} {f.useCount === 1 ? 'time' : 'times'}.</p>
+            {confirm === f.id ? (
+              <div className="confirm-box">
+                <p>Delete {f.name} from your foods?</p>
+                <div className="button-row">
+                  <button
+                    className="button destructive small"
+                    onClick={async () => {
+                      setConfirm(null);
+                      try {
+                        const row = await deleteFood(db, f.id!);
+                        if (row) toast(`Deleted ${f.name}`, () => restoreFood(db, row));
+                      } catch (err) {
+                        toast(err instanceof FoodInUseError ? err.message : String(err));
+                      }
+                    }}
+                  >
+                    Delete
+                  </button>
+                  <button className="button secondary small" onClick={() => setConfirm(null)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="button-row">
+                {isEditableFood(f) && (
+                  <button className="button secondary small" onClick={() => navigate({ name: 'customFood', id: String(f.id) })}>
+                    Edit
+                  </button>
+                )}
+                <button
+                  className="button secondary small"
+                  onClick={async () => {
+                    await setFoodHidden(db, f.id!, !f.hidden);
+                    toast(f.hidden ? `${f.name} is back in search` : `Hid ${f.name}`, () => setFoodHidden(db, f.id!, f.hidden));
+                  }}
+                >
+                  {f.hidden ? 'Unhide' : 'Hide'}
+                </button>
+                {inUse ? (
+                  <span className="muted small-text">In your log: hide it instead of deleting.</span>
+                ) : (
+                  <button className="button danger-text small" onClick={() => setConfirm(f.id!)}>
+                    Delete
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <main>
+      <BackBar title="Food library" />
+      <input className="text search-input" type="search" placeholder="Search your foods" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <button className="button secondary" onClick={() => navigate({ name: 'customFood', id: 'new' })}>
+        Create food
+      </button>
+      {all.length === 0 && <p className="muted empty">Nothing yet. Foods you log or create show up here.</p>}
+      {visible.length > 0 && (
+        <section className="card small">
+          <ul className="result-list">{visible.map(row)}</ul>
+        </section>
+      )}
+      {hidden.length > 0 && (
+        <>
+          <button className="text-link" onClick={() => setShowHidden(!showHidden)}>
+            {showHidden ? 'Hide hidden foods' : `Show hidden foods (${hidden.length})`}
+          </button>
+          {showHidden && (
+            <section className="card small">
+              <ul className="result-list">{hidden.map(row)}</ul>
+            </section>
+          )}
+        </>
+      )}
+    </main>
+  );
+}
