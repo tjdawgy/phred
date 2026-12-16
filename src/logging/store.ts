@@ -1,25 +1,22 @@
 // Reading and writing the manual water/caffeine logs (all source "manual").
+// The drinks library builds itself from what's logged: nothing is seeded.
 import { useEffect, useState } from 'react';
-import type { CaffeineEntry, CaffeineTarget, DrinkPreset, HealthDB, WaterEntry, WaterTarget } from '../db';
-import { isoDate, isoWithOffset } from '../util/time';
-import { dayOf } from './day';
-import { DEFAULT_CAFFEINE, DEFAULT_WATER, targetFor } from './targets';
+import type { CaffeineEntry, Drink, HealthDB, WaterEntry } from '../db';
+import { drinkKey } from '../migrations';
+import { isoWithOffset } from '../util/time';
+import { atLocal, dayOf } from './day';
 
-export const BOTTLES_KEY = 'water.bottles';
-export const SEEDED_KEY = 'logging.seeded';
-export const DEFAULT_BOTTLES = [8, 16, 20, 32];
+export { drinkKey };
 
-export const SEED_DRINKS: Omit<DrinkPreset, 'id'>[] = [
-  { name: 'Brewed coffee', mg: 95, oz: 8, countsAsWater: true, order: 0, note: 'edit to match your label', source: 'manual' },
-  { name: 'Espresso shot', mg: 63, oz: null, countsAsWater: false, order: 1, note: 'edit to match your label', source: 'manual' },
-  { name: 'Energy drink', mg: 160, oz: 16, countsAsWater: false, order: 2, note: 'edit to match your label', source: 'manual' },
-];
+/** Shown for an entry logged with only mg. */
+export const NO_NAME = 'Caffeine';
+export const displayName = (e: Pick<CaffeineEntry, 'drinkName'>) => e.drinkName.trim() || NO_NAME;
 
 // ---- change notifications, so every screen reloads after an edit
 const EVENT = 'phred:logs-changed';
 export const notifyChanged = () => typeof window !== 'undefined' && window.dispatchEvent(new Event(EVENT));
 
-/** A number that goes up whenever logs, drinks or targets change. */
+/** A number that goes up whenever logs or drinks change. */
 export function useLogsVersion(): number {
   const [v, setV] = useState(0);
   useEffect(() => {
@@ -30,16 +27,103 @@ export function useLogsVersion(): number {
   return v;
 }
 
-/** First run: the three example drinks, default bottles and targets. Runs once. */
-export async function ensureDefaults(db: HealthDB): Promise<void> {
-  await db.transaction('rw', db.settings, db.drinkPresets, db.targets, async () => {
-    if (await db.settings.get(SEEDED_KEY)) return;
-    await db.drinkPresets.bulkAdd(SEED_DRINKS.map((d) => ({ ...d })));
-    if ((await db.targets.where('kind').equals('water').count()) === 0) await db.targets.add({ ...DEFAULT_WATER });
-    if ((await db.targets.where('kind').equals('caffeine').count()) === 0) await db.targets.add({ ...DEFAULT_CAFFEINE });
-    if (!(await db.settings.get(BOTTLES_KEY))) await db.settings.put({ key: BOTTLES_KEY, value: DEFAULT_BOTTLES });
-    await db.settings.put({ key: SEEDED_KEY, value: true });
-  });
+// ---- the Add sheets' forms
+/** A typed amount: a number > 0 (comma or dot decimals), else null. */
+export function parseAmount(s: string): number | null {
+  const t = s.trim().replace(',', '.');
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export interface WaterForm {
+  amount: string; // as typed
+  time: string; // "HH:mm" today
+}
+
+/** Water form → entry values, or null if the amount or time isn't valid. */
+export function waterFromForm(f: WaterForm, today: string): { oz: number; time: string } | null {
+  const oz = parseAmount(f.amount);
+  if (oz == null || !/^\d{2}:\d{2}$/.test(f.time)) return null;
+  return { oz, time: atLocal(today, f.time) };
+}
+
+export interface CaffeineForm {
+  name: string; // optional
+  mg: string;
+  oz: string; // optional
+  countsAsWater: boolean;
+  time: string; // "HH:mm" today
+}
+
+export interface NewCaffeine {
+  drinkName: string; // '' = just mg (shown as "Caffeine")
+  mg: number;
+  oz: number | null;
+  countsAsWater: boolean;
+  time: string;
+}
+
+/** Caffeine form → entry values, or null if mg, fl oz or time isn't valid. */
+export function caffeineFromForm(f: CaffeineForm, today: string): NewCaffeine | null {
+  const mg = parseAmount(f.mg);
+  const oz = f.oz.trim() === '' ? null : parseAmount(f.oz);
+  if (mg == null || (f.oz.trim() !== '' && oz == null) || !/^\d{2}:\d{2}$/.test(f.time)) return null;
+  return {
+    drinkName: f.name.trim().replace(/\s+/g, ' '),
+    mg,
+    oz,
+    countsAsWater: f.countsAsWater && oz != null,
+    time: atLocal(today, f.time),
+  };
+}
+
+/** Values to prefill when a known drink name is picked or typed (case-insensitive), else null. */
+export function prefillFor(name: string, drinks: Drink[]): Pick<CaffeineForm, 'mg' | 'oz' | 'countsAsWater'> & { name: string } | null {
+  const key = drinkKey(name);
+  const d = key ? drinks.find((x) => x.key === key) : undefined;
+  if (!d) return null;
+  return { name: d.name, mg: String(d.mg), oz: d.oz == null ? '' : String(d.oz), countsAsWater: d.countsAsWater };
+}
+
+/** Autocomplete: drinks whose name contains the typed text (starts-with first), max 5. */
+export function suggestDrinks(text: string, drinks: Drink[]): Drink[] {
+  const q = drinkKey(text);
+  if (!q) return [];
+  return drinks
+    .filter((d) => d.key.includes(q) && d.key !== q)
+    .sort((a, b) => Number(b.key.startsWith(q)) - Number(a.key.startsWith(q)) || b.uses - a.uses)
+    .slice(0, 5);
+}
+
+// ---- recent chips (optional shortcuts; tapping fills the form)
+export const RECENT_DAYS = 30;
+export const RECENT_MIN_ENTRIES = 3; // chips stay hidden until a few entries exist
+
+/** Up to 4 most-used water amounts in the last 30 days (ties: most recent first). */
+export function recentAmounts(entries: Pick<WaterEntry, 'oz' | 'time'>[], now = new Date(), max = 4): number[] {
+  const since = now.getTime() - RECENT_DAYS * 86400000;
+  const recent = entries.filter((e) => new Date(e.time).getTime() >= since);
+  if (recent.length < RECENT_MIN_ENTRIES) return [];
+  const stats = new Map<number, { count: number; last: number }>();
+  for (const e of recent) {
+    const s = stats.get(e.oz) ?? { count: 0, last: 0 };
+    s.count++;
+    s.last = Math.max(s.last, new Date(e.time).getTime());
+    stats.set(e.oz, s);
+  }
+  return [...stats.entries()]
+    .sort(([, a], [, b]) => b.count - a.count || b.last - a.last)
+    .slice(0, max)
+    .map(([oz]) => oz);
+}
+
+/** Up to 3 most recently logged drinks. */
+export function recentDrinks(drinks: Drink[], max = 3): Drink[] {
+  return drinks
+    .filter((d) => d.lastUsedAt)
+    .sort((a, b) => new Date(b.lastUsedAt).getTime() - new Date(a.lastUsedAt).getTime())
+    .slice(0, max);
 }
 
 // ---- entries
@@ -49,27 +133,46 @@ export async function addWater(db: HealthDB, oz: number, time = isoWithOffset())
   return id as number;
 }
 
-export async function addCaffeine(
-  db: HealthDB,
-  e: { mg: number; drinkName: string; drinkId?: number | null; oz?: number | null; countsAsWater?: boolean },
-  time = isoWithOffset(),
-): Promise<number> {
-  const id = await db.caffeineEntries.add({
-    time,
-    date: dayOf(time),
-    mg: e.mg,
-    drinkId: e.drinkId ?? null,
-    drinkName: e.drinkName,
-    oz: e.oz ?? null,
-    countsAsWater: !!e.countsAsWater && e.oz != null,
-    source: 'manual',
+/**
+ * Log caffeine. A named drink also updates the drinks library with these
+ * values (so next time they're prefilled). Just mg → no library entry.
+ */
+export async function addCaffeine(db: HealthDB, c: NewCaffeine): Promise<number> {
+  const name = c.drinkName.trim();
+  const countsAsWater = c.countsAsWater && c.oz != null;
+  const id = await db.transaction('rw', db.caffeineEntries, db.drinks, async () => {
+    let drinkId: number | null = null;
+    if (name) {
+      const key = drinkKey(name);
+      const prev = await db.drinks.where('key').equals(key).first();
+      const lastUsedAt = prev?.lastUsedAt && new Date(prev.lastUsedAt) > new Date(c.time) ? prev.lastUsedAt : c.time;
+      const isLatest = lastUsedAt === c.time;
+      const row: Drink = {
+        key,
+        name: isLatest || !prev ? name : prev.name,
+        mg: isLatest || !prev ? c.mg : prev.mg,
+        oz: isLatest || !prev ? c.oz : prev.oz,
+        countsAsWater: isLatest || !prev ? countsAsWater : prev.countsAsWater,
+        lastUsedAt,
+        uses: (prev?.uses ?? 0) + 1,
+        source: 'manual',
+      };
+      drinkId = prev?.id != null ? (await db.drinks.put({ ...row, id: prev.id }), prev.id) : ((await db.drinks.add(row)) as number);
+    }
+    return db.caffeineEntries.add({
+      time: c.time,
+      date: dayOf(c.time),
+      mg: c.mg,
+      drinkId,
+      drinkName: name,
+      oz: c.oz,
+      countsAsWater,
+      source: 'manual',
+    });
   });
   notifyChanged();
   return id as number;
 }
-
-export const addDrink = (db: HealthDB, d: DrinkPreset, time?: string) =>
-  addCaffeine(db, { mg: d.mg, drinkName: d.name, drinkId: d.id ?? null, oz: d.oz, countsAsWater: d.countsAsWater }, time);
 
 export async function updateWater(db: HealthDB, id: number, oz: number, time: string) {
   await db.waterEntries.update(id, { oz, time, date: dayOf(time) });
@@ -112,63 +215,38 @@ export function waterTotal(date: string, water: WaterEntry[], caffeine: Caffeine
   );
 }
 
-// ---- drinks
-export async function listDrinks(db: HealthDB): Promise<DrinkPreset[]> {
-  return db.drinkPresets.orderBy('order').toArray();
+// ---- drinks library (rename, change default mg, delete)
+export async function listDrinks(db: HealthDB): Promise<Drink[]> {
+  return (await db.drinks.toArray()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function saveDrink(db: HealthDB, d: DrinkPreset) {
-  const clean: DrinkPreset = { ...d, countsAsWater: d.countsAsWater && d.oz != null, source: 'manual' };
-  delete clean.note; // edited → no longer an unedited example
-  if (clean.id != null) await db.drinkPresets.put(clean);
-  else {
-    const last = await db.drinkPresets.orderBy('order').last();
-    await db.drinkPresets.add({ ...clean, order: (last?.order ?? -1) + 1 });
-  }
+/** Returns an error message, or null when saved. Renaming also renames that drink's past entries. */
+export async function editDrink(db: HealthDB, id: number, name: string, mg: number): Promise<string | null> {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  const key = drinkKey(clean);
+  if (!key) return 'Give the drink a name.';
+  const result = await db.transaction('rw', db.drinks, db.caffeineEntries, async () => {
+    const clash = await db.drinks.where('key').equals(key).first();
+    if (clash && clash.id !== id) return `You already have a drink called "${clash.name}".`;
+    await db.drinks.update(id, { name: clean, key, mg });
+    await db.caffeineEntries.where('drinkId').equals(id).modify({ drinkName: clean });
+    return null;
+  });
   notifyChanged();
+  return result;
 }
 
+/** Removes a drink from the list. Logged entries keep their name. */
 export async function deleteDrink(db: HealthDB, id: number) {
-  await db.drinkPresets.delete(id);
+  await db.transaction('rw', db.drinks, db.caffeineEntries, async () => {
+    await db.drinks.delete(id);
+    await db.caffeineEntries.where('drinkId').equals(id).modify({ drinkId: null });
+  });
   notifyChanged();
 }
 
-/** Move a drink up (-1) or down (+1) in the list. */
-export async function moveDrink(db: HealthDB, id: number, dir: -1 | 1) {
-  const list = await listDrinks(db);
-  const i = list.findIndex((d) => d.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= list.length) return;
-  [list[i], list[j]] = [list[j], list[i]];
-  await db.transaction('rw', db.drinkPresets, () => Promise.all(list.map((d, k) => db.drinkPresets.update(d.id!, { order: k }))));
-  notifyChanged();
-}
-
-// ---- bottle sizes
-export async function getBottles(db: HealthDB): Promise<number[]> {
-  const v = (await db.settings.get(BOTTLES_KEY))?.value;
-  return Array.isArray(v) ? (v as number[]) : DEFAULT_BOTTLES;
-}
-
-export async function setBottles(db: HealthDB, bottles: number[]) {
-  await db.settings.put({ key: BOTTLES_KEY, value: bottles });
-  notifyChanged();
-}
-
-// ---- targets (each save is a version starting today; same-day saves update it)
-export async function waterTargets(db: HealthDB): Promise<WaterTarget[]> {
-  return (await db.targets.where('kind').equals('water').toArray()) as WaterTarget[];
-}
-
-export async function caffeineTargets(db: HealthDB): Promise<CaffeineTarget[]> {
-  return (await db.targets.where('kind').equals('caffeine').toArray()) as CaffeineTarget[];
-}
-
-export async function saveTarget(db: HealthDB, t: Omit<WaterTarget, 'id' | 'startDate'> | Omit<CaffeineTarget, 'id' | 'startDate'>, today = isoDate(new Date())) {
-  const versions = await db.targets.where('kind').equals(t.kind).toArray();
-  const current = targetFor(versions, today);
-  const row = { ...t, startDate: today, source: 'manual' as const };
-  if (current && current.startDate === today && current.id != null) await db.targets.put({ ...row, id: current.id } as WaterTarget | CaffeineTarget);
-  else await db.targets.add(row as WaterTarget | CaffeineTarget);
-  notifyChanged();
+/** Water entries from the last 30 days (for the Recent chips). */
+export async function recentWater(db: HealthDB, now = new Date()): Promise<WaterEntry[]> {
+  const since = new Date(now.getTime() - RECENT_DAYS * 86400000);
+  return db.waterEntries.where('date').aboveOrEqual(dayOf(isoWithOffset(since))).toArray();
 }

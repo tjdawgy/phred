@@ -3,16 +3,18 @@
 //   #/settings    Settings / Sync
 //   #/workout/ID  Workout detail
 //   #/water, #/caffeine  Logging detail screens
+//   #/goals       Goals (from Settings and the detail screens)
 // Each screen change is a real browser history entry, so back works.
 import { useEffect, useState } from 'react';
 
-export type Route = { name: 'today' } | { name: 'settings' } | { name: 'water' } | { name: 'caffeine' } | { name: 'workout'; id: string };
+export type Route = { name: 'today' } | { name: 'settings' } | { name: 'water' } | { name: 'caffeine' } | { name: 'goals' } | { name: 'workout'; id: string };
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, '');
   if (path === '/settings') return { name: 'settings' };
   if (path === '/water') return { name: 'water' };
   if (path === '/caffeine') return { name: 'caffeine' };
+  if (path === '/goals') return { name: 'goals' };
   const m = path.match(/^\/workout\/([^/]+)$/);
   if (m) return { name: 'workout', id: decodeURIComponent(m[1]) };
   return { name: 'today' };

@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { migrateToV5 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -176,6 +177,7 @@ export interface CaffeineEntry {
   source: ManualSource;
 }
 
+/** Version 4 only (seeded quick-add drinks). Replaced by `drinks` in version 5; kept empty. */
 export interface DrinkPreset {
   id?: number;
   name: string;
@@ -183,36 +185,55 @@ export interface DrinkPreset {
   oz: number | null;
   countsAsWater: boolean;
   order: number;
-  /** e.g. "edit to match your label" on the seeded examples; cleared on edit. */
   note?: string;
   source: ManualSource;
 }
 
-/** Water target settings, effective from `startDate` (a "plan version"). */
-export interface WaterTarget {
+// ---- Version 5: the drinks library builds itself from what's logged.
+export interface Drink {
   id?: number;
+  key: string; // lowercased, trimmed name (unique)
+  name: string;
+  mg: number; // default mg: from the last log, or edited in the list
+  oz: number | null;
+  countsAsWater: boolean;
+  lastUsedAt: string; // ISO time of the latest entry ('' if never logged)
+  uses: number;
+  source: ManualSource;
+}
+
+/** Goals are stored as versions: each applies from `startDate` on. */
+interface GoalVersion {
+  id?: number;
+  startDate: string;
+  source: ManualSource;
+}
+
+export interface WaterTarget extends GoalVersion {
   kind: 'water';
-  startDate: string; // this version applies from this date on
-  rampStart: string; // the week the ramp starts
-  startOz: number;
-  stepOz: number; // added each Monday
-  goalOz: number; // ramp stops here
+  mode: 'fixed' | 'ramp';
+  fixedOz: number; // "Fixed" mode
+  rampStart: string; // "Ramp" mode: the ramp starts the week of this date…
+  startOz: number; // …at this amount,
+  stepOz: number; // goes up this much each week
+  stepDay: number; // on this weekday (0 = Sunday … 6 = Saturday)
+  goalOz: number; // until it reaches this
   activeBonusOz: number;
   activeMinutes: number; // COROS exercise minutes that make an "active day"
-  source: ManualSource;
 }
 
-/** Caffeine target settings, effective from `startDate`. */
-export interface CaffeineTarget {
-  id?: number;
+export interface CaffeineTarget extends GoalVersion {
   kind: 'caffeine';
-  startDate: string;
   capMg: number;
   cutoff: string; // "HH:mm" local; caffeine at or after this is "late"
-  source: ManualSource;
 }
 
-export type Target = WaterTarget | CaffeineTarget;
+export interface SleepTarget extends GoalVersion {
+  kind: 'sleep';
+  targetMin: number; // minutes asleep
+}
+
+export type Target = WaterTarget | CaffeineTarget | SleepTarget;
 
 export class HealthDB extends Dexie {
   imports!: EntityTable<ImportRecord, 'id'>;
@@ -226,6 +247,7 @@ export class HealthDB extends Dexie {
   waterEntries!: EntityTable<WaterEntry, 'id'>;
   caffeineEntries!: EntityTable<CaffeineEntry, 'id'>;
   drinkPresets!: EntityTable<DrinkPreset, 'id'>;
+  drinks!: EntityTable<Drink, 'id'>;
   targets!: EntityTable<Target, 'id'>;
 
   constructor(name = 'health') {
@@ -251,6 +273,10 @@ export class HealthDB extends Dexie {
       drinkPresets: '++id, order',
       targets: '++id, kind, startDate',
     });
+    // v5: drinks library from logged entries; flexible goals (see src/migrations.ts).
+    this.version(5)
+      .stores({ drinks: '++id, &key, lastUsedAt', caffeineEntries: '++id, date, time, drinkId' })
+      .upgrade((tx) => migrateToV5(tx));
   }
 }
 

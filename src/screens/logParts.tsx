@@ -1,16 +1,24 @@
 // Shared pieces of the Water and Caffeine screens.
 import { useState, type ReactNode } from 'react';
 import { atLocal, clock12, hhmmOf } from '../logging/day';
+import { parseAmount } from '../logging/store';
 import { fmt } from '../logging/summary';
+import { navigate } from '../router';
 import { isoWithOffset } from '../util/time';
 import { Bar } from './LogCards';
 
 export const nowHHMM = () => hhmmOf(isoWithOffset());
 
 /** Parse a positive number from an input, or null. */
-export function positive(s: string): number | null {
-  const n = Number(s.replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : null;
+export const positive = parseAmount;
+
+/** Small link to the Goals page. */
+export function EditGoalLink() {
+  return (
+    <button className="text-link" onClick={() => navigate({ name: 'goals' })}>
+      Edit goal
+    </button>
+  );
 }
 
 /** One logged entry: tap to edit amount and time, or delete. */

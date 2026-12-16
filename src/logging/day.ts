@@ -33,11 +33,11 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((utc(b) - utc(a)) / 86400000);
 }
 
-/** The Monday on or before a date. */
-export function mondayOnOrBefore(date: string): string {
+/** The given weekday (0 = Sunday … 6 = Saturday) on or before a date. */
+export function weekdayOnOrBefore(date: string, weekday: number): string {
   const [y, m, d] = date.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
-  const back = (dt.getUTCDay() + 6) % 7; // Mon=0 … Sun=6
+  const back = (dt.getUTCDay() - weekday + 7) % 7;
   dt.setUTCDate(dt.getUTCDate() - back);
   return dt.toISOString().slice(0, 10);
 }

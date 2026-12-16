@@ -4,7 +4,6 @@ import type { Status } from './theme';
 import { hasSleep, isNotWorn } from './util/display';
 
 export const WEIGHTS = { hrv: 0.4, rhr: 0.35, sleep: 0.25 } as const;
-export const SLEEP_TARGET_MIN = 450; // 7.5 h
 /** "Usual" resting HR = median of the last 30 worn days before today… */
 export const USUAL_DAYS = 30;
 /** …and needs at least this many of them, or there is no "usual" yet. */
@@ -61,8 +60,11 @@ export function hrvScore(h: NonNullable<ReadinessInputs['hrv']>): number | null 
 /** d = today − usual; score = clamp(85 − 7·d). */
 export const rhrScore = (r: NonNullable<ReadinessInputs['rhr']>) => clamp(85 - 7 * (r.today - r.usual));
 
-/** score = clamp(asleep / 450 × 100). */
-export const sleepScore = (asleepMin: number) => clamp((asleepMin / SLEEP_TARGET_MIN) * 100);
+/** score = clamp(asleep / sleep goal × 100). The goal comes from Goals. */
+export const sleepScore = (asleepMin: number, targetMin: number) => clamp((asleepMin / targetMin) * 100);
+
+/** Within an hour under the sleep goal reads as "a little short". */
+export const SLEEP_SHORT_MARGIN_MIN = 60;
 
 export function labelFor(score: number): { label: 'Ready' | 'Moderate' | 'Take it easy'; status: Status } {
   if (score >= 70) return { label: 'Ready', status: 'good' };
@@ -73,7 +75,8 @@ export function labelFor(score: number): { label: 'Ready' | 'Moderate' | 'Take i
 /** Minutes → "7h 41m". */
 export const hoursMinutes = (min: number) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, '0')}m`;
 
-export function computeReadiness(inputs: ReadinessInputs): Readiness {
+/** `sleepTargetMin` is the Goals sleep target in effect for that date. */
+export function computeReadiness(inputs: ReadinessInputs, sleepTargetMin: number): Readiness {
   const components: Partial<Record<Component, number>> = {};
   const reasons: (Reason & { score: number })[] = [];
   const missing: Reason[] = [];
@@ -97,16 +100,17 @@ export function computeReadiness(inputs: ReadinessInputs): Readiness {
   } else missing.push({ text: 'No resting HR to compare yet', status: 'none' });
 
   if (inputs.asleepMin != null && inputs.asleepMin > 0) {
-    const score = sleepScore(inputs.asleepMin);
+    const score = sleepScore(inputs.asleepMin, sleepTargetMin);
     components.sleep = score;
     const a = inputs.asleepMin;
+    const nearly = sleepTargetMin - SLEEP_SHORT_MARGIN_MIN;
     const text =
-      a >= SLEEP_TARGET_MIN
+      a >= sleepTargetMin
         ? `Sleep on target (${hoursMinutes(a)})`
-        : a >= 390
+        : a >= nearly
           ? `Sleep a little short (${hoursMinutes(a)})`
           : `Short sleep (${hoursMinutes(a)})`;
-    reasons.push({ text, status: a >= SLEEP_TARGET_MIN ? 'good' : a >= 390 ? 'moderate' : 'low', score });
+    reasons.push({ text, status: a >= sleepTargetMin ? 'good' : a >= nearly ? 'moderate' : 'low', score });
   } else missing.push({ text: 'No sleep data for last night', status: 'none' });
 
   // Weakest component first: that's the most useful line to read.

@@ -72,6 +72,18 @@ export function Settings({ s }: { s: SyncController }) {
     <main>
       <BackBar title="Settings" />
 
+      <section className="card small">
+        <button className="workout" onClick={() => navigate({ name: 'goals' })}>
+          <span>
+            <strong>Goals</strong>
+            <span className="muted block">Water, caffeine and sleep targets</span>
+          </span>
+          <span className="chevron">
+            <ChevronRight />
+          </span>
+        </button>
+      </section>
+
       <h2>COROS sync</h2>
       <section className={`card${lastError ? ' danger' : ''}`}>
         <dl>
