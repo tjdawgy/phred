@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV5, migrateToV6 } from './migrations';
+import { migrateToV5, migrateToV6, migrateToV7 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -233,7 +233,18 @@ export interface SleepTarget extends GoalVersion {
   targetMin: number; // minutes asleep
 }
 
-export type Target = WaterTarget | CaffeineTarget | SleepTarget;
+/**
+ * Weight goal (D40). Blank values use the defaults: start weight = the first
+ * weigh-in on or after `fromDate`; target = start × 0.95 (see src/weight/weight.ts).
+ */
+export interface WeightTarget extends GoalVersion {
+  kind: 'weight';
+  fromDate: string; // the goal is measured from this date (YYYY-MM-DD)
+  startLb: number | null; // null = the first weigh-in on or after fromDate
+  targetLb: number | null; // null = start × 0.95
+}
+
+export type Target = WaterTarget | CaffeineTarget | SleepTarget | WeightTarget;
 
 // ---- Version 6: morning and night check-ins with quick tags.
 export type CheckinKind = 'morning' | 'night';
@@ -258,6 +269,17 @@ export interface Tag {
   label: string;
   hidden: boolean;
   createdAt: string;
+}
+
+// ---- Version 7: weight (D38). One weigh-in per date.
+export interface WeightEntry {
+  id?: number;
+  date: string; // local YYYY-MM-DD
+  lb: number; // one decimal
+  time: string; // ISO 8601 with the local offset
+  source: ManualSource;
+  createdAt: string; // ISO 8601 with offset
+  updatedAt: string;
 }
 
 /**
@@ -287,10 +309,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   5: { drinks: '++id, &key, lastUsedAt', caffeineEntries: '++id, date, time, drinkId' },
   // v6: check-ins and tags (starter tags seeded by migrateToV6 / ensureTags).
   6: { checkins: '++id, &[date+kind], date', tags: 'id' },
+  // v7: weigh-ins, one per date (the weight goal's first version is added by migrateToV7).
+  7: { weights: '++id, &date' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));
@@ -311,6 +335,7 @@ export class HealthDB extends Dexie {
   targets!: EntityTable<Target, 'id'>;
   checkins!: EntityTable<Checkin, 'id'>;
   tags!: EntityTable<Tag, 'id'>;
+  weights!: EntityTable<WeightEntry, 'id'>;
 
   constructor(name = 'health') {
     super(name);

@@ -25,7 +25,7 @@ import { nowHHMM } from './logParts';
  * Opens a sheet and focuses its first field in the same tap, so iOS shows the
  * keyboard right away.
  */
-function useSheet() {
+export function useSheet() {
   const [open, setOpen] = useState(false);
   const focusRef = useRef<HTMLInputElement>(null);
   const show = () => {
@@ -36,7 +36,7 @@ function useSheet() {
 }
 
 /** Bottom sheet that stays above the iPhone keyboard. */
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [lift, setLift] = useState(0);
   useEffect(() => {
     const vv = window.visualViewport;

@@ -1108,3 +1108,21 @@ textarea.text.note {
   color: var(--c-faint);
   border: 1px solid var(--c-border);
 }
+
+/* Weight */
+.weight-scale {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.weight-rate-row {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+}
+.weight-rate {
+  font-variant-numeric: tabular-nums;
+}
+.weight-goal-text {
+  margin-top: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}

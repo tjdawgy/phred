@@ -3,6 +3,7 @@
 //   #/settings    Settings / Sync
 //   #/workout/ID  Workout detail
 //   #/water, #/caffeine  Logging detail screens
+//   #/weight      Weight (trend, entries)
 //   #/goals       Goals (from Settings and the detail screens)
 //   #/checkins    Check-ins (last 14 days)
 //   #/checkin/morning[/YYYY-MM-DD], #/checkin/night[/YYYY-MM-DD]  One check-in (no date = the current one)
@@ -15,6 +16,7 @@ export type Route =
   | { name: 'water' }
   | { name: 'caffeine' }
   | { name: 'goals' }
+  | { name: 'weight' }
   | { name: 'checkins' }
   | { name: 'checkin'; kind: 'morning' | 'night'; date?: string }
   | { name: 'workout'; id: string };
@@ -25,6 +27,7 @@ export function parseHash(hash: string): Route {
   if (path === '/water') return { name: 'water' };
   if (path === '/caffeine') return { name: 'caffeine' };
   if (path === '/goals') return { name: 'goals' };
+  if (path === '/weight') return { name: 'weight' };
   if (path === '/checkins') return { name: 'checkins' };
   const c = path.match(/^\/checkin\/(morning|night)(?:\/(\d{4}-\d{2}-\d{2}))?$/);
   if (c) return { name: 'checkin', kind: c[1] as 'morning' | 'night', ...(c[2] ? { date: c[2] } : {}) };

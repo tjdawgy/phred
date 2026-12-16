@@ -8,11 +8,41 @@ export interface SparkGeometry {
   last: { x: number; y: number } | null;
 }
 
-export function sparkGeometry(values: (number | null | undefined)[], width: number, height: number, pad = 3): SparkGeometry {
-  const nums = values.filter((v): v is number => v != null);
-  if (nums.length === 0) return { paths: [], dots: [], last: null };
-  const min = Math.min(...nums);
-  const max = Math.max(...nums);
+/** The low and high of every value given (several series share one scale). */
+export function rangeOf(...series: (number | null | undefined)[][]): { min: number; max: number } | null {
+  const nums = series.flat().filter((v): v is number => v != null);
+  return nums.length ? { min: Math.min(...nums), max: Math.max(...nums) } : null;
+}
+
+/** Positions of single points (no lines), on the given scale. */
+export function sparkPoints(
+  values: (number | null | undefined)[],
+  width: number,
+  height: number,
+  range: { min: number; max: number },
+  pad = 3,
+): { x: number; y: number }[] {
+  const n = values.length;
+  const { min, max } = range;
+  const out: { x: number; y: number }[] = [];
+  values.forEach((v, i) => {
+    if (v == null) return;
+    const x = n === 1 ? width / 2 : pad + (i * (width - 2 * pad)) / (n - 1);
+    const y = max === min ? height / 2 : pad + ((max - v) * (height - 2 * pad)) / (max - min);
+    out.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+  });
+  return out;
+}
+
+export function sparkGeometry(
+  values: (number | null | undefined)[],
+  width: number,
+  height: number,
+  pad = 3,
+  range = rangeOf(values),
+): SparkGeometry {
+  if (!range || values.every((v) => v == null)) return { paths: [], dots: [], last: null };
+  const { min, max } = range;
   const n = values.length;
   const x = (i: number) => (n === 1 ? width / 2 : pad + (i * (width - 2 * pad)) / (n - 1));
   const y = (v: number) => (max === min ? height / 2 : pad + ((max - v) * (height - 2 * pad)) / (max - min));

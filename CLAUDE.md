@@ -16,11 +16,11 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins**. Screens:
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Screens:
 - **Today** (home, `#/`): greeting + date, gear → Settings, "Synced 5m ago",
   the backup reminder banner (see Backup & restore), then cards: Readiness,
   check-in cards (Morning / Night prompt or one-line summary, and a "Check-ins" row),
-  Water + Caffeine (side by side), Sleep, Heart, Activity, Last workout.
+  Water + Caffeine (side by side), Sleep, Weight, Heart, Activity, Last workout.
 - **Check-ins** (`#/checkins`): "Morning check-in" / "Night check-in" buttons and
   the last 14 days (Morning and Night per date; tap to edit, or "Add").
 - **Check-in** (`#/checkin/morning` or `#/checkin/night`, optional `/YYYY-MM-DD`;
@@ -29,6 +29,9 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins**. Screens:
   "+ Add" and an "Edit goal" link, today's entries (tap to edit amount/time
   or delete), last 14 days as bars (total vs goal); Caffeine also lists
   "Drinks you've used" (rename, change default mg, delete).
+- **Weight** (`#/weight`, tap the Weight card): trend, scale weight, weekly rate,
+  goal progress, 90-day sparkline, "+ Add", and every weigh-in (newest first;
+  tap to edit weight/date or delete).
 - **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
 - **Settings** (`#/settings`): link to Goals, "Check-in tags" (rename / hide), COROS connection status, last sync, "Sync now",
   Connect/Disconnect, warnings, "Backup & restore" (Back up now, Export CSV,
@@ -82,7 +85,12 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins**. Screens:
   the 14-day list), `TagsSection.tsx` (Settings).
 - `src/backup/backup.ts` – backup file (create, validate, migrate older
   versions, preview, restore in one transaction), reminder rule.
-- `src/backup/csv.ts` – the six CSV exports. `src/backup/share.ts` – iOS share
+- `src/weight/weight.ts` – weight math (pure): entry checks, trend, weekly rate,
+  amber rule, goal defaults/progress. `src/weight/store.ts` – Dexie reads/writes
+  (one per date, replace), change event, `useWeights`. Tested in `weight.test.ts`.
+- `src/screens/Weight.tsx` – Today's Weight card, the Weight screen, the
+  add/edit sheet, the weight sparkline (trend line + scale dots).
+- `src/backup/csv.ts` – the CSV exports. `src/backup/share.ts` – iOS share
   sheet with files. `src/backup/useBackup.ts` – last backup date, Back up / Export
   actions. `src/screens/BackupSection.tsx` – Settings section + Today banner.
   Tested in `backup.test.ts`.
@@ -198,6 +206,32 @@ The decisions are D34, D36 and D37 (see Decisions). Details:
 - Out of scope for now (Insights later): charts/trends of check-in data, push
   notifications, any check-in effect on goals.
 
+## Weight (D38, D39, D40)
+
+The decisions are D38, D39 and D40 (see Decisions). Details:
+- Entry: "+ Add" (Today card and Weight screen) opens a sheet: big lb field
+  (decimal keypad, focused in the same tap), the hint text, Date (today by
+  default, changeable, not in the future). Stored rounded to one decimal; time =
+  now for today, else that date at the current clock time. If the date already
+  has a weigh-in, or the value is outside 80–500 lb, an in-page box asks first
+  ("Replace" / "Yes, save" or "Change"). Editing (tap an entry on the Weight
+  screen) can change weight and date; moving onto a date that has one replaces
+  it (asks first). Every add/edit/delete has a toast with Undo.
+- Trend (`trendPoints`, recomputed from all entries every time, so edits and
+  deletes update later trends). Trend on a day without a weigh-in: straight line
+  between the weigh-ins around it, carried forward after the last, none before
+  the first (`trendOn`). Weekly rate = trendOn(today) − trendOn(today − 7);
+  none until there are 7 days of trend ("Weekly rate after 7 days").
+- Today's Weight card (after Sleep): trend (big, one decimal), latest scale
+  weight + its date (small), "−0.8 lb/wk" (amber only when losing faster than
+  1% of the trend weight a week; exactly 1% isn't amber; gains are never
+  colored), "4.2 of 9.6 lb · goal 182.4 lb" + bar (how far the trend has moved
+  from the start toward the target), 30-day sparkline (trend line + small grey
+  dots for scale weights, one shared scale). Tap → Weight screen.
+- Goal: see Goals. Until a start weight exists: "Set after your first weigh-in".
+- Out of scope: body fat %, body measurements, smart-scale import, any link
+  between weight and food or water targets.
+
 ## Water & caffeine
 
 - Every entry: source "manual", time = ISO with offset, `date` = its local day
@@ -243,10 +277,14 @@ The decisions are D34, D36 and D37 (see Decisions). Details:
 - Caffeine: `capMg` per day; `cutoff` ("HH:mm") for "late".
 - Sleep: `targetMin` (minutes asleep). Used by the Sleep card and Readiness's
   sleep component (which never uses a fixed 450).
+- Weight: `fromDate` (Goals page "Start date"), `startLb` (blank/null = the
+  first weigh-in on or after `fromDate`), `targetLb` (blank/null = start × 0.95,
+  rounded to 0.1). Resolved by `resolveWeightGoal` (src/weight/weight.ts).
 - First-run values live ONLY in `INITIAL_GOALS` (src/goals.ts), used to create
   the first versions: water ramp 75 oz the week of 2026-12-15, +10 oz each
   Monday, up to 95, +15 oz on days with ≥ 45 exercise minutes; caffeine 190 mg,
-  late after 2:00 PM; sleep 7.5 h.
+  late after 2:00 PM; sleep 7.5 h; weight from 2026-12-15, start and target
+  blank (defaults).
 
 ## Formula constants (change only on purpose)
 
@@ -270,6 +308,9 @@ owner asks, and update this list and its tests.
   appears at −5 or lower (`CHECKIN_REASON_AT`), all in `src/readiness.ts`.
 - Check-in hours: night before 4 AM → previous date; morning prompt 4 AM–noon;
   night prompt from 6 PM (`src/checkins/checkins.ts`).
+- Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
+  faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
+  `src/weight/weight.ts`.
 
 ## Backup & restore
 
@@ -297,12 +338,15 @@ owner asks, and update this list and its tests.
   water), caffeine.csv, sleep.csv, daily.csv (with not_worn), workouts.csv
   (minutes, miles), goals.csv (goal, value in words, start date), checkins.csv
   (date, kind, rested, energy, mood, soreness, stress, day_rating as 1–5 or
-  blank, tags as labels joined with "; ", note).
+  blank, tags as labels joined with "; ", note), weight.csv (date, lb, trend;
+  one decimal, oldest first).
 - Check-ins and tags are in every backup. An older backup (no such tables)
   restores with no check-ins and the starter tags.
+- Weigh-ins are in every backup. An older backup (before version 7) restores
+  with no weigh-ins and the weight goal's first version (defaults).
 - Reminder: Settings shows "Last backup: Never / Today / Yesterday / N days ago".
   Today shows a dismissible banner "Back up your Phred data" when the last backup
-  is over 7 days old (or never) AND there is manually logged water/caffeine or a check-in;
+  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in or a weigh-in;
   ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
 ## COROS sync
@@ -456,6 +500,11 @@ Version 6 adds (migration in `src/migrations.ts` seeds the starter tags):
 - `tags`: key `id` (text; starter ids fixed, e.g. 'late-caffeine'): label,
   hidden, createdAt.
 
+Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first version):
+- `weights`: ++id, &date: lb (one decimal), time (ISO with offset), source
+  'manual', createdAt, updatedAt. One per date (unique index).
+- `targets` can hold `kind: 'weight'` versions (fromDate, startLb, targetLb).
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
@@ -463,11 +512,15 @@ Version 6 adds (migration in `src/migrations.ts` seeds the starter tags):
 
 ## Decisions
 
+- D32 Flexibility rule: nothing rigid. Log by tapping "+ Add" and typing the amount; recent chips are optional shortcuts; libraries (drinks) build themselves from what's logged, nothing seeded. Every goal is editable on Settings → Goals and versioned by start date (past days keep their old goal).
 - D34 Check-ins: morning (rested, energy, mood, soreness) and night (energy, mood, stress, day rating), 1–5 tap scales with word labels, any item skippable, optional note, editable later. Morning card 4 AM–noon, night card from 6 PM until done, either openable any time. A night check-in before 4 AM belongs to the previous day. No push reminders.
 - D35 Readiness v1.1: watch score (D27, unchanged) + morning check-in adjustment = round((avg − 3) × 5), −10 to +10, avg = mean of answered items (rested, energy, mood, 6 − soreness). Half-points round away from zero. No check-in = no adjustment. "Not enough data" rule unchanged.
 - D36 Tags: stored by id with a label; rename or hide, never delete. Starter set seeded once (exception to D32): work deadline, poor sleep, travel, sick, late caffeine, late meal. Tags attach to the check-in's date.
 - D37 Late caffeine: night check-in shows "late caffeine" as Suggested (not selected) if any caffeine was logged at or after that day's cutoff goal.
-- COROS is Phred's primary data source. The Apple Health Shortcut is shelved; weight will be entered manually later.
+- D38 Weight entry: manual, lb to one decimal, one weigh-in per date (re-entering asks to replace), any date can be added or edited, entries can be deleted. Hint text: "Same time each morning, after the bathroom, before food or drink." Values outside 80–500 lb ask to confirm.
+- D39 Weight trend: gap-aware exponential average, α = 0.25 per day; effective α = 1 − 0.75^(days since the previous entry); first trend = first weight. The trend is the headline number; the day's scale weight is shown smaller. Weekly rate = trend today − trend 7 days ago (interpolate/carry the trend for days without entries). Amber only if losing faster than 1% of body weight per week. Gains are never colored coral.
+- D40 Weight goal: versioned in Settings → Goals like the others. Start weight defaults to the first weigh-in on or after 2026-12-15; target defaults to start × 0.95. Both editable. Until there's a weigh-in, the goal shows "Set after your first weigh-in".
+- COROS is Phred's primary data source. The Apple Health Shortcut is shelved; weight is entered manually (D38).
 - Phred may ONLY call these read-only COROS tools: querySleepOverview, querySleepHrv, queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryDailyHealthData, queryRecoveryStatus, queryTrainingLoadAssessment, querySportRecords, getActivityDetail, queryActivityLapData. Enforced by an allowlist in code (`src/coros/allowlist.ts`): any other tool name throws. Never call write tools.
 - COROS returns mostly human-readable TEXT, not JSON. Always store the raw text response, parse it with tested parsers, and if a line or block can't be parsed, keep the raw text and show a "couldn't read" warning. Never guess a value. (The text often arrives as a JSON string inside "text"; decode it first.)
 - COROS units are metric. Store as received, convert to US for display (miles, mph, min/mile, feet).

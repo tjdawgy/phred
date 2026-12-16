@@ -1,5 +1,5 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { CaffeineEntry, Checkin, DailyMetrics, Drink, SleepNight, Tag, Target, WaterEntry, Workout } from '../db';
+import type { CaffeineEntry, Checkin, DailyMetrics, Drink, SleepNight, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
 import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
 import { WEEKDAYS } from '../goals';
 import { hhmmOf } from '../logging/day';
@@ -8,6 +8,7 @@ import { hoursMinutes } from '../readiness';
 import { hasSleep, isNotWorn } from '../util/display';
 import { isoDate } from '../util/time';
 import { kmToMiles } from '../util/units';
+import { round1, trendPoints } from '../weight/weight';
 
 type Cell = string | number | boolean | null | undefined;
 
@@ -38,6 +39,7 @@ export interface CsvSource {
   drinks?: Drink[];
   checkins?: Checkin[];
   tags?: Tag[];
+  weights?: WeightEntry[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -118,6 +120,11 @@ export function goalsCsv(targets: Target[]): string {
       return ['Water', `${base}; +${t.activeBonusOz} fl oz on days with ${t.activeMinutes}+ exercise min`];
     }
     if (t.kind === 'caffeine') return ['Caffeine', `${t.capMg} mg a day; late at or after ${t.cutoff}`];
+    if (t.kind === 'weight')
+      return [
+        'Weight',
+        `Start ${t.startLb != null ? `${t.startLb} lb` : `first weigh-in on or after ${t.fromDate}`}; target ${t.targetLb != null ? `${t.targetLb} lb` : 'start × 0.95'}`,
+      ];
     return ['Sleep', `${hoursMinutes(t.targetMin)} asleep (${t.targetMin} min)`];
   };
   return toCsv(
@@ -150,6 +157,14 @@ export function checkinsCsv(checkins: Checkin[], tags: Tag[]): string {
   );
 }
 
+/** One row per weigh-in: scale weight and the trend (D39) on that date. */
+export function weightCsv(weights: WeightEntry[]): string {
+  return toCsv(
+    ['date', 'lb', 'trend'],
+    trendPoints(weights).map((p) => [p.date, p.lb.toFixed(1), round1(p.trend).toFixed(1)]),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -164,6 +179,7 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'workouts.csv', text: workoutsCsv(s.workouts) },
     { name: 'goals.csv', text: goalsCsv(s.targets) },
     { name: 'checkins.csv', text: checkinsCsv(s.checkins ?? [], s.tags ?? []) },
+    { name: 'weight.csv', text: weightCsv(s.weights ?? []) },
   ];
 }
 
