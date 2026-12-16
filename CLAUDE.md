@@ -189,10 +189,23 @@ HRV 43 / 38 / 33–43, RHR 58 vs 59, 452 min → 97 Ready.
   the first versions: water ramp 75 oz the week of 2026-12-15, +10 oz each
   Monday, up to 95, +15 oz on days with ≥ 45 exercise minutes; caffeine 190 mg,
   late after 2:00 PM; sleep 7.5 h.
-- Fixed formula constants that are not goals (not on the Goals page yet):
-  Readiness weights/cutoffs (70/50), "a little short" = within 60 min of the
-  sleep goal, caffeine amber at 80% of the cap, 5-hour caffeine half-life,
-  not-worn = steps < 1,000.
+
+## Formula constants (change only on purpose)
+
+These are formula calibration, not goals. They stay FIXED and are NOT on the
+Goals page (owner's decision, Dec 2026). The Flexibility rule's "every target
+or threshold is editable" covers goals, not these. Change one only when the
+owner asks, and update this list and its tests.
+
+- Readiness label cutoffs: ≥ 70 Ready, 50–69 Moderate, < 50 Take it easy
+  (`labelFor` in `src/readiness.ts`). Also fixed there: the weights
+  (0.40 / 0.35 / 0.25) and the "a little short" margin (within 60 min of the
+  sleep goal).
+- Caffeine bar turns amber at 80% of the cap (`capStatus` in `src/logging/caffeine.ts`).
+- Caffeine half-life 5 hours for the bedtime estimate (`HALF_LIFE_HOURS` in
+  `src/logging/caffeine.ts`).
+- Not worn = steps < 1,000 and no sleep record (`NOT_WORN_STEPS` in
+  `src/util/display.ts`).
 
 ## COROS sync
 
