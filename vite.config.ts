@@ -15,9 +15,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
-        name: 'Health',
-        short_name: 'Health',
-        description: 'Personal health tracker',
+        name: 'Phred',
+        short_name: 'Phred',
+        description: 'Phred, a personal health tracker',
         display: 'standalone',
         start_url: base,
         scope: base,

@@ -1,4 +1,4 @@
-// Generates simple app icons: a colored square with a white "H".
+// Generates simple app icons: a colored square with a white "P".
 // No dependencies: writes PNG files by hand. Run with: npm run icons
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -25,11 +25,11 @@ function chunk(type, data) {
   return Buffer.concat([len, td, crc]);
 }
 
-// scale: how much of the icon the "H" occupies (smaller for maskable icons)
+// scale: how much of the icon the "P" occupies (smaller for maskable icons)
 function makeIcon(size, scale) {
   const raw = Buffer.alloc((size * 3 + 1) * size);
   const box = size * scale;
-  const x0 = (size - box) / 2;
+  const x0 = (size - box * 0.8) / 2;
   const y0 = (size - box) / 2;
   const bar = box * 0.22;
   for (let y = 0; y < size; y++) {
@@ -38,11 +38,16 @@ function makeIcon(size, scale) {
       const u = x - x0;
       const v = y - y0;
       const inBox = u >= 0 && u < box && v >= 0 && v < box;
-      const leftBar = u < bar;
-      const rightBar = u >= box - bar;
-      const middle = v >= box / 2 - bar / 2 && v < box / 2 + bar / 2;
-      const isH = inBox && (leftBar || rightBar || middle);
-      const px = isH ? FG : BG;
+      // "P": a full-height stem plus a closed bowl on the top 60%.
+      const w = box * 0.8; // letter width
+      const bowlBottom = box * 0.6;
+      const inLetter = inBox && u < w;
+      const stem = u < bar;
+      const top = v < bar;
+      const bowlBar = v >= bowlBottom - bar && v < bowlBottom;
+      const bowlSide = u >= w - bar && v < bowlBottom;
+      const isP = inLetter && (stem || (v < bowlBottom && (top || bowlBar || bowlSide)));
+      const px = isP ? FG : BG;
       const i = y * (size * 3 + 1) + 1 + x * 3;
       raw[i] = px[0];
       raw[i + 1] = px[1];

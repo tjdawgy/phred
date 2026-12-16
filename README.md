@@ -1,9 +1,9 @@
-# Health
+# Phred
 
-A personal health tracker that runs as a home-screen app on iPhone. All data
+Phred is a personal health tracker that runs as a home-screen app on iPhone. All data
 stays on the phone. See `CLAUDE.md` for the design decisions and data format.
 
-**Live app:** https://tjdawgy.github.io/TJ-Health-App/
+**Live app:** https://tjdawgy.github.io/phred/
 
 ## Deploying (plain-English steps)
 
@@ -12,7 +12,7 @@ You only need to do the one-time setup once.
 
 ### One-time setup: turn on GitHub Pages
 
-1. Open https://github.com/tjdawgy/TJ-Health-App in a browser.
+1. Open https://github.com/tjdawgy/phred in a browser.
 2. Click **Settings** (the gear tab at the top of the repo; on iPhone, tap the
    "…" or scroll the tab bar sideways to find it).
 3. In the left-hand menu, click **Pages**.
@@ -33,7 +33,7 @@ You only need to do the one-time setup once.
 
 1. Open the live app link above in **Safari**.
 2. Tap the **Share** button → **Add to Home Screen** → **Add**.
-3. Open **Health** from the home screen. "Running mode" should say
+3. Open **Phred** from the home screen. "Running mode" should say
    "Home screen app".
 
 After a new deploy, close the app (swipe it away) and reopen it, once or

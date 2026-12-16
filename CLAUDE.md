@@ -4,8 +4,8 @@
 
 ## Project purpose
 
-A personal health-tracking web app used only on one iPhone 15 Pro Max, added
-to the home screen. The owner is not a developer: when they need to do
+**Phred** is a personal health-tracking web app used only on one iPhone 15 Pro
+Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
 Current stage: a **sync test**. The only screen tests getting Apple Health
@@ -44,7 +44,8 @@ type|start|end|value|unit|source
   endings (CRLF/CR/LF) and a BOM, stores `value` as a number when numeric.
   Bad lines are listed with the reason instead of failing the whole import.
   A line is bad if it has fewer than 6 fields, the type isn't one word, start
-  is missing/not ISO, end is not ISO or before start, or source is blank.
+  is missing/not ISO, or end is not ISO or before start.
+- A blank `source` is kept, stored as `"unknown"` (shown in the per-type summary).
 - For sleep, `value` is the stage (Core, Deep, REM, Awake, In Bed).
 
 ## Database (Dexie, db name "health", version 1)
@@ -56,12 +57,14 @@ type|start|end|value|unit|source
 
 ## Decisions
 
+- App name is Phred; repo is tjdawgy/phred; URL is https://tjdawgy.github.io/phred/
+  (The IndexedDB database keeps the name "health"; the Shortcut is still named "Health Sync Test".)
 - iPhone-only home-screen web app; no backend, accounts, analytics, or third-party scripts. All health data stays on the phone in IndexedDB (Dexie, versioned schema).
 - Public repo, deployed to GitHub Pages via GitHub Actions. Never commit data or API keys; keys get entered in app Settings and stored on device.
 - Apple Health is READ-ONLY: the app only pulls data from it (sleep, workouts, heart rate, weight) via the sync Shortcut. Nothing is ever written to Apple Health, and Siri is not used. Water, caffeine, food, check-ins, and supplements are logged directly in the app. Shortcut → app transfer is by clipboard, using the HSYNC1 format. Imports are idempotent via dedupeKey; raw import text is kept.
 - Backup = a dated JSON file the user saves via the share sheet ("Save to Files"); restore = pick that file. Never write data anywhere else.
 - US units (lb, fl oz, °F); nutrients in USDA units (g, mg, µg). ISO 8601 timestamps with offset; a day starts at local midnight; sleep belongs to the morning it ends.
-- Every record stores its source.
+- Every record stores its source (blank → "unknown").
 - One feature per change; keep it simple and readable.
 
 ## iPhone notes
