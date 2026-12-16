@@ -211,3 +211,41 @@ textarea {
   padding: 6px 0;
   border-top: 1px solid var(--border);
 }
+
+.button.small {
+  min-height: 44px;
+  width: auto;
+  display: inline-block;
+  padding: 8px 20px;
+  margin: 10px 0;
+}
+input.text {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+details.json summary {
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+details.json pre {
+  margin: 0;
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.code {
+  font-size: 16px;
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 8px;
+}

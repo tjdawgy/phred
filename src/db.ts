@@ -17,9 +17,16 @@ export interface HealthSample extends ParsedSample {
   dedupeKey: string;
 }
 
+/** Small key/value store for app settings (e.g. COROS sign-in tokens). */
+export interface SettingRecord {
+  key: string;
+  value: unknown;
+}
+
 export class HealthDB extends Dexie {
   imports!: EntityTable<ImportRecord, 'id'>;
   healthSamples!: EntityTable<HealthSample, 'id'>;
+  settings!: EntityTable<SettingRecord, 'key'>;
 
   constructor(name = 'health') {
     super(name);
@@ -27,6 +34,10 @@ export class HealthDB extends Dexie {
     this.version(1).stores({
       imports: '++id, importedAt',
       healthSamples: '++id, type, start, end, source, importId, &dedupeKey',
+    });
+    // Version 2: adds a key/value settings table (COROS sign-in data).
+    this.version(2).stores({
+      settings: 'key',
     });
   }
 }

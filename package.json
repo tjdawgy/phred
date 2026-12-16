@@ -11,6 +11,7 @@
     "icons": "python3 scripts/make-icons.py"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "dexie": "^4.4.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

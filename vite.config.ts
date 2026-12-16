@@ -2,6 +2,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { resolve } from 'node:path';
 
 // On GitHub Pages the app lives at https://<username>.github.io/<repo-name>/.
 // The deploy workflow sets BASE_PATH to "/<repo-name>/". Locally it is "/".
@@ -9,6 +10,15 @@ const base = process.env.BASE_PATH || '/';
 
 export default defineConfig({
   base,
+  build: {
+    rollupOptions: {
+      // Two pages: the app, and the COROS sign-in callback.
+      input: {
+        main: resolve(import.meta.dirname, 'index.html'),
+        corosCallback: resolve(import.meta.dirname, 'coros-callback/index.html'),
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -31,6 +41,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
+        // Never answer the sign-in callback with the main app page.
+        navigateFallbackDenylist: [/\/coros-callback/],
       },
     }),
   ],
