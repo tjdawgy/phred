@@ -27,6 +27,36 @@ Other ingredients: Olive oil, gelatin, glycerin, water.`);
     expect(p.rows.every((r) => !r.lowConfidence)).toBe(true);
   });
 
+  it('real Sports Research D3 + K2 scan: K3 misread, continuation lines, mangled DV footnote', () => {
+    const p = pick(`Vitamin D (as D3, Cholecalciferol) 125 mcg (5000 IU) 625%
+fom Lichen) (VEGADELIGHT®)
+Vitamin K3 (as Menaquinone-7) 100 mcg †
+MK=7 from Chickpea) 2
+20ly Value (DV) not established.`);
+    expect(p.simple).toEqual([
+      ['vitamin_d', 125, 'mcg'],
+      ['vitamin_k2', 100, 'mcg'],
+    ]);
+    expect(p.rows[0].note).toBe('also 5000 IU on the label');
+    expect(p.unrecognized).toEqual([]);
+  });
+
+  it('MK-7 / menaquinone forces K2; continuation lines starting with "(" or "from" attach to the row above', () => {
+    expect(pick('Vitamin K 2 (as MK 7) 100 mcg').simple).toEqual([['vitamin_k2', 100, 'mcg']]);
+    expect(pick('Vitamin K 100 mcg\n(MK-7 from Chickpea)').simple).toEqual([['vitamin_k2', 100, 'mcg']]);
+    expect(pick('Menaquinone-7 100 mcg').simple).toEqual([['vitamin_k2', 100, 'mcg']]);
+    expect(pick('Vitamin K1 90 mcg Vitamin K2 (as MK-7) 100 mcg').simple).toEqual([
+      ['vitamin_k1', 90, 'mcg'],
+      ['vitamin_k2', 100, 'mcg'],
+    ]);
+    const p = pick('Vitamin D3 125 mcg\n(from Lichen) (VEGADELIGHT®)\nfrom organic chickpea\n† Daily Value (DV) not established\nDaily Value not established');
+    expect(p.simple).toEqual([['vitamin_d', 125, 'mcg']]);
+    expect(p.rows[0].source).toContain('Lichen');
+    expect(p.unrecognized).toEqual([]);
+    // A name alone, its "(as …)" on the next line, the amount on the line after.
+    expect(pick('Vitamin K\n(as Menaquinone-7)\n100 mcg').simple).toEqual([['vitamin_k2', 100, 'mcg']]);
+  });
+
   it('multivitamin: serving size 2 capsules (the review halves it), commas, %DV ignored, a blend under Not recognized', () => {
     const p = pick(`Supplement Facts
 Serving Size 2 Capsules

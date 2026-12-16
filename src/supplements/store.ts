@@ -1,7 +1,7 @@
 // Reading and writing supplements & meds (Dexie), plus change notifications.
 import { useEffect, useState } from 'react';
 import type { Dose, HealthDB, SupplementItem, SupplementLog, SupplementSchedule, Taper } from '../db';
-import { isoWithOffset } from '../util/time';
+import { isoWithOffset, localToIso } from '../util/time';
 import { latestSchedule, onHandDelta, repeatWeek, scheduleOn, type SupplementCtx } from './supplements';
 
 const EVENT = 'phred:supplements-changed';
@@ -169,6 +169,29 @@ async function writeLog(db: HealthDB, date: string, itemId: number, dose: Pick<D
 /** Puts a dose's log back as it was (Undo). */
 export async function restoreDoseLog(db: HealthDB, date: string, itemId: number, doseId: string, before: SupplementLog | null) {
   await setDoseLog(db, date, itemId, { id: doseId, amount: before?.amount ?? 0 }, before?.status ?? null);
+}
+
+/**
+ * Changes when a Taken or Skipped dose was logged: `time` is "HH:mm" on the log's
+ * own date. Only `at` changes; status, amount and on hand stay as they are.
+ * Returns the old `at` (for Undo), or null when there is no log.
+ */
+export async function setDoseLogTime(db: HealthDB, date: string, itemId: number, doseId: string, time: string): Promise<string | null> {
+  const iso = /^\d{2}:\d{2}$/.test(time) ? localToIso(`${date}T${time}`) : null;
+  if (!iso) return null;
+  const old = await findLog(db, date, itemId, doseId);
+  if (!old) return null;
+  await db.supplementLogs.update(old.id!, { at: iso });
+  notify();
+  return old.at;
+}
+
+/** Puts a log's old `at` back (Undo of a time change). */
+export async function restoreDoseLogAt(db: HealthDB, date: string, itemId: number, doseId: string, at: string) {
+  const old = await findLog(db, date, itemId, doseId);
+  if (!old) return;
+  await db.supplementLogs.update(old.id!, { at });
+  notify();
 }
 
 /** "Take all": marks each as taken in one go. Returns the logs before, for Undo. */

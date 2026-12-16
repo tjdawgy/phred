@@ -1,6 +1,7 @@
 // Food tab (D46, D49–D52): today's totals (carbs and fiber vs the food
 // targets, eating window and overnight fast when the window is on), the four
-// meal sections with "+ Add", then the Water and Caffeine cards.
+// Water and Caffeine cards right under the totals, then the four meal sections
+// with "+ Add".
 import { useState } from 'react';
 import type { SyncController } from '../coros/useSync';
 import { db, type FoodLog, type Meal } from '../db';
@@ -22,10 +23,7 @@ export function Food({ s }: { s: SyncController }) {
   return (
     <main className="tab-page">
       <h1>Food</h1>
-      {data && <FoodToday data={data} />}
-      <div className="food-cards">
-        <LogCards version={s.version} />
-      </div>
+      {data && <FoodToday data={data} version={s.version} />}
       <section className="card small">
         <button className="workout" onClick={() => navigate({ name: 'library' })}>
           <span>
@@ -41,11 +39,14 @@ export function Food({ s }: { s: SyncController }) {
   );
 }
 
-function FoodToday({ data }: { data: FoodScreenData }) {
+function FoodToday({ data, version }: { data: FoodScreenData; version: number }) {
   const day = foodDay(data.today, data.logs, data.goals);
   return (
     <>
       <TotalsCard day={day} data={data} />
+      <div className="food-cards">
+        <LogCards version={version} />
+      </div>
       {MEALS.map((m) => (
         <MealSection key={m} meal={m} day={day} data={data} />
       ))}
