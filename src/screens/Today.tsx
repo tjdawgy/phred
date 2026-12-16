@@ -5,6 +5,7 @@ import { GOALS_EVENT } from '../goals';
 import { computeReadiness, hoursMinutes, readinessInputs, usualRhr, WEIGHTS, type Readiness } from '../readiness';
 import { navigate } from '../router';
 import { LogCards } from './LogCards';
+import { BackupBanner } from './BackupSection';
 import { asleepHours, clockTime, greeting, loadToday, longDate, series, whenLabel, type TodayData } from '../today/model';
 import { GearIcon, ChevronRight } from '../ui/icons';
 import { Ring } from '../ui/Ring';
@@ -38,6 +39,7 @@ export function Today({ s }: { s: SyncController }) {
           <GearIcon />
         </button>
       </header>
+      <BackupBanner />
       {data && <Cards data={data} version={s.version} />}
     </main>
   );

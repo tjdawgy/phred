@@ -10,6 +10,7 @@ import { hasSleep, isLowHrv, isNotWorn } from '../util/display';
 import { daysAgo, isoDate } from '../util/time';
 import { formatDuration, kmToMiles } from '../util/units';
 import { BackBar } from './BackBar';
+import { BackupSection } from './BackupSection';
 
 function formatWhen(iso: string | null): string {
   if (!iso) return 'never';
@@ -132,6 +133,8 @@ export function Settings({ s }: { s: SyncController }) {
       )}
 
       <WarningsBox warnings={s.sync?.warnings ?? []} />
+
+      <BackupSection s={s} />
 
       <h2>Last 14 days</h2>
       <div className="card table-wrap">

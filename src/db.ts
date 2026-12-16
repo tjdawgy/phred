@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from 'dexie';
+import Dexie, { type EntityTable, type Transaction } from 'dexie';
 import { migrateToV5 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
@@ -235,6 +235,39 @@ export interface SleepTarget extends GoalVersion {
 
 export type Target = WaterTarget | CaffeineTarget | SleepTarget;
 
+/**
+ * The schema of each version (only what changed). Never edit a shipped version:
+ * add a new one. Backups use this to rebuild an older database and migrate it.
+ */
+export const STORES: Record<number, Record<string, string | null>> = {
+  1: {
+    imports: '++id, importedAt',
+    healthSamples: '++id, type, start, end, source, importId, &dedupeKey',
+  },
+  2: { settings: 'key' },
+  3: {
+    corosRaw: '++id, tool, fetchedAt',
+    sleepNights: 'date',
+    dailyMetrics: 'date',
+    recoverySnapshots: '++id, syncedAt',
+    workouts: 'labelId, date, sportType',
+  },
+  4: {
+    waterEntries: '++id, date, time',
+    caffeineEntries: '++id, date, time',
+    drinkPresets: '++id, order',
+    targets: '++id, kind, startDate',
+  },
+  // v5: drinks library from logged entries; flexible goals (see src/migrations.ts).
+  5: { drinks: '++id, &key, lastUsedAt', caffeineEntries: '++id, date, time, drinkId' },
+};
+
+/** Data-moving upgrades, by the version they upgrade to. */
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5 };
+
+/** The current database version. */
+export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));
+
 export class HealthDB extends Dexie {
   imports!: EntityTable<ImportRecord, 'id'>;
   healthSamples!: EntityTable<HealthSample, 'id'>;
@@ -252,31 +285,10 @@ export class HealthDB extends Dexie {
 
   constructor(name = 'health') {
     super(name);
-    // Never edit a shipped version block: add a new version instead.
-    this.version(1).stores({
-      imports: '++id, importedAt',
-      healthSamples: '++id, type, start, end, source, importId, &dedupeKey',
-    });
-    this.version(2).stores({
-      settings: 'key',
-    });
-    this.version(3).stores({
-      corosRaw: '++id, tool, fetchedAt',
-      sleepNights: 'date',
-      dailyMetrics: 'date',
-      recoverySnapshots: '++id, syncedAt',
-      workouts: 'labelId, date, sportType',
-    });
-    this.version(4).stores({
-      waterEntries: '++id, date, time',
-      caffeineEntries: '++id, date, time',
-      drinkPresets: '++id, order',
-      targets: '++id, kind, startDate',
-    });
-    // v5: drinks library from logged entries; flexible goals (see src/migrations.ts).
-    this.version(5)
-      .stores({ drinks: '++id, &key, lastUsedAt', caffeineEntries: '++id, date, time, drinkId' })
-      .upgrade((tx) => migrateToV5(tx));
+    for (const v of Object.keys(STORES).map(Number)) {
+      const version = this.version(v).stores(STORES[v]);
+      if (UPGRADES[v]) version.upgrade(UPGRADES[v]);
+    }
   }
 }
 

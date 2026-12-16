@@ -16,9 +16,9 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals**. Screens:
+Current stage: **Flexible logging + Goals + Backup**. Screens:
 - **Today** (home, `#/`): greeting + date, gear → Settings, "Synced 5m ago",
-  then cards: Readiness, Water + Caffeine (side by side), Sleep, Heart,
+  the backup reminder banner (see Backup & restore), then cards: Readiness, Water + Caffeine (side by side), Sleep, Heart,
   Activity, Last workout.
 - **Water** (`#/water`) and **Caffeine** (`#/caffeine`): today's total with
   "+ Add" and an "Edit goal" link, today's entries (tap to edit amount/time
@@ -26,7 +26,8 @@ Current stage: **Flexible logging + Goals**. Screens:
   "Drinks you've used" (rename, change default mg, delete).
 - **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
 - **Settings** (`#/settings`): link to Goals, COROS connection status, last sync, "Sync now",
-  Connect/Disconnect, warnings, plus the temporary data view (last 14 days,
+  Connect/Disconnect, warnings, "Backup & restore" (Back up now, Export CSV,
+  Restore from backup, "Last backup: …"), plus the temporary data view (last 14 days,
   last 10 workouts) for checking the sync.
 - **Workout detail** (`#/workout/<labelId>`): summary, and for strength the set
   list and raw lap data.
@@ -66,6 +67,12 @@ Current stage: **Flexible logging + Goals**. Screens:
   sheets), `WaterDetail.tsx`, `CaffeineDetail.tsx`, `Goals.tsx`,
   `logParts.tsx` (shared rows/forms, "Edit goal" link).
 - `src/ui/Toast.tsx` – toast with "Undo" (5 s), shown after every add or delete.
+- `src/backup/backup.ts` – backup file (create, validate, migrate older
+  versions, preview, restore in one transaction), reminder rule.
+- `src/backup/csv.ts` – the six CSV exports. `src/backup/share.ts` – iOS share
+  sheet with files. `src/backup/useBackup.ts` – last backup date, Back up / Export
+  actions. `src/screens/BackupSection.tsx` – Settings section + Today banner.
+  Tested in `backup.test.ts`.
 - `src/coros/useSync.ts` – connection + sync state shared by every screen (auto-sync runs on any screen).
 - `src/db.ts` – Dexie schema (db "health").
 - `src/coros/allowlist.ts` – the read-only COROS tool allowlist (anything else throws).
@@ -206,6 +213,37 @@ owner asks, and update this list and its tests.
   `src/logging/caffeine.ts`).
 - Not worn = steps < 1,000 and no sleep record (`NOT_WORN_STEPS` in
   `src/util/display.ts`).
+- Backup reminder after 7 days (`BACKUP_REMINDER_DAYS` in `src/backup/backup.ts`).
+
+## Backup & restore
+
+- "Back up now" (Settings, and the Today banner) makes `phred-backup-YYYY-MM-DD.json`:
+  `{ format: "phred-backup", schemaVersion (DB version), appVersion (package.json),
+  exportedAt, tables: { <table>: rows[] } }` with EVERY table, including COROS
+  data and raw responses, EXCEPT the COROS auth settings (`coros.server`,
+  `coros.client`, `coros.pending`, `coros.tokens`) and `backup.*` settings.
+  Tokens never go in a backup, and a restore strips them if a file has them.
+- Saved through the iOS share sheet (`navigator.share` with files; if the phone
+  says the tap is too old, a "tap to save" button appears). Fallback: download links.
+  `backup.lastAt` is recorded only when the share succeeds or a download link is tapped.
+- Restore: pick a JSON file → validated (Phred format, schemaVersion, every
+  table known for that version, rows are objects). Newer than this app →
+  refused with "Update Phred first". Older → migrated forward by loading it into
+  a scratch database at its version and running the app's own Dexie upgrades.
+  Preview (backup date, count and date range per table) → in-page confirm "This
+  replaces ALL data on this phone with the backup." with "Back up current data
+  first" → replace everything (clear + add every table) in ONE transaction, so a
+  failure changes nothing. Afterwards COROS is disconnected ("Restored. Reconnect
+  COROS to resume syncing."), the next sync backfills 90 days again, and
+  `backup.lastAt` = the backup's exportedAt.
+- CSV export (shared together, US units, local times "YYYY-MM-DD HH:mm", ISO dates,
+  commas/quotes quoted, BOM for Excel): water.csv (includes drinks that count as
+  water), caffeine.csv, sleep.csv, daily.csv (with not_worn), workouts.csv
+  (minutes, miles), goals.csv (goal, value in words, start date).
+- Reminder: Settings shows "Last backup: Never / Today / Yesterday / N days ago".
+  Today shows a dismissible banner "Back up your Phred data" when the last backup
+  is over 7 days old (or never) AND there is manually logged water/caffeine;
+  ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
 ## COROS sync
 
@@ -352,6 +390,9 @@ Version 5 adds (migration in `src/migrations.ts`):
   `logging.seeded` are removed.
 
 - Never change a shipped schema version; add a new `db.version(n)` instead.
+  The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
+  backups use them to migrate old files, so add new versions there.
+- Settings keys `backup.lastAt` (ISO) and `backup.bannerDismissedOn` (date).
 
 ## Decisions
 
