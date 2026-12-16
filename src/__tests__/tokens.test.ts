@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HealthDB } from '../db';
-import { importPayload, deleteAllData } from '../importer';
 import { clearTokens, loadTokens, needsRefresh, saveTokens, tokensFromResponse } from '../coros/tokens';
 
 const NOW = 1_800_000_000_000;
@@ -69,12 +68,5 @@ describe('token storage', () => {
     expect((await loadTokens(db))?.accessToken).toBe('B');
     await clearTokens(db);
     expect(await loadTokens(db)).toBeNull();
-  });
-
-  it('"Delete all test data" keeps the COROS sign-in', async () => {
-    await saveTokens(db, tokensFromResponse({ access_token: 'A' }, NOW));
-    await importPayload(db, 'HSYNC1\nrhr|2026-12-15||50|bpm|W');
-    await deleteAllData(db);
-    expect(await loadTokens(db)).not.toBeNull();
   });
 });

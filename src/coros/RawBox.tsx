@@ -1,9 +1,8 @@
 import { useState } from 'react';
 
-/** A collapsible box showing raw JSON, with a Copy button. */
-export function JsonBox({ title, data, ok = true }: { title: string; data: unknown; ok?: boolean }) {
+/** A collapsible box showing raw text (or JSON), with a Copy button. */
+export function RawBox({ title, text }: { title: string; text: string }) {
   const [copied, setCopied] = useState('');
-  const text = JSON.stringify(data, null, 2);
 
   function copy() {
     navigator.clipboard.writeText(text).then(
@@ -14,11 +13,8 @@ export function JsonBox({ title, data, ok = true }: { title: string; data: unkno
   }
 
   return (
-    <details className={`card json${ok ? '' : ' danger'}`}>
-      <summary>
-        {ok ? '' : '⚠️ '}
-        {title}
-      </summary>
+    <details className="card json">
+      <summary>{title}</summary>
       <button className="button secondary small" onClick={copy}>
         {copied || 'Copy'}
       </button>

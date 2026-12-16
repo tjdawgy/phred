@@ -8,6 +8,7 @@ export const KEYS = {
   client: 'coros.client',
   pending: 'coros.pending',
   tokens: 'coros.tokens',
+  sync: 'coros.sync',
 } as const;
 
 /** Where to talk to COROS, found by discovery. */
