@@ -87,3 +87,9 @@ export async function migrateToV6(tx: Transaction): Promise<void> {
   const tags = tx.table('tags');
   for (const t of starterTags()) if (!(await tags.get(t.id))) await tags.add(t);
 }
+
+/** v6 → v7: new weights table; the weight goal gets its first version (defaults, filled in after the first weigh-in). */
+export async function migrateToV7(tx: Transaction): Promise<void> {
+  if ((await tx.table('targets').where('kind').equals('weight').count()) === 0)
+    await tx.table('targets').add({ ...INITIAL_GOALS.weight, startDate: INITIAL_GOALS_DATE });
+}

@@ -138,7 +138,7 @@ describe('backup and restore', () => {
     expect(byTable.waterEntries).toMatchObject({ label: 'Water entries', count: 1, from: '2026-12-15', to: '2026-12-15' });
     expect(byTable.caffeineEntries.count).toBe(1);
     expect(byTable.drinks).toMatchObject({ count: 1, from: null });
-    expect(byTable.targets.count).toBe(3);
+    expect(byTable.targets.count).toBe(4); // water, caffeine, sleep, weight
     expect(byTable.corosRaw).toMatchObject({ count: 1, from: '2026-10-01' });
   });
 });

@@ -2,14 +2,19 @@
 // The numbers below are ONLY the first-run starting values; everything reads
 // the stored goal in effect on a date, and every goal is edited on the Goals page.
 import { useEffect, useState } from 'react';
-import type { CaffeineTarget, HealthDB, SleepTarget, Target, WaterTarget } from './db';
+import type { CaffeineTarget, HealthDB, SleepTarget, Target, WaterTarget, WeightTarget } from './db';
 import { daysBetween, weekdayOnOrBefore } from './logging/day';
 import { isoDate } from './util/time';
 
 type NewGoal<T> = Omit<T, 'id' | 'startDate'>;
-export type NewGoalAny = NewGoal<WaterTarget> | NewGoal<CaffeineTarget> | NewGoal<SleepTarget>;
+export type NewGoalAny = NewGoal<WaterTarget> | NewGoal<CaffeineTarget> | NewGoal<SleepTarget> | NewGoal<WeightTarget>;
 
-export const INITIAL_GOALS: { water: NewGoal<WaterTarget>; caffeine: NewGoal<CaffeineTarget>; sleep: NewGoal<SleepTarget> } = {
+export const INITIAL_GOALS: {
+  water: NewGoal<WaterTarget>;
+  caffeine: NewGoal<CaffeineTarget>;
+  sleep: NewGoal<SleepTarget>;
+  weight: NewGoal<WeightTarget>;
+} = {
   water: {
     kind: 'water',
     mode: 'ramp',
@@ -25,18 +30,21 @@ export const INITIAL_GOALS: { water: NewGoal<WaterTarget>; caffeine: NewGoal<Caf
   },
   caffeine: { kind: 'caffeine', capMg: 190, cutoff: '14:00', source: 'manual' },
   sleep: { kind: 'sleep', targetMin: 450, source: 'manual' },
+  // Start = first weigh-in on or after this date; target = start × 0.95 (D40).
+  weight: { kind: 'weight', fromDate: '2026-12-15', startLb: null, targetLb: null, source: 'manual' },
 };
 /** Start date for the first versions (the water ramp's first week). */
 export const INITIAL_GOALS_DATE = '2026-12-15';
 
 export type GoalKind = Target['kind'];
-type ByKind = { water: WaterTarget; caffeine: CaffeineTarget; sleep: SleepTarget };
+type ByKind = { water: WaterTarget; caffeine: CaffeineTarget; sleep: SleepTarget; weight: WeightTarget };
 
 /** All versions of every goal, grouped by kind. */
 export interface Goals {
   water: WaterTarget[];
   caffeine: CaffeineTarget[];
   sleep: SleepTarget[];
+  weight: WeightTarget[];
 }
 
 /**
@@ -77,7 +85,7 @@ export function waterGoal(t: Omit<WaterTarget, 'id'>, date: string, exerciseMin:
 /** Adds a first version of any goal that has none (fresh install). Idempotent. */
 export async function ensureGoals(db: HealthDB): Promise<void> {
   await db.transaction('rw', db.targets, async () => {
-    for (const kind of ['water', 'caffeine', 'sleep'] as const) {
+    for (const kind of ['water', 'caffeine', 'sleep', 'weight'] as const) {
       if ((await db.targets.where('kind').equals(kind).count()) === 0)
         await db.targets.add({ ...INITIAL_GOALS[kind], startDate: INITIAL_GOALS_DATE } as Target);
     }
@@ -91,6 +99,7 @@ export async function loadGoals(db: HealthDB): Promise<Goals> {
     water: all.filter((t): t is WaterTarget => t.kind === 'water'),
     caffeine: all.filter((t): t is CaffeineTarget => t.kind === 'caffeine'),
     sleep: all.filter((t): t is SleepTarget => t.kind === 'sleep'),
+    weight: all.filter((t): t is WeightTarget => t.kind === 'weight'),
   };
 }
 

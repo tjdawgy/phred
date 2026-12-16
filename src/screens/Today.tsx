@@ -7,6 +7,7 @@ import { CheckinCards } from './Checkins';
 import { CHECKIN_MAX, CHECKIN_POINTS, checkinAdjustment, computeReadiness, hoursMinutes, readinessInputs, usualRhr, WEIGHTS, type Readiness } from '../readiness';
 import { navigate } from '../router';
 import { LogCards } from './LogCards';
+import { WeightCard } from './Weight';
 import { BackupBanner } from './BackupSection';
 import { asleepHours, clockTime, greeting, loadToday, longDate, series, whenLabel, type TodayData } from '../today/model';
 import { GearIcon, ChevronRight } from '../ui/icons';
@@ -74,6 +75,7 @@ function Cards({ data, version }: { data: TodayData; version: number }) {
       <CheckinCards version={version} />
       <LogCards version={version} />
       <SleepCard data={data} />
+      <WeightCard version={version} />
       <HeartCard data={data} usual={usualRhr(history)} />
       <section className="card">
         <h2 className="card-title">Activity</h2>

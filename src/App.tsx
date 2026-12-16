@@ -7,6 +7,7 @@ import { Goals } from './screens/Goals';
 import { Settings } from './screens/Settings';
 import { Today } from './screens/Today';
 import { WaterDetail } from './screens/WaterDetail';
+import { WeightDetail } from './screens/Weight';
 import { WorkoutDetail } from './screens/WorkoutDetail';
 import { ToastProvider } from './ui/Toast';
 
@@ -25,6 +26,7 @@ function Screen({ sync }: { sync: ReturnType<typeof useSync> }) {
   if (route.name === 'goals') return <Goals />;
   if (route.name === 'checkins') return <CheckinsScreen />;
   if (route.name === 'checkin') return <CheckinScreen key={`${route.kind}/${route.date ?? ''}`} kind={route.kind} date={route.date} />;
+  if (route.name === 'weight') return <WeightDetail />;
   if (route.name === 'water') return <WaterDetail version={sync.version} />;
   if (route.name === 'caffeine') return <CaffeineDetail version={sync.version} />;
   if (route.name === 'workout') return <WorkoutDetail id={route.id} version={sync.version} />;

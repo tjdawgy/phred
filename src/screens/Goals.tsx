@@ -1,7 +1,7 @@
 // Goals: every target in one place. Saving makes a new version starting today,
 // so past days keep the goal they had.
 import { useEffect, useState, type ReactNode } from 'react';
-import { db, type CaffeineTarget, type SleepTarget, type WaterTarget } from '../db';
+import { db, type CaffeineTarget, type SleepTarget, type WaterTarget, type WeightTarget } from '../db';
 import { goalOn, saveGoal, useGoals, waterGoal, WEEKDAYS, type Goals as GoalsData } from '../goals';
 import { parseAmount } from '../logging/store';
 import { cutoffLabel, fmt } from '../logging/summary';
@@ -9,6 +9,8 @@ import { hoursMinutes } from '../readiness';
 import { isoDate } from '../util/time';
 import { BackBar } from './BackBar';
 import { NumberField } from './logParts';
+import { listWeights, WEIGHTS_EVENT } from '../weight/store';
+import { DEFAULT_TARGET_FACTOR, parseWeight, resolveWeightGoal, type WeighIn } from '../weight/weight';
 
 const longDay = (date: string) => {
   const [y, m, d] = date.split('-').map(Number);
@@ -32,6 +34,7 @@ export function Goals() {
       <WaterGoal goals={goals} today={today} />
       <CaffeineGoal goals={goals} today={today} />
       <SleepGoal goals={goals} today={today} />
+      <WeightGoal goals={goals} today={today} />
     </main>
   );
 }
@@ -216,6 +219,62 @@ function SleepGoal({ goals, today }: { goals: GoalsData; today: string }) {
     >
       <p className="muted small-text">Used by the Sleep card and Readiness.</p>
       <NumberField label="Target hours asleep (e.g. 7.5)" value={hours} onChange={setHours} />
+    </GoalCard>
+  );
+}
+
+/** Weigh-ins (date and lb only), reloaded when they change. */
+function useWeighIns(): WeighIn[] {
+  const [rows, setRows] = useState<WeighIn[]>([]);
+  useEffect(() => {
+    const load = () => listWeights(db).then((w) => setRows(w.map(({ date, lb }) => ({ date, lb }))));
+    load();
+    window.addEventListener(WEIGHTS_EVENT, load);
+    return () => window.removeEventListener(WEIGHTS_EVENT, load);
+  }, []);
+  return rows;
+}
+
+function WeightGoal({ goals, today }: { goals: GoalsData; today: string }) {
+  const g: WeightTarget = goalOn(goals, 'weight', today);
+  const weighIns = useWeighIns();
+  const [fromDate, setFromDate] = useState(g.fromDate);
+  const [start, setStart] = useState(g.startLb == null ? '' : g.startLb.toFixed(1));
+  const [target, setTarget] = useState(g.targetLb == null ? '' : g.targetLb.toFixed(1));
+  useEffect(() => {
+    setFromDate(g.fromDate);
+    setStart(g.startLb == null ? '' : g.startLb.toFixed(1));
+    setTarget(g.targetLb == null ? '' : g.targetLb.toFixed(1));
+  }, [g.id, g.fromDate, g.startLb, g.targetLb]);
+
+  const startLb = start.trim() === '' ? null : parseWeight(start);
+  const targetLb = target.trim() === '' ? null : parseWeight(target);
+  const valid =
+    /^\d{4}-\d{2}-\d{2}$/.test(fromDate) && (start.trim() === '' || startLb != null) && (target.trim() === '' || targetLb != null);
+  const resolved = resolveWeightGoal(g, weighIns);
+  const preview = resolveWeightGoal({ fromDate, startLb, targetLb }, weighIns);
+  const pct = Math.round((1 - DEFAULT_TARGET_FACTOR) * 100);
+
+  return (
+    <GoalCard
+      title="Weight"
+      current={resolved ? `${resolved.startLb.toFixed(1)} → ${resolved.targetLb.toFixed(1)} lb` : 'Set after your first weigh-in'}
+      since={g.startDate}
+      valid={valid}
+      onSave={() => saveGoal(db, { kind: 'weight', fromDate, startLb, targetLb, source: 'manual' })}
+    >
+      <p className="muted small-text">
+        Leave start blank to use your first weigh-in on or after the start date. Leave target blank for {pct}% below the start
+        {preview ? ` (${preview.targetLb.toFixed(1)} lb)` : ''}.
+      </p>
+      <label className="field">
+        <span className="label">Start date</span>
+        <input className="text" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+      </label>
+      <div className="field-row">
+        <NumberField label="Start weight (lb)" value={start} onChange={setStart} />
+        <NumberField label="Target (lb)" value={target} onChange={setTarget} />
+      </div>
     </GoalCard>
   );
 }
