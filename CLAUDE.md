@@ -37,6 +37,8 @@ last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
 - `src/coros/pkce.ts` – PKCE helpers and "paste code" parsing.
 - `src/coros/tokens.ts` – settings-table helpers (tokens, sync state).
 - `src/coros/RawBox.tsx` – collapsible raw text box with Copy.
+- `src/coros/warnings.ts`, `src/coros/WarningsBox.tsx` – sync warnings grouped by type (×count), "Copy all warnings".
+- `src/util/display.ts` – display rules (e.g. when a night shows "—").
 - `src/util/time.ts`, `src/util/units.ts` – dates, and metric → US display conversion.
 - `coros-callback/index.html` + `src/callback.tsx` – OAuth callback page
   (`/phred/coros-callback/`). If it can't find the PKCE data (opened in Safari,
@@ -64,10 +66,31 @@ last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
 - Auto-sync when the app opens or comes back to the front, if online and the
   last successful sync was over 1 hour ago. Offline: fail quietly and show
   "Offline, last synced X".
-- COROS sleep window times have no offset; they are stored as local
-  "YYYY-MM-DDTHH:mm" (`sleepStartLocal`, `sleepEndLocal`) in the COROS account
-  timezone. Workout start/end come from Unix timestamps and are stored as ISO
-  with offset.
+- Time zones: never hardcode an offset. COROS timezone values are in
+  15-minute units and change with daylight saving (e.g. -24 = UTC-6 in
+  September, -28 = UTC-7 in December). Use the value given in an entry, or the
+  phone's local time zone FOR THAT DATE. Sleep windows have no offset: stored as
+  local "YYYY-MM-DDTHH:mm" (`sleepStartLocal`/`sleepEndLocal`) and as ISO with
+  the phone's offset for that date (`sleepStart`/`sleepEnd`). Workout start/end
+  come from Unix timestamps → ISO with that date's offset.
+- Real response formats (first real sync, Dec 2026):
+  - querySleepHrv has two sections: "HRV Assessment" (daily summaries, parsed)
+    and "Sleep HRV Time Series — Last N days" + "====" + per-date
+    "timestamp=…, timezone=…, hrv=… ms, status=…, confidence=…" lines. The time
+    series is cut off before storing or parsing (never kept, no warnings).
+  - HRV no data (not a warning): "2026-09-17:\n  No data" and
+    "2026-12-12: no official sleep HRV value for this day; raw HRV points omitted."
+  - Sleep no data (not a warning): "2026-10-17\nSleep detail for this day is
+    not available yet." Within the last 2 days (of the fetch): left unset so the
+    next sync fills it in. Older: saved as a `noData: true` night (never
+    overwriting real data).
+- Display: a night with sleep score 0 or no sleep data shows "—".
+- Warnings are grouped by tool + reason with a count; "Copy all warnings"
+  copies them as text.
+- Parser updates: bump `PARSER_VERSION` in `src/coros/sync.ts`. On next launch
+  the app re-parses every stored raw response (`reparseStored`, oldest first,
+  no network) and rebuilds the last sync's warnings, so fixes apply without a
+  full re-sync. Recovery snapshots are not re-created by re-parsing.
 
 ## Shelved: Apple Health Shortcut (HSYNC1)
 
@@ -103,12 +126,14 @@ Version 1:
 Version 2 adds:
 - `settings`: key, value (key/value store). COROS keys: `coros.server`,
   `coros.client`, `coros.pending` (PKCE state + verifier), `coros.tokens`,
-  `coros.sync` (lastSyncAt, lastError, backfillDone, warnings).
+  `coros.sync` (lastSyncAt, lastError, backfillDone, warnings),
+  `coros.parserVersion` (parser version the stored data was parsed with).
 
 Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`):
 - `corosRaw`: ++id, tool, args, fetchedAt, rawText, isError (every response).
 - `sleepNights`: key `date` (wake-up date): sleepScore, asleepMin, periodMin,
-  deep/light/rem/awakePct, awakeMin, awakeCount, sleepStartLocal, sleepEndLocal, napsMin, rawId.
+  deep/light/rem/awakePct, awakeMin, awakeCount, sleepStartLocal, sleepEndLocal,
+  sleepStart, sleepEnd (ISO with offset), napsMin, noData, rawId.
 - `dailyMetrics`: key `date`: rhr (null = "No data"), hrvAvg, hrvStatus
   (Below/Normal/Above), hrvLow, hrvHigh, hrvBaseline (daily assessment only, no
   raw HRV points), stress, steps, calories, stressFields, dailyFields (all
