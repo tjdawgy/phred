@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolve } from 'node:path';
+import { colors, cssRootBlock } from './src/theme';
 
 // On GitHub Pages the app lives at https://<username>.github.io/<repo-name>/.
 // The deploy workflow sets BASE_PATH to "/<repo-name>/". Locally it is "/".
@@ -21,6 +22,15 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    {
+      // Put the theme (src/theme.ts) into every page before any script runs,
+      // so the launch screen and first paint are already the right color.
+      name: 'phred-theme',
+      transformIndexHtml: (html) =>
+        html
+          .replace('</head>', `<style>${cssRootBlock()}html,body{background:${colors.bg}}</style></head>`)
+          .replaceAll('__THEME_BG__', colors.bg),
+    },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png'],
@@ -31,8 +41,8 @@ export default defineConfig({
         display: 'standalone',
         start_url: base,
         scope: base,
-        background_color: '#0a0a0c',
-        theme_color: '#0a0a0c',
+        background_color: colors.bg,
+        theme_color: colors.bg,
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },

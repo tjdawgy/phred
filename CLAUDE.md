@@ -10,24 +10,39 @@
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **COROS sync**. One screen, "Sync": COROS connection status,
-last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
-(last 14 days, last 10 workouts) for checking the sync. No other screens yet.
+Current stage: **Today screen**. Screens:
+- **Today** (home, `#/`): greeting + date, gear → Settings, "Synced 5m ago",
+  then cards: Readiness, Sleep, Heart, Activity, Last workout.
+- **Settings** (`#/settings`): COROS connection status, last sync, "Sync now",
+  Connect/Disconnect, warnings, plus the temporary data view (last 14 days,
+  last 10 workouts) for checking the sync.
+- **Workout detail** (`#/workout/<labelId>`): summary, and for strength the set
+  list and raw lap data.
 
 ## Stack
 
 - Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa.
 - Vitest unit tests: `npm test`. Build: `npm run build`.
+- Routing: hash routes (`src/router.ts`), each screen change is a real history
+  entry (pushState) so back works; screens also have a visible Back button
+  (iOS home-screen apps have no reliable back swipe).
 - App icon: the owner's artwork is `assets/icon-original.png` (white "P" with a
   heartbeat line on black). `npm run icons` (Python + Pillow) turns it into the
-  PNGs in `public/` on a solid #0a0a0c square; iOS rounds the corners itself.
+  PNGs in `public/` on a solid square of the theme's `bg` color (read from `src/theme.ts`); iOS rounds the corners itself.
 - Deployed by `.github/workflows/deploy.yml` on every push to `main`.
   The Vite base path comes from `BASE_PATH` (set to `/<repo-name>/` in the
   workflow; `/` locally).
 
 ## Code map
 
-- `src/App.tsx` – the Sync screen and temporary data view.
+- `src/App.tsx` – picks the screen for the current route; owns the shared sync state.
+- `src/theme.ts` – the design system tokens (see "Design system").
+- `src/router.ts` – hash routing, `navigate()`, `goBack()`.
+- `src/readiness.ts` – Readiness v1 (tested in `readiness.test.ts`).
+- `src/today/model.ts` – loads Today's data from Dexie; sparkline series, labels.
+- `src/screens/Today.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
+- `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG, no chart library.
+- `src/coros/useSync.ts` – connection + sync state shared by every screen (auto-sync runs on any screen).
 - `src/db.ts` – Dexie schema (db "health").
 - `src/coros/allowlist.ts` – the read-only COROS tool allowlist (anything else throws).
 - `src/coros/parsers.ts` – tested parsers for COROS text responses.
@@ -42,8 +57,63 @@ last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
 - `src/util/time.ts`, `src/util/units.ts` – dates, and metric → US display conversion.
 - `coros-callback/index.html` + `src/callback.tsx` – OAuth callback page
   (`/phred/coros-callback/`). If it can't find the PKCE data (opened in Safari,
-  separate storage), it shows the code with "Copy code"; the Sync screen has a
-  "Paste code" field to finish sign-in.
+  separate storage), it shows the code with "Copy code"; the Settings page has a
+  "Paste code" field to finish sign-in (Settings page, gear icon).
+
+## Design system
+
+Every screen uses the tokens in `src/theme.ts` (never hardcode a color, space
+or font size in a component or CSS). `vite.config.ts` injects them into each
+HTML page as CSS variables (`--c-*` colors, `--space-*`, `--r-*` radii,
+`--fs-*` font sizes) and uses `colors.bg` for the manifest background/theme
+color; `scripts/make-icons.py` reads `bg` for the icon.
+
+- Always dark, calm (no light mode). Background `#0B0F14`, cards `#151B23`
+  with a subtle 1px border `#232C37`, rounded corners (cards 18px, controls 14px).
+- One accent: mint/teal `#5FD8C0` (buttons, links, sparklines, progress bars).
+- Status colors, muted: good = green `#7CC492`, moderate = amber `#E2B562`,
+  low = coral `#E8866E` (also errors). No harsh red.
+- Apple system font (-apple-system). Big numbers use tabular figures. Labels
+  small (13px) and muted grey `#8B97A4`; card titles small uppercase. Generous
+  spacing (4/8/12/16/20/24/32/40 scale). Respect safe areas.
+- Status bar: black-translucent; content padded by safe-area insets.
+- Sparklines: thin accent line, last point highlighted, gaps for missing or
+  not-worn days. Hand-drawn SVG only.
+
+## Today screen
+
+- "Today" = today's wake-up date (sleep and HRV for last night are dated today).
+- Sleep card: hours asleep vs 7.5 h target (progress bar), sleep score,
+  bedtime → wake time, 7-night sparkline of hours asleep. If last night is not
+  worn or has no data: "No sleep data for last night".
+- Heart card: resting HR vs "usual" (median of the last 30 worn days before
+  today, needs at least 3), shown as "+9 vs usual"; HRV avg with its COROS
+  status; 7-day sparklines for both.
+- Activity card: steps today and yesterday, exercise minutes, avg stress
+  (`stressAvg`, else `stress`).
+- Last workout card: type, when ("Yesterday, 6:10 AM"), duration, avg HR,
+  miles if any, sets/reps for strength; tap → workout detail.
+- Data comes only from Dexie. Today makes no COROS calls of its own (the
+  normal auto-sync rule still runs).
+
+## Readiness v1
+
+Each component is 0–100 (clamped):
+- HRV: z = (todayHrvAvg − baseline) / ((rangeHigh − rangeLow) / 2);
+  hrv = clamp(70 + 30·z). Uses COROS's baseline and normal range for that date.
+- RHR: d = todayRhr − median RHR of the previous 30 worn days (needs ≥ 3);
+  rhr = clamp(85 − 7·d).
+- Sleep: sleep = clamp(asleepMinutes / 450 × 100).
+
+readiness = round(0.40·hrv + 0.35·rhr + 0.25·sleep). One component missing →
+the others are re-weighted proportionally. Two or more missing → "Not enough data".
+Labels: ≥ 70 Ready (green), 50–69 Moderate (amber), < 50 Take it easy (coral).
+Up to 3 reason lines, weakest component first, e.g. "HRV below your normal
+range", "Resting HR 9 bpm above usual", "Sleep on target (7h 41m)"; a missing
+component says so ("No HRV reading for last night"). Not-worn days are skipped
+in all medians and averages. Tapping the card shows how it's calculated.
+Examples (tests): HRV 27 / 38 / 33–43, RHR 69 vs 60, 461 min → 34 Take it easy;
+HRV 43 / 38 / 33–43, RHR 58 vs 59, 452 min → 97 Ready.
 
 ## COROS sync
 
@@ -55,7 +125,7 @@ last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
   (queryRestingHeartRate, queryStressLevel, queryDailyHealthData) try `days: 90`,
   then 30, then 7 if COROS refuses.
 - Every response is stored in `corosRaw`. COROS tool errors and unreadable
-  lines become sync warnings (shown on the Sync screen with the raw text);
+  lines become sync warnings (shown on the Settings page with the raw text);
   network/sign-in failures stop the sync and are saved as `lastError`.
 - Workouts: one row per labelId, updated on every re-sync. getActivityDetail is
   called once per workout (until it succeeds). Strength workouts (sportType 402,
@@ -106,12 +176,12 @@ last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
     present, else counted), totalRestSec (Rest lap, else sum of rest laps),
     bodyParts (exerciseNameKey labels such as "Legs/Hips"). Lap calories are
     ignored (unclear units).
-- Display: a night with sleep score 0 or no sleep data shows "—". Tapping a
-  strength workout shows its set list ("Set 1: 13 reps · 1:03 · avg 106 bpm…")
+- Display: a night with sleep score 0 or no sleep data shows "—". A
+  strength workout's detail screen shows its set list ("Set 1: 13 reps · 1:03 · avg 106 bpm…")
   above the raw lap data box.
 - Not worn: a date is "not worn" when steps < 1,000 AND there is no sleep
   record for it (`isNotWorn()` in `src/util/display.ts`; unknown steps never
-  count). Not-worn rows are greyed out with "Not worn" in the 14-day table.
+  count). Not-worn rows are greyed out with "Not worn" in the 14-day table (Settings).
   **Any averages or baselines Phred computes must skip not-worn days.**
 - Warnings are grouped by tool + reason with a count; "Copy all warnings"
   copies them as text.
@@ -207,4 +277,4 @@ Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`
 - Don't use `window.confirm` / `window.alert` / `prompt`: they behave badly in
   iOS home-screen apps. Use in-page confirms.
 - `navigator.clipboard.readText()` must be called directly inside the tap handler.
-- Respect safe areas (`env(safe-area-inset-*)`), tap targets ≥ 44px, inputs ≥ 16px font (prevents zoom), follow light/dark mode.
+- Respect safe areas (`env(safe-area-inset-*)`), tap targets ≥ 44px, inputs ≥ 16px font (prevents zoom). Always dark (see Design system).

@@ -7,10 +7,14 @@ gradient), then writes the sizes the app needs into public/.
 
 Run with: npm run icons   (needs Python 3 with Pillow: pip install pillow)
 """
+import re
+
 from PIL import Image
 
 SRC = 'assets/icon-original.png'
-BG = (10, 10, 12)  # near-black; keep in sync with vite.config.ts colors
+# Background: the app's `bg` color from the shared theme file.
+_hex = re.search(r"bg: '#([0-9A-Fa-f]{6})'", open('src/theme.ts').read()).group(1)
+BG = tuple(int(_hex[i:i + 2], 16) for i in (0, 2, 4))
 FG = (252, 251, 245)  # the letter's off-white
 
 im = Image.open(SRC).convert('RGB')

@@ -62,7 +62,7 @@ function Callback() {
           <p>
             <strong>Connected to COROS.</strong>
           </p>
-          <a className="button primary" href={home}>
+          <a className="button primary" href={`${home}#/settings`}>
             Back to Phred
           </a>
         </section>
@@ -71,7 +71,7 @@ function Callback() {
         <section className="card">
           <p>
             This page opened outside the Phred app, so it can't finish sign-in here. Copy the code, open{' '}
-            <strong>Phred</strong> from your home screen, and tap <strong>Paste code</strong> in the COROS section.
+            <strong>Phred</strong> from your home screen, and tap the gear icon, then <strong>Paste code</strong>.
           </p>
           <p className="mono code">{view.code}</p>
           <button className="button primary big" onClick={() => copy(view.code)}>
@@ -88,7 +88,7 @@ function Callback() {
               {copied || 'Copy code'}
             </button>
           )}
-          <a className="button secondary" href={home}>
+          <a className="button secondary" href={`${home}#/settings`}>
             Back to Phred
           </a>
         </section>
