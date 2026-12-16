@@ -153,6 +153,67 @@ export interface Workout {
   updatedAt: string;
 }
 
+// ---- Version 4: manual water and caffeine logging (source "manual")
+export type ManualSource = 'manual';
+
+export interface WaterEntry {
+  id?: number;
+  time: string; // ISO 8601 with offset
+  date: string; // local YYYY-MM-DD of `time` (a day = local midnight to midnight)
+  oz: number; // US fl oz
+  source: ManualSource;
+}
+
+export interface CaffeineEntry {
+  id?: number;
+  time: string; // ISO 8601 with offset
+  date: string; // local YYYY-MM-DD of `time`
+  mg: number;
+  drinkId: number | null; // the saved drink it came from, if any
+  drinkName: string; // copied at logging time (editing a drink doesn't rewrite history)
+  oz: number | null; // fl oz, if known
+  countsAsWater: boolean; // adds `oz` to that day's water total
+  source: ManualSource;
+}
+
+export interface DrinkPreset {
+  id?: number;
+  name: string;
+  mg: number;
+  oz: number | null;
+  countsAsWater: boolean;
+  order: number;
+  /** e.g. "edit to match your label" on the seeded examples; cleared on edit. */
+  note?: string;
+  source: ManualSource;
+}
+
+/** Water target settings, effective from `startDate` (a "plan version"). */
+export interface WaterTarget {
+  id?: number;
+  kind: 'water';
+  startDate: string; // this version applies from this date on
+  rampStart: string; // the week the ramp starts
+  startOz: number;
+  stepOz: number; // added each Monday
+  goalOz: number; // ramp stops here
+  activeBonusOz: number;
+  activeMinutes: number; // COROS exercise minutes that make an "active day"
+  source: ManualSource;
+}
+
+/** Caffeine target settings, effective from `startDate`. */
+export interface CaffeineTarget {
+  id?: number;
+  kind: 'caffeine';
+  startDate: string;
+  capMg: number;
+  cutoff: string; // "HH:mm" local; caffeine at or after this is "late"
+  source: ManualSource;
+}
+
+export type Target = WaterTarget | CaffeineTarget;
+
 export class HealthDB extends Dexie {
   imports!: EntityTable<ImportRecord, 'id'>;
   healthSamples!: EntityTable<HealthSample, 'id'>;
@@ -162,6 +223,10 @@ export class HealthDB extends Dexie {
   dailyMetrics!: EntityTable<DailyMetrics, 'date'>;
   recoverySnapshots!: EntityTable<RecoverySnapshot, 'id'>;
   workouts!: EntityTable<Workout, 'labelId'>;
+  waterEntries!: EntityTable<WaterEntry, 'id'>;
+  caffeineEntries!: EntityTable<CaffeineEntry, 'id'>;
+  drinkPresets!: EntityTable<DrinkPreset, 'id'>;
+  targets!: EntityTable<Target, 'id'>;
 
   constructor(name = 'health') {
     super(name);
@@ -179,6 +244,12 @@ export class HealthDB extends Dexie {
       dailyMetrics: 'date',
       recoverySnapshots: '++id, syncedAt',
       workouts: 'labelId, date, sportType',
+    });
+    this.version(4).stores({
+      waterEntries: '++id, date, time',
+      caffeineEntries: '++id, date, time',
+      drinkPresets: '++id, order',
+      targets: '++id, kind, startDate',
     });
   }
 }

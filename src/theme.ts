@@ -18,6 +18,7 @@ export const colors = {
   good: '#7CC492', // green
   moderate: '#E2B562', // amber
   low: '#E8866E', // coral (used for errors too)
+  shadow: 'rgba(0, 0, 0, 0.4)', // toast shadow
 } as const;
 
 export type Status = 'good' | 'moderate' | 'low';
