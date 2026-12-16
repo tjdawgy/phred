@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { db, type HealthSample, type ImportRecord } from './db';
 import { deleteAllData, importPayload, type ImportOutcome } from './importer';
 import { latestSleepNight, summarizeByType } from './summary';
+import CorosSection from './coros/CorosSection';
 
 const SHORTCUT_URL = 'shortcuts://run-shortcut?name=Health%20Sync%20Test';
 
@@ -261,7 +262,7 @@ export default function App() {
       <h2>Danger zone</h2>
       {confirmDelete ? (
         <section className="card danger">
-          <p>Delete all imports and health samples on this phone? This can't be undone.</p>
+          <p>Delete all imports and health samples on this phone? This can't be undone. (COROS sign-in is kept.)</p>
           <button className="button destructive" onClick={onDeleteAll}>
             Yes, delete everything
           </button>
@@ -274,6 +275,8 @@ export default function App() {
           Delete all test data
         </button>
       )}
+
+      <CorosSection />
     </main>
   );
 }

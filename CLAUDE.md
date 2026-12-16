@@ -10,9 +10,12 @@
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: a **sync test**. The only screen tests getting Apple Health
-data into the app via an Apple Shortcut ("Health Sync Test") that copies an
-HSYNC1 payload to the clipboard. No other screens yet.
+Current stage: **connection tests**. One screen with two sections:
+1. "Health Sync Test": Apple Health data via an Apple Shortcut ("Health Sync
+   Test") that copies an HSYNC1 payload to the clipboard.
+2. "COROS Connection Test": sign in to the official COROS MCP server from the
+   browser, list its tools, and fetch sample data as raw JSON (not saved).
+No other screens yet.
 
 ## Stack
 
@@ -31,7 +34,17 @@ HSYNC1 payload to the clipboard. No other screens yet.
 - `src/importer.ts` – saves a parsed payload to Dexie, skipping duplicates.
 - `src/db.ts` – Dexie schema (db "health").
 - `src/summary.ts` – per-type summary and last night's sleep stages.
-- `src/App.tsx` – the Sync Test screen.
+- `src/App.tsx` – the screen (Health Sync Test, then the COROS section).
+- `src/coros/pkce.ts` – PKCE helpers and "paste code" parsing.
+- `src/coros/tokens.ts` – COROS sign-in data stored in the `settings` table.
+- `src/coros/oauth.ts` – discovery, client registration, sign-in, token refresh.
+- `src/coros/mcp.ts` – MCP calls via `@modelcontextprotocol/sdk` (loaded on demand).
+- `src/coros/samples.ts` – which COROS tools "Fetch samples" calls, and helpers.
+- `src/coros/CorosSection.tsx`, `src/coros/JsonBox.tsx` – the COROS UI.
+- `coros-callback/index.html` + `src/callback.tsx` – OAuth callback page
+  (`/phred/coros-callback/`). If it can't find the PKCE data (opened in Safari,
+  separate storage), it shows the code with "Copy code"; the app has a
+  "Paste code" field to finish sign-in.
 
 ## Payload format (HSYNC1, plain text, not JSON)
 
@@ -53,11 +66,18 @@ type|start|end|value|unit|source
 - A blank `source` is kept, stored as `"unknown"` (shown in the per-type summary).
 - For sleep, `value` is the stage (Core, Deep, REM, Awake, In Bed).
 
-## Database (Dexie, db name "health", version 1)
+## Database (Dexie, db name "health")
+
+Version 1:
 
 - `imports`: id, importedAt, rawText, lineCount, addedCount, duplicateCount, errorCount
 - `healthSamples`: id, type, start, end, value, unit, source, extra, importId, dedupeKey (unique index)
 - `dedupeKey = type|start|end|value|source`. Pasting the same payload twice adds 0 new rows.
+Version 2 adds:
+- `settings`: key, value (key/value store). COROS keys: `coros.server`,
+  `coros.client`, `coros.pending` (PKCE state + verifier), `coros.tokens`.
+  "Delete all test data" does not touch `settings`.
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
 
 ## Decisions
@@ -70,6 +90,17 @@ type|start|end|value|unit|source
 - Backup = a dated JSON file the user saves via the share sheet ("Save to Files"); restore = pick that file. Never write data anywhere else.
 - US units (lb, fl oz, °F); nutrients in USDA units (g, mg, µg). ISO 8601 timestamps with offset; a day starts at local midnight; sleep belongs to the morning it ends.
 - Every record stores its source (blank → "unknown").
+- COROS connection: official MCP at https://mcp.coros.com/mcp, OAuth from the browser, tokens stored on device only.
+  What we learned (Dec 2026): metadata at mcp.coros.com points to the US server
+  https://mcpus.coros.com (resource `https://mcpus.coros.com/mcp`); CORS allows
+  https://tjdawgy.github.io on discovery, registration, token and /mcp; dynamic
+  client registration works for a public client (`token_endpoint_auth_method: none`);
+  PKCE S256; scopes `openid mcp.tools offline_access`. Access tokens last 30 days,
+  refresh tokens 180 days (rotated). Tool names: see the official guide
+  https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md
+  (e.g. querySleepOverview, queryRestingHeartRate, querySleepHrv, querySportRecords,
+  getActivityDetail, queryActivityLapData). Dates are yyyyMMdd in the COROS account
+  timezone; sleep dates are wake-up dates. No client secret; nothing secret in the repo.
 - One feature per change; keep it simple and readable.
 
 ## iPhone notes
