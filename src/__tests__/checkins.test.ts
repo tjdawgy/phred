@@ -121,6 +121,8 @@ const goals = (...versions: [string, string][]): Goals => ({
   water: [],
   sleep: [],
   weight: [],
+  food: [],
+  eatingWindow: [],
   caffeine: versions.map(([startDate, cutoff], i) => ({ ...INITIAL_GOALS.caffeine, id: i + 1, startDate, cutoff }) as CaffeineTarget),
 });
 

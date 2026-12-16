@@ -1,7 +1,7 @@
 // Goals: every target in one place. Saving makes a new version starting today,
 // so past days keep the goal they had.
 import { useEffect, useState, type ReactNode } from 'react';
-import { db, type CaffeineTarget, type SleepTarget, type WaterTarget, type WeightTarget } from '../db';
+import { db, type CaffeineTarget, type EatingWindowTarget, type FoodTarget, type SleepTarget, type WaterTarget, type WeightTarget } from '../db';
 import { goalOn, saveGoal, useGoals, waterGoal, WEEKDAYS, type Goals as GoalsData } from '../goals';
 import { parseAmount } from '../logging/store';
 import { cutoffLabel, fmt } from '../logging/summary';
@@ -35,6 +35,8 @@ export function Goals() {
       <CaffeineGoal goals={goals} today={today} />
       <SleepGoal goals={goals} today={today} />
       <WeightGoal goals={goals} today={today} />
+      <FoodGoal goals={goals} today={today} />
+      <EatingWindowGoal goals={goals} today={today} />
     </main>
   );
 }
@@ -275,6 +277,82 @@ function WeightGoal({ goals, today }: { goals: GoalsData; today: string }) {
         <NumberField label="Start weight (lb)" value={start} onChange={setStart} />
         <NumberField label="Target (lb)" value={target} onChange={setTarget} />
       </div>
+    </GoalCard>
+  );
+}
+
+function FoodGoal({ goals, today }: { goals: GoalsData; today: string }) {
+  const g: FoodTarget = goalOn(goals, 'food', today);
+  const [meal, setMeal] = useState(String(g.mealCarbsG));
+  const [day, setDay] = useState(String(g.dayCarbsG));
+  const [fiber, setFiber] = useState(String(g.fiberG));
+  useEffect(() => {
+    setMeal(String(g.mealCarbsG));
+    setDay(String(g.dayCarbsG));
+    setFiber(String(g.fiberG));
+  }, [g.id, g.mealCarbsG, g.dayCarbsG, g.fiberG]);
+  const n = { meal: parseAmount(meal), day: parseAmount(day), fiber: parseAmount(fiber) };
+  return (
+    <GoalCard
+      title="Food"
+      current={`Carbs ≤ ${fmt(g.dayCarbsG)} g · fiber ${fmt(g.fiberG)} g`}
+      since={g.startDate}
+      valid={n.meal != null && n.day != null && n.fiber != null}
+      onSave={() => saveGoal(db, { kind: 'food', mealCarbsG: n.meal!, dayCarbsG: n.day!, fiberG: n.fiber!, source: 'manual' })}
+    >
+      <p className="muted small-text">
+        Carbs over a limit turn amber (≤ {fmt(g.mealCarbsG)} g per meal, ≤ {fmt(g.dayCarbsG)} g per day). Fiber is a goal to reach. Calories, protein and fat
+        are shown without targets.
+      </p>
+      <div className="field-row">
+        <NumberField label="Carbs per meal ≤ (g)" value={meal} onChange={setMeal} />
+        <NumberField label="Carbs per day ≤ (g)" value={day} onChange={setDay} />
+      </div>
+      <NumberField label="Fiber per day (g)" value={fiber} onChange={setFiber} />
+    </GoalCard>
+  );
+}
+
+function EatingWindowGoal({ goals, today }: { goals: GoalsData; today: string }) {
+  const g: EatingWindowTarget = goalOn(goals, 'eatingWindow', today);
+  const [enabled, setEnabled] = useState(g.enabled);
+  const [start, setStart] = useState(g.start);
+  const [end, setEnd] = useState(g.end);
+  useEffect(() => {
+    setEnabled(g.enabled);
+    setStart(g.start);
+    setEnd(g.end);
+  }, [g.id, g.enabled, g.start, g.end]);
+  const timesOk = /^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end) && end > start;
+  return (
+    <GoalCard
+      title="Eating window"
+      current={g.enabled ? `${cutoffLabel(g.start)} – ${cutoffLabel(g.end)}` : 'Off'}
+      since={g.startDate}
+      valid={!enabled || timesOk}
+      onSave={() => saveGoal(db, { kind: 'eatingWindow', enabled, start, end, source: 'manual' })}
+    >
+      <p className="muted small-text">
+        Optional. When on, Food shows whether the window is open and how long is left, tags entries outside it, and shows last night's fasting hours.
+        Turning it on or off starts today; past days keep what they had.
+      </p>
+      <label className="toggle">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <span>Use an eating window</span>
+      </label>
+      {enabled && (
+        <div className="field-row">
+          <label className="field">
+            <span className="label">Opens</span>
+            <input className="text" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Closes</span>
+            <input className="text" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </label>
+        </div>
+      )}
+      {enabled && !timesOk && <p className="error small-text">Closing time must be after opening time (same day).</p>}
     </GoalCard>
   );
 }

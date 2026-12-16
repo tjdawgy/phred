@@ -1,0 +1,369 @@
+{
+ "discontinuedDate": "",
+ "foodPortions": [],
+ "fdcId": 2038865,
+ "description": "GREEK YOGURT",
+ "publicationDate": "10/28/2021",
+ "foodNutrients": [
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1257,
+    "number": "605",
+    "name": "Fatty acids, total trans",
+    "rank": 15400,
+    "unitName": "g"
+   },
+   "foodNutrientDerivation": {
+    "id": 70,
+    "code": "LCCS",
+    "description": "Calculated from value per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330291,
+   "amount": 0.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1004,
+    "number": "204",
+    "name": "Total lipid (fat)",
+    "rank": 800,
+    "unitName": "g"
+   },
+   "foodNutrientDerivation": {
+    "id": 75,
+    "code": "LCCD",
+    "description": "Calculated from a daily value percentage per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330280,
+   "amount": 0.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1253,
+    "number": "601",
+    "name": "Cholesterol",
+    "rank": 15700,
+    "unitName": "mg"
+   },
+   "foodNutrientDerivation": {
+    "id": 70,
+    "code": "LCCS",
+    "description": "Calculated from value per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330290,
+   "amount": 3.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1008,
+    "number": "208",
+    "name": "Energy",
+    "rank": 300,
+    "unitName": "kcal"
+   },
+   "foodNutrientDerivation": {
+    "id": 70,
+    "code": "LCCS",
+    "description": "Calculated from value per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330282,
+   "amount": 80.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1258,
+    "number": "606",
+    "name": "Fatty acids, total saturated",
+    "rank": 9700,
+    "unitName": "g"
+   },
+   "foodNutrientDerivation": {
+    "id": 75,
+    "code": "LCCD",
+    "description": "Calculated from a daily value percentage per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330292,
+   "amount": 0.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1005,
+    "number": "205",
+    "name": "Carbohydrate, by difference",
+    "rank": 1110,
+    "unitName": "g"
+   },
+   "foodNutrientDerivation": {
+    "id": 70,
+    "code": "LCCS",
+    "description": "Calculated from value per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330281,
+   "amount": 10.67
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1162,
+    "number": "401",
+    "name": "Vitamin C, total ascorbic acid",
+    "rank": 6300,
+    "unitName": "mg"
+   },
+   "foodNutrientDerivation": {
+    "id": 75,
+    "code": "LCCD",
+    "description": "Calculated from a daily value percentage per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330289,
+   "amount": 0.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1104,
+    "number": "318",
+    "name": "Vitamin A, IU",
+    "rank": 7500,
+    "unitName": "IU"
+   },
+   "foodNutrientDerivation": {
+    "id": 75,
+    "code": "LCCD",
+    "description": "Calculated from a daily value percentage per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330288,
+   "amount": 0.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1003,
+    "number": "203",
+    "name": "Protein",
+    "rank": 600,
+    "unitName": "g"
+   },
+   "foodNutrientDerivation": {
+    "id": 70,
+    "code": "LCCS",
+    "description": "Calculated from value per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330279,
+   "amount": 8.67
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 2000,
+    "number": "269",
+    "name": "Total Sugars",
+    "rank": 1510,
+    "unitName": "g"
+   },
+   "foodNutrientDerivation": {
+    "id": 70,
+    "code": "LCCS",
+    "description": "Calculated from value per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330283,
+   "amount": 8.67
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1087,
+    "number": "301",
+    "name": "Calcium, Ca",
+    "rank": 5300,
+    "unitName": "mg"
+   },
+   "foodNutrientDerivation": {
+    "id": 75,
+    "code": "LCCD",
+    "description": "Calculated from a daily value percentage per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330285,
+   "amount": 100.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1079,
+    "number": "291",
+    "name": "Fiber, total dietary",
+    "rank": 1200,
+    "unitName": "g"
+   },
+   "foodNutrientDerivation": {
+    "id": 75,
+    "code": "LCCD",
+    "description": "Calculated from a daily value percentage per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330284,
+   "amount": 0.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1093,
+    "number": "307",
+    "name": "Sodium, Na",
+    "rank": 5800,
+    "unitName": "mg"
+   },
+   "foodNutrientDerivation": {
+    "id": 70,
+    "code": "LCCS",
+    "description": "Calculated from value per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330287,
+   "amount": 43.0
+  },
+  {
+   "type": "FoodNutrient",
+   "nutrient": {
+    "id": 1089,
+    "number": "303",
+    "name": "Iron, Fe",
+    "rank": 5400,
+    "unitName": "mg"
+   },
+   "foodNutrientDerivation": {
+    "id": 75,
+    "code": "LCCD",
+    "description": "Calculated from a daily value percentage per serving size measure",
+    "foodNutrientSource": {
+     "id": 9,
+     "code": "12",
+     "description": "Manufacturer's analytical; partial documentation"
+    }
+   },
+   "id": 26330286,
+   "amount": 0.0
+  }
+ ],
+ "dataType": "Branded",
+ "foodClass": "Branded",
+ "modifiedDate": "5/19/2021",
+ "availableDate": "5/19/2021",
+ "brandOwner": "Chobani, Inc.",
+ "brandName": "CHOBANI",
+ "dataSource": "LI",
+ "brandedFoodCategory": "Yogurt",
+ "gtinUpc": "894700010038",
+ "householdServingFullText": "1 CONTAINER",
+ "marketCountry": "United States",
+ "servingSize": 150.0,
+ "servingSizeUnit": "g",
+ "packageWeight": "5.3 oz/150 g",
+ "labelNutrients": {
+  "fat": {
+   "value": 0.0
+  },
+  "saturatedFat": {
+   "value": 0.0
+  },
+  "transFat": {
+   "value": 0.0
+  },
+  "cholesterol": {
+   "value": 4.5
+  },
+  "sodium": {
+   "value": 64.5
+  },
+  "carbohydrates": {
+   "value": 16.0
+  },
+  "fiber": {
+   "value": 0.0
+  },
+  "sugars": {
+   "value": 13.0
+  },
+  "protein": {
+   "value": 13.0
+  },
+  "calcium": {
+   "value": 150
+  },
+  "iron": {
+   "value": 0.0
+  },
+  "calories": {
+   "value": 120
+  }
+ }
+}

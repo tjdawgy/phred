@@ -153,8 +153,8 @@ describe('migration to version 9', () => {
 
     const db = new HealthDB(name);
     await db.open();
-    expect(DB_VERSION).toBe(9);
-    expect(db.verno).toBe(9);
+    expect(DB_VERSION).toBeGreaterThanOrEqual(9);
+    expect(db.verno).toBe(DB_VERSION);
     const items = await db.supplementItems.toArray();
     expect(items).toHaveLength(1);
     expect(items[0].ingredients).toEqual([]);

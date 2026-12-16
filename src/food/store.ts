@@ -1,0 +1,259 @@
+// Reading and writing foods and food logs (Dexie). The library builds itself
+// from what's logged (D32, D49): saving an entry adds its food automatically.
+import { useEffect, useState } from 'react';
+import type { Food, FoodLog, HealthDB, Meal, Nutrients, Portion } from '../db';
+import { GOALS_EVENT, loadGoals, type Goals } from '../goals';
+import { dayOf } from '../logging/day';
+import { isoDate, isoWithOffset } from '../util/time';
+import { entryValues } from './food';
+import type { FoodData } from './usda';
+
+export const FOOD_EVENT = 'phred:food-changed';
+const notify = () => typeof window !== 'undefined' && window.dispatchEvent(new Event(FOOD_EVENT));
+
+/** The USDA key lives in settings on the phone only. Never in a backup (D18, D49). */
+export const USDA_KEY_SETTING = 'usda.apiKey';
+
+export async function getUsdaKey(db: HealthDB): Promise<string> {
+  const v = (await db.settings.get(USDA_KEY_SETTING))?.value;
+  return typeof v === 'string' ? v : '';
+}
+
+export async function setUsdaKey(db: HealthDB, key: string): Promise<void> {
+  const k = key.trim();
+  if (k) await db.settings.put({ key: USDA_KEY_SETTING, value: k });
+  else await db.settings.delete(USDA_KEY_SETTING);
+  notify();
+}
+
+/** A food to log: one already in the library, or new data (a USDA pick). */
+export type FoodInput = Food | FoodData;
+const isStored = (f: FoodInput): f is Food & { id: number } => (f as Food).id != null;
+
+function newFoodRow(data: FoodData, stamp: string): Food {
+  return { ...data, hidden: false, lastUsedAt: '', useCount: 0, createdAt: stamp, updatedAt: stamp };
+}
+
+export interface LogResult {
+  logId: number;
+  foodId: number;
+  /** True when this log added the food to the library (Undo removes it again). */
+  createdFood: boolean;
+}
+
+/**
+ * Logs a food and adds it to the library if it isn't there (a USDA food is
+ * matched by fdcId). Updates the food's last-used time and count.
+ */
+export async function logFood(
+  db: HealthDB,
+  input: { food: FoodInput; portion: Portion; amount: number; meal: Meal; at: string },
+  now = new Date(),
+): Promise<LogResult> {
+  const v = entryValues(input.food, input.portion, input.amount);
+  if (!v) throw new Error('That amount can’t be worked out for this food.');
+  const stamp = isoWithOffset(now);
+  const result = await db.transaction('rw', db.foods, db.foodLogs, async () => {
+    let food: Food | undefined;
+    let createdFood = false;
+    if (isStored(input.food)) food = await db.foods.get(input.food.id);
+    else if (input.food.fdcId != null) food = await db.foods.where('fdcId').equals(input.food.fdcId).first();
+    if (!food) {
+      const row = newFoodRow(isStored(input.food) ? stripId(input.food) : input.food, stamp);
+      food = { ...row, id: (await db.foods.add(row)) as number };
+      createdFood = true;
+    }
+    await db.foods.update(food.id!, {
+      lastUsedAt: input.at > food.lastUsedAt ? input.at : food.lastUsedAt,
+      useCount: food.useCount + 1,
+      hidden: false,
+    });
+    const log: FoodLog = {
+      date: dayOf(input.at),
+      at: input.at,
+      meal: input.meal,
+      foodId: food.id!,
+      foodName: food.name,
+      kind: food.kind,
+      ...v,
+      source: 'manual',
+      createdAt: stamp,
+      updatedAt: stamp,
+    };
+    const logId = (await db.foodLogs.add(log)) as number;
+    return { logId, foodId: food.id!, createdFood };
+  });
+  notify();
+  return result;
+}
+
+function stripId(f: Food): FoodData {
+  const { name, brand, kind, fdcId, usdaDataType, basis, servingGrams, nutrients, portions, barcode, source } = f;
+  return { name, brand, kind, fdcId, usdaDataType, basis, servingGrams, nutrients, portions, barcode, source };
+}
+
+/** Undo of logFood: removes the log, and the food too if the log added it. */
+export async function undoLogFood(db: HealthDB, r: LogResult): Promise<void> {
+  await db.transaction('rw', db.foods, db.foodLogs, async () => {
+    await db.foodLogs.delete(r.logId);
+    if (r.createdFood && (await db.foodLogs.where('foodId').equals(r.foodId).count()) === 0) await db.foods.delete(r.foodId);
+    else {
+      const f = await db.foods.get(r.foodId);
+      if (f) await db.foods.update(r.foodId, { useCount: Math.max(0, f.useCount - 1) });
+    }
+  });
+  notify();
+}
+
+/** Quick estimate (eating out): one "serving" with whatever was typed. Saved to the library only if asked. */
+export const ESTIMATE_PORTION: Portion = { label: 'serving', grams: null, servings: 1 };
+
+export async function logEstimate(
+  db: HealthDB,
+  input: { name: string; nutrients: Nutrients; meal: Meal; at: string; saveToLibrary: boolean },
+  now = new Date(),
+): Promise<LogResult | { logId: number; foodId: null; createdFood: false }> {
+  const data: FoodData = {
+    name: input.name.trim() || 'Estimate',
+    brand: null,
+    kind: 'estimate',
+    fdcId: null,
+    usdaDataType: null,
+    basis: 'perServing',
+    servingGrams: null,
+    nutrients: input.nutrients,
+    portions: [ESTIMATE_PORTION],
+    barcode: null,
+    source: 'manual',
+  };
+  if (input.saveToLibrary) return logFood(db, { food: data, portion: ESTIMATE_PORTION, amount: 1, meal: input.meal, at: input.at }, now);
+  const stamp = isoWithOffset(now);
+  const logId = (await db.foodLogs.add({
+    date: dayOf(input.at),
+    at: input.at,
+    meal: input.meal,
+    foodId: null,
+    foodName: data.name,
+    kind: 'estimate',
+    amount: 1,
+    portionLabel: ESTIMATE_PORTION.label,
+    grams: null,
+    factor: 1,
+    nutrients: { ...input.nutrients },
+    source: 'manual',
+    createdAt: stamp,
+    updatedAt: stamp,
+  })) as number;
+  notify();
+  return { logId, foodId: null, createdFood: false };
+}
+
+/** Saves an edited entry (amount, portion, meal, time; the caller rescales the snapshot). */
+export async function updateLog(db: HealthDB, id: number, changes: Partial<Omit<FoodLog, 'id'>>, now = new Date()): Promise<void> {
+  const patch = { ...changes, updatedAt: isoWithOffset(now) };
+  if (changes.at) patch.date = dayOf(changes.at);
+  await db.foodLogs.update(id, patch);
+  notify();
+}
+
+export async function deleteLog(db: HealthDB, id: number): Promise<FoodLog | undefined> {
+  const row = await db.foodLogs.get(id);
+  await db.foodLogs.delete(id);
+  notify();
+  return row;
+}
+
+/** Undo of a delete: puts the same row back. */
+export async function restoreLog(db: HealthDB, row: FoodLog): Promise<void> {
+  await db.foodLogs.put(row);
+  notify();
+}
+
+// ---- library
+/** Creates (id null) or updates one of your own foods. Past logs keep their snapshots. */
+export async function saveCustomFood(db: HealthDB, id: number | null, data: FoodData, now = new Date()): Promise<number> {
+  const stamp = isoWithOffset(now);
+  let out: number;
+  if (id == null) out = (await db.foods.add(newFoodRow(data, stamp))) as number;
+  else {
+    await db.foods.update(id, { ...data, updatedAt: stamp });
+    out = id;
+  }
+  notify();
+  return out;
+}
+
+export class FoodInUseError extends Error {}
+
+/** Deletes a food no log uses (else FoodInUseError: hide it instead). Returns the row for Undo. */
+export async function deleteFood(db: HealthDB, id: number): Promise<Food | undefined> {
+  const row = await db.transaction('rw', db.foods, db.foodLogs, async () => {
+    if ((await db.foodLogs.where('foodId').equals(id).count()) > 0) throw new FoodInUseError('This food is used in your log. Hide it instead.');
+    const r = await db.foods.get(id);
+    await db.foods.delete(id);
+    return r;
+  });
+  notify();
+  return row;
+}
+
+export async function restoreFood(db: HealthDB, row: Food): Promise<void> {
+  await db.foods.put(row);
+  notify();
+}
+
+export async function setFoodHidden(db: HealthDB, id: number, hidden: boolean): Promise<void> {
+  await db.foods.update(id, { hidden });
+  notify();
+}
+
+/** Ids of foods used by at least one log. */
+export async function usedFoodIds(db: HealthDB): Promise<Set<number>> {
+  const ids = (await db.foodLogs.orderBy('foodId').uniqueKeys()) as number[];
+  return new Set(ids.filter((x) => typeof x === 'number'));
+}
+
+// ---- loading
+export interface FoodScreenData {
+  today: string;
+  foods: Food[];
+  /** Today's and yesterday's logs (yesterday for the overnight fast). */
+  logs: FoodLog[];
+  goals: Goals;
+  usdaKey: string;
+}
+
+export async function loadFood(db: HealthDB, now = new Date()): Promise<FoodScreenData> {
+  const today = isoDate(now);
+  const yesterday = isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const [foods, logs, goals, usdaKey] = await Promise.all([
+    db.foods.toArray(),
+    db.foodLogs.where('date').between(yesterday, today, true, true).toArray(),
+    loadGoals(db),
+    getUsdaKey(db),
+  ]);
+  return { today, foods, logs, goals, usdaKey };
+}
+
+/** Food data, reloaded when foods, logs or goals change. */
+export function useFood(db: HealthDB, version = 0): FoodScreenData | null {
+  const [data, setData] = useState<FoodScreenData | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const on = () => setTick((t) => t + 1);
+    window.addEventListener(FOOD_EVENT, on);
+    window.addEventListener(GOALS_EVENT, on);
+    return () => {
+      window.removeEventListener(FOOD_EVENT, on);
+      window.removeEventListener(GOALS_EVENT, on);
+    };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    loadFood(db).then((d) => live && setData(d));
+    return () => {
+      live = false;
+    };
+  }, [db, version, tick]);
+  return data;
+}

@@ -103,3 +103,10 @@ export async function migrateToV9(tx: Transaction): Promise<void> {
       if (!Array.isArray(i.ingredients)) i.ingredients = [];
     });
 }
+
+/** v9 → v10: food library and logs (new empty tables); the food targets and eating window get their first versions. */
+export async function migrateToV10(tx: Transaction): Promise<void> {
+  for (const kind of ['food', 'eatingWindow'] as const)
+    if ((await tx.table('targets').where('kind').equals(kind).count()) === 0)
+      await tx.table('targets').add({ ...INITIAL_GOALS[kind], startDate: INITIAL_GOALS_DATE });
+}

@@ -4,6 +4,7 @@ import { CaffeineDetail } from './screens/CaffeineDetail';
 import { CheckinScreen } from './screens/CheckinScreen';
 import { CheckinsScreen } from './screens/Checkins';
 import { Food } from './screens/Food';
+import { CustomFoodScreen, EstimateScreen, FoodAdd, FoodEntryScreen, FoodLibrary } from './screens/FoodScreens';
 import { Goals } from './screens/Goals';
 import { Health } from './screens/Health';
 import { Settings } from './screens/Settings';
@@ -47,5 +48,10 @@ function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync
   if (p.name === 'item') return <SupplementEditor key={p.id} id={p.id} />;
   if (p.name === 'water') return <WaterDetail version={sync.version} />;
   if (p.name === 'caffeine') return <CaffeineDetail version={sync.version} />;
+  if (p.name === 'foodAdd') return <FoodAdd key={p.meal ?? ''} meal={p.meal} />;
+  if (p.name === 'foodEntry') return <FoodEntryScreen key={p.id} id={p.id} />;
+  if (p.name === 'customFood') return <CustomFoodScreen key={p.id} id={p.id} />;
+  if (p.name === 'estimate') return <EstimateScreen key={p.meal ?? ''} meal={p.meal} />;
+  if (p.name === 'library') return <FoodLibrary />;
   return <WorkoutDetail id={p.id} version={sync.version} />;
 }

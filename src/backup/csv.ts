@@ -1,5 +1,5 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { CaffeineEntry, Checkin, DailyMetrics, Drink, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
+import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
 import { ingredientsCsvText } from '../supplements/ingredients';
 import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } from '../supplements/supplements';
 import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
@@ -45,6 +45,8 @@ export interface CsvSource {
   supplementItems?: SupplementItem[];
   supplementSchedules?: SupplementSchedule[];
   supplementLogs?: SupplementLog[];
+  foods?: Food[];
+  foodLogs?: FoodLog[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -130,6 +132,8 @@ export function goalsCsv(targets: Target[]): string {
         'Weight',
         `Start ${t.startLb != null ? `${t.startLb} lb` : `first weigh-in on or after ${t.fromDate}`}; target ${t.targetLb != null ? `${t.targetLb} lb` : 'start × 0.95'}`,
       ];
+    if (t.kind === 'food') return ['Food', `Carbs ≤ ${t.mealCarbsG} g per meal and ≤ ${t.dayCarbsG} g per day; fiber ${t.fiberG} g a day`];
+    if (t.kind === 'eatingWindow') return ['Eating window', t.enabled ? `On: ${t.start}–${t.end}` : 'Off'];
     return ['Sleep', `${hoursMinutes(t.targetMin)} asleep (${t.targetMin} min)`];
   };
   return toCsv(
@@ -213,6 +217,73 @@ export function supplementLogCsv(logs: SupplementLog[], items: SupplementItem[],
   );
 }
 
+const n1 = (v: number | undefined) => (v == null ? null : Math.round(v * 10) / 10);
+const n0 = (v: number | undefined) => (v == null ? null : Math.round(v));
+
+/** One row per food entry (the entry's own nutrient snapshot), oldest first. Blank = not known for that food. */
+export function foodLogCsv(logs: FoodLog[]): string {
+  return toCsv(
+    ['date', 'time', 'meal', 'food', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg'],
+    [...logs]
+      .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
+      .map((l) => {
+        const n = l.nutrients;
+        return [
+          l.date,
+          hhmmOf(l.at),
+          l.meal,
+          l.foodName,
+          Math.round(l.amount * 1000) / 1000,
+          l.portionLabel,
+          n1(l.grams ?? undefined),
+          n0(n.energy_kcal),
+          n1(n.protein),
+          n1(n.carbs),
+          n1(n.fiber),
+          n1(n.sugars),
+          n1(n.added_sugars),
+          n1(n.fat),
+          n1(n.sat_fat),
+          n0(n.sodium),
+        ];
+      }),
+  );
+}
+
+/** One row per library food, with its main nutrients per basis (100 g or one serving). */
+export function foodLibraryCsv(foods: Food[]): string {
+  return toCsv(
+    ['name', 'brand', 'kind', 'usda_fdc_id', 'usda_data_type', 'basis', 'serving_grams', 'portions', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg', 'uses', 'last_used', 'hidden'],
+    [...foods]
+      .sort((a, b) => a.name.localeCompare(b.name) || (a.id ?? 0) - (b.id ?? 0))
+      .map((f) => {
+        const n = f.nutrients;
+        return [
+          f.name,
+          f.brand,
+          f.kind,
+          f.fdcId,
+          f.usdaDataType,
+          f.basis === 'per100g' ? 'per 100 g' : 'per serving',
+          n1(f.servingGrams ?? undefined),
+          f.portions.map((p) => (p.grams != null && p.label !== 'g' && p.label !== 'oz' ? `${p.label} = ${n1(p.grams)} g` : p.label)).join('; '),
+          n0(n.energy_kcal),
+          n1(n.protein),
+          n1(n.carbs),
+          n1(n.fiber),
+          n1(n.sugars),
+          n1(n.added_sugars),
+          n1(n.fat),
+          n1(n.sat_fat),
+          n0(n.sodium),
+          f.useCount,
+          f.lastUsedAt ? `${isoDate(new Date(f.lastUsedAt))} ${hhmmOf(f.lastUsedAt)}` : null,
+          f.hidden,
+        ];
+      }),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -230,6 +301,8 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'weight.csv', text: weightCsv(s.weights ?? []) },
     { name: 'supplements.csv', text: supplementsCsv(s.supplementItems ?? [], s.supplementSchedules ?? []) },
     { name: 'supplement_log.csv', text: supplementLogCsv(s.supplementLogs ?? [], s.supplementItems ?? [], s.supplementSchedules ?? []) },
+    { name: 'food_log.csv', text: foodLogCsv(s.foodLogs ?? []) },
+    { name: 'food_library.csv', text: foodLibraryCsv(s.foods ?? []) },
   ];
 }
 

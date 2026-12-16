@@ -8,6 +8,7 @@ import {
   backupIsDue,
   backupToJson,
   createBackup,
+  hasManualData,
   LAST_BACKUP_KEY,
   migrateBackup,
   parseBackup,
@@ -15,7 +16,8 @@ import {
   restoreRows,
   type BackupFile,
 } from '../backup/backup';
-import { caffeineCsv, csvField, dailyCsv, goalsCsv, sleepCsv, waterCsv, workoutsCsv } from '../backup/csv';
+import { allCsvFiles, caffeineCsv, csvField, dailyCsv, foodLibraryCsv, foodLogCsv, goalsCsv, sleepCsv, waterCsv, workoutsCsv } from '../backup/csv';
+import { logEstimate, logFood, setUsdaKey, USDA_KEY_SETTING } from '../food/store';
 import { KEYS } from '../coros/tokens';
 import { INITIAL_GOALS, loadGoals } from '../goals';
 import { addCaffeine, addWater } from '../logging/store';
@@ -138,7 +140,7 @@ describe('backup and restore', () => {
     expect(byTable.waterEntries).toMatchObject({ label: 'Water entries', count: 1, from: '2026-12-15', to: '2026-12-15' });
     expect(byTable.caffeineEntries.count).toBe(1);
     expect(byTable.drinks).toMatchObject({ count: 1, from: null });
-    expect(byTable.targets.count).toBe(4); // water, caffeine, sleep, weight
+    expect(byTable.targets.count).toBe(6); // water, caffeine, sleep, weight, food, eating window
     expect(byTable.corosRaw).toMatchObject({ count: 1, from: '2026-10-01' });
   });
 });
@@ -283,5 +285,104 @@ describe('CSV export', () => {
       'Water,"Ramp: 75 fl oz from the week of 2026-12-15, +10 fl oz each Monday, up to 95 fl oz; +15 fl oz on days with 45+ exercise min",2026-12-15',
       'Water,100 fl oz a day; +15 fl oz on days with 45+ exercise min,2027-01-10',
     ]);
+  });
+});
+
+describe('food in backups and CSV (D49, D50)', () => {
+  const USDA_KEY_VALUE = 'FAKE-USDA-KEY-0000000000000000000000000';
+  const at = '2026-12-16T12:30:00-07:00';
+  const granolaFood = {
+    name: 'Crunchy Granola Bars',
+    brand: 'Nature Valley',
+    kind: 'usda' as const,
+    fdcId: 2560775,
+    usdaDataType: 'Branded',
+    basis: 'perServing' as const,
+    servingGrams: 42,
+    nutrients: { energy_kcal: 190, carbs: 29, fiber: 2.02, sugars: 11, added_sugars: 11, fat: 7, sat_fat: 1, protein: 3, sodium: 140 },
+    portions: [
+      { label: '1 serving (42 g)', grams: 42, servings: 1 },
+      { label: 'g', grams: 1, servings: 1 / 42 },
+    ],
+    barcode: '0016000160583',
+    source: 'USDA' as const,
+  };
+
+  async function withFood() {
+    const db = new HealthDB(`bkf-${Math.random()}`);
+    await seed(db);
+    await setUsdaKey(db, USDA_KEY_VALUE);
+    await logFood(db, { food: granolaFood, portion: granolaFood.portions[0], amount: 1.5, meal: 'lunch', at });
+    await logEstimate(db, { name: 'Burrito, "big"', nutrients: { energy_kcal: 850, carbs: 90 }, meal: 'dinner', at: '2026-12-16T19:05:00-07:00', saveToLibrary: false });
+    return db;
+  }
+
+  it('foods and food logs round-trip; the USDA key is never in a backup and never restored', async () => {
+    const db = await withFood();
+    const json = backupToJson(await createBackup(db));
+    expect(json).not.toContain(USDA_KEY_VALUE);
+    expect(json).not.toContain(`"${USDA_KEY_SETTING}"`);
+    const before = await dump(db);
+    // A file that has the key anyway (hand-edited) doesn't bring it back.
+    const file = JSON.parse(json) as BackupFile;
+    file.tables.settings.push({ key: USDA_KEY_SETTING, value: 'SNEAKED-IN' });
+    const fresh = new HealthDB(`bkf2-${Math.random()}`);
+    await restoreText(fresh, JSON.stringify(file));
+    const after = await dump(fresh);
+    expect(after.foods).toEqual(before.foods);
+    expect(after.foodLogs).toEqual(before.foodLogs);
+    expect(await fresh.settings.get(USDA_KEY_SETTING)).toBeUndefined();
+    expect(previewRows(await migrateBackup(parseBackup(json))).map((r) => r.label)).toEqual(expect.arrayContaining(['Food log entries', 'Food library']));
+  });
+
+  it('an older (version 9) backup with no food tables restores with none, plus the food goals', async () => {
+    const v9: BackupFile = {
+      format: BACKUP_FORMAT,
+      schemaVersion: 9,
+      appVersion: '0.1.0',
+      exportedAt: '2026-12-16T16:00:00.000Z',
+      tables: { waterEntries: [{ id: 1, time: '2026-12-15T09:00:00-07:00', date: '2026-12-15', oz: 16, source: 'manual' }] },
+    };
+    const db = new HealthDB(`old9-${Math.random()}`);
+    await restoreText(db, JSON.stringify(v9));
+    expect(await db.foods.count()).toBe(0);
+    expect(await db.foodLogs.count()).toBe(0);
+    const goals = await loadGoals(db);
+    expect(goals.food[0]).toMatchObject({ mealCarbsG: 50, dayCarbsG: 150, fiberG: 35 });
+    expect(goals.eatingWindow[0].enabled).toBe(false);
+  });
+
+  it('food logs count as hand-logged data for the reminder', async () => {
+    const db = new HealthDB(`bkf3-${Math.random()}`);
+    expect(await hasManualData(db)).toBe(false);
+    await logEstimate(db, { name: 'Snack', nutrients: {}, meal: 'snack', at, saveToLibrary: false });
+    expect(await hasManualData(db)).toBe(true);
+  });
+
+  it('food_log.csv and food_library.csv', async () => {
+    const db = await withFood();
+    const lines = (csv: string) => csv.replace(/^﻿/, '').trimEnd().split('\r\n');
+    expect(lines(foodLogCsv(await db.foodLogs.toArray()))).toEqual([
+      'date,time,meal,food,amount,portion,grams,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg',
+      '2026-12-16,12:30,lunch,Crunchy Granola Bars,1.5,1 serving (42 g),63,285,4.5,43.5,3,16.5,16.5,10.5,1.5,210',
+      '2026-12-16,19:05,dinner,"Burrito, ""big""",1,serving,,850,,90,,,,,,',
+    ]);
+    expect(lines(foodLibraryCsv(await db.foods.toArray()))).toEqual([
+      'name,brand,kind,usda_fdc_id,usda_data_type,basis,serving_grams,portions,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg,uses,last_used,hidden',
+      'Crunchy Granola Bars,Nature Valley,usda,2560775,Branded,per serving,42,1 serving (42 g) = 42 g; g,190,3,29,2,11,11,7,1,140,1,2026-12-16 12:30,no',
+    ]);
+    const files = allCsvFiles({ water: [], caffeine: [], sleep: [], daily: [], workouts: [], targets: [] });
+    expect(files.map((f) => f.name)).toEqual(expect.arrayContaining(['food_log.csv', 'food_library.csv']));
+  });
+
+  it('goals.csv includes the food targets and the eating window', () => {
+    const text = goalsCsv([
+      { ...INITIAL_GOALS.food, startDate: '2026-12-15' },
+      { ...INITIAL_GOALS.eatingWindow, startDate: '2026-12-15' },
+      { ...INITIAL_GOALS.eatingWindow, enabled: true, startDate: '2026-12-20' },
+    ]);
+    expect(text).toContain('Eating window,Off,2026-12-15');
+    expect(text).toContain('Eating window,On: 10:30–18:30,2026-12-20');
+    expect(text).toContain('Food,Carbs ≤ 50 g per meal and ≤ 150 g per day; fiber 35 g a day,2026-12-15');
   });
 });

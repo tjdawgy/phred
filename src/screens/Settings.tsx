@@ -11,6 +11,7 @@ import { daysAgo, isoDate } from '../util/time';
 import { BackBar } from './BackBar';
 import { BackupSection } from './BackupSection';
 import { TagsSection } from './TagsSection';
+import { UsdaKeySection } from './UsdaKeySection';
 
 function formatWhen(iso: string | null): string {
   if (!iso) return 'never';
@@ -73,7 +74,7 @@ export function Settings({ s }: { s: SyncController }) {
         <button className="workout" onClick={() => navigate({ name: 'goals' })}>
           <span>
             <strong>Goals</strong>
-            <span className="muted block">Water, caffeine and sleep targets</span>
+            <span className="muted block">Water, caffeine, sleep, weight, food and eating window</span>
           </span>
           <span className="chevron">
             <ChevronRight />
@@ -82,6 +83,8 @@ export function Settings({ s }: { s: SyncController }) {
       </section>
 
       <TagsSection />
+
+      <UsdaKeySection />
 
       <h2>COROS sync</h2>
       <section className={`card${lastError ? ' danger' : ''}`}>
