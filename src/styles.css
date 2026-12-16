@@ -536,38 +536,6 @@ button.workout {
   color: var(--c-muted);
   min-height: 16px;
 }
-.quick-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  margin-top: auto;
-  padding-top: var(--space-3);
-}
-.quick-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: auto;
-  padding-top: var(--space-3);
-}
-.quick {
-  min-height: 44px;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-small);
-  background: var(--c-bg);
-  color: var(--c-accent);
-  font: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.quick:active {
-  background: var(--c-card-pressed);
-}
 .tag {
   display: inline-block;
   padding: 1px var(--space-2);
@@ -583,12 +551,6 @@ button.workout {
   border: 1px solid var(--c-moderate);
   margin-left: var(--space-2);
 }
-.tag.note {
-  color: var(--c-muted);
-  border: 1px dashed var(--c-border);
-  margin-top: var(--space-1);
-  align-self: flex-start;
-}
 .small-text {
   font-size: var(--fs-sm);
 }
@@ -601,7 +563,6 @@ button.workout {
 /* Entry lists */
 .entries,
 .drinks,
-.edit-list,
 .history {
   list-style: none;
   margin: 0;
@@ -696,41 +657,6 @@ input[type='date'].text {
 }
 
 /* Small editor rows (bottle sizes, drinks) */
-.edit-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-.edit-list input.text {
-  width: 90px;
-  margin: 0;
-}
-.edit-list .unit {
-  flex: 1;
-}
-.mini {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-small);
-  background: var(--c-bg);
-  color: var(--c-text);
-  font: inherit;
-  cursor: pointer;
-}
-.mini:disabled {
-  opacity: 0.3;
-}
-.mini.danger-text {
-  color: var(--c-low);
-}
-.drink-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
 .drink-main {
   display: flex;
   flex-direction: column;
@@ -790,4 +716,215 @@ input[type='date'].text {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* "+ Add" on the Today cards */
+.button.add-button {
+  min-height: 44px;
+  margin: auto 0 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-body);
+}
+.log-card .log-note {
+  margin-bottom: var(--space-3);
+}
+.goal-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.text-link {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--c-accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  flex: none;
+}
+
+/* Bottom sheet */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--c-shadow);
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  max-width: 600px;
+  margin: 0 auto;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: var(--space-4) calc(env(safe-area-inset-right) + var(--space-5))
+    calc(env(safe-area-inset-bottom) + var(--space-4)) calc(env(safe-area-inset-left) + var(--space-5));
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-bottom: none;
+  border-radius: var(--r-card) var(--r-card) 0 0;
+  animation: sheet-up 0.18s ease-out;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(30%);
+    opacity: 0;
+  }
+}
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.sheet-head h2 {
+  margin: 0;
+}
+.sheet-close {
+  width: 44px;
+  height: 44px;
+  margin-right: calc(-1 * var(--space-3));
+  background: none;
+  border: none;
+  color: var(--c-muted);
+  font-size: var(--fs-lg);
+  cursor: pointer;
+}
+.sheet .field,
+.sheet .field-row {
+  margin-bottom: var(--space-3);
+}
+.sheet .field input.text,
+.sheet .field select.text {
+  margin-bottom: 0;
+}
+.amount-field {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--c-border);
+}
+.amount-input {
+  max-width: 80%;
+  padding: 0;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-hero);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--c-accent);
+}
+.amount-input::placeholder,
+.text::placeholder {
+  color: var(--c-faint);
+}
+.amount-unit {
+  font-size: var(--fs-lg);
+  color: var(--c-muted);
+}
+input.text.big-input {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.inline-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.inline-field input.text {
+  width: auto;
+  min-width: 140px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.chips .label {
+  margin-right: var(--space-1);
+}
+.chip {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--c-border);
+  border-radius: 22px;
+  background: var(--c-bg);
+  color: var(--c-accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.chip:active {
+  background: var(--c-card-pressed);
+}
+.suggestions {
+  list-style: none;
+  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+  padding: var(--space-1) 0;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-small);
+  background: var(--c-bg);
+}
+.suggestions button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: none;
+  color: var(--c-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Goals */
+.goal-current {
+  margin-bottom: var(--space-3);
+}
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  margin-bottom: var(--space-4);
+  border-radius: var(--r-control);
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+}
+.segmented button {
+  min-height: 40px;
+  border: none;
+  border-radius: var(--r-small);
+  background: none;
+  color: var(--c-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.segmented button.on {
+  background: var(--c-card-pressed);
+  color: var(--c-accent);
+}
+.card .field,
+.card .field-row {
+  margin-bottom: var(--space-3);
+}
+.confirm p {
+  margin: var(--space-2) 0;
 }

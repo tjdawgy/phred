@@ -2,6 +2,12 @@
 
 **Rule: Update CLAUDE.md whenever a decision changes.**
 
+**FLEXIBILITY RULE:** Nothing rigid. Logging = tap Add, then type the amount.
+No fixed preset buttons (recent-amount chips are allowed only as optional
+shortcuts). Libraries (like drinks) build themselves from what I log; don't
+seed examples. Every target or threshold is editable on the Goals page; never
+hardcode goal numbers in UI or logic.
+
 **Workflow:** after finishing a change, run the tests and the build. If both pass, merge the pull request into main yourself (squash merge), then confirm the GitHub Pages deploy succeeded. Never merge if tests or the build fail. Tell me instead. When the deploy is live, tell me it's ready to test on my phone.
 
 ## Project purpose
@@ -10,14 +16,16 @@
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Water & caffeine logging**. Screens:
+Current stage: **Flexible logging + Goals**. Screens:
 - **Today** (home, `#/`): greeting + date, gear → Settings, "Synced 5m ago",
   then cards: Readiness, Water + Caffeine (side by side), Sleep, Heart,
   Activity, Last workout.
-- **Water** (`#/water`) and **Caffeine** (`#/caffeine`): today's entries
-  (tap to edit amount/time or delete), add a custom amount at any time today,
-  last 14 days as bars (total vs target), and their settings.
-- **Settings** (`#/settings`): COROS connection status, last sync, "Sync now",
+- **Water** (`#/water`) and **Caffeine** (`#/caffeine`): today's total with
+  "+ Add" and an "Edit goal" link, today's entries (tap to edit amount/time
+  or delete), last 14 days as bars (total vs goal); Caffeine also lists
+  "Drinks you've used" (rename, change default mg, delete).
+- **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
+- **Settings** (`#/settings`): link to Goals, COROS connection status, last sync, "Sync now",
   Connect/Disconnect, warnings, plus the temporary data view (last 14 days,
   last 10 workouts) for checking the sync.
 - **Workout detail** (`#/workout/<labelId>`): summary, and for strength the set
@@ -43,15 +51,20 @@ Current stage: **Water & caffeine logging**. Screens:
 - `src/theme.ts` – the design system tokens (see "Design system").
 - `src/router.ts` – hash routing, `navigate()`, `goBack()`.
 - `src/readiness.ts` – Readiness v1 (tested in `readiness.test.ts`).
+- `src/goals.ts` – goal versions: first-run values, `goalOn()`, water goal
+  (fixed/ramp + active bonus), `ensureGoals`, `saveGoal`, `useGoals`.
+- `src/migrations.ts` – data-moving database upgrades (v5: drinks library, goals).
 - `src/today/model.ts` – loads Today's data from Dexie; sparkline series, labels.
 - `src/screens/Today.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
 - `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG, no chart library.
-- `src/logging/` – water & caffeine: `day.ts` (local-day helpers), `targets.ts`
-  (target versions, water ramp), `caffeine.ts` (totals, late flag, bedtime
-  estimate), `store.ts` (Dexie reads/writes, seeding, change events),
-  `summary.ts` (per-day summaries), `useLogs.ts` (loads it all). Tested in
-  `logging.test.ts`.
-- `src/screens/LogCards.tsx` (Today cards), `WaterDetail.tsx`, `CaffeineDetail.tsx`, `logParts.tsx` (shared rows/forms).
+- `src/logging/` – water & caffeine: `day.ts` (local-day helpers),
+  `caffeine.ts` (totals, late flag, bedtime estimate), `store.ts` (Add-form
+  parsing, recent chips, prefill/autocomplete, Dexie reads/writes, drinks
+  library, change events), `summary.ts` (per-day summaries vs goals),
+  `useLogs.ts` (loads it all). Tested in `logging.test.ts`.
+- `src/screens/LogCards.tsx` (Today cards), `AddSheets.tsx` ("+ Add" bottom
+  sheets), `WaterDetail.tsx`, `CaffeineDetail.tsx`, `Goals.tsx`,
+  `logParts.tsx` (shared rows/forms, "Edit goal" link).
 - `src/ui/Toast.tsx` – toast with "Undo" (5 s), shown after every add or delete.
 - `src/coros/useSync.ts` – connection + sync state shared by every screen (auto-sync runs on any screen).
 - `src/db.ts` – Dexie schema (db "health").
@@ -94,7 +107,7 @@ color; `scripts/make-icons.py` reads `bg` for the icon.
 ## Today screen
 
 - "Today" = today's wake-up date (sleep and HRV for last night are dated today).
-- Sleep card: hours asleep vs 7.5 h target (progress bar), sleep score,
+- Sleep card: hours asleep vs the Goals sleep target (progress bar), sleep score,
   bedtime → wake time, 7-night sparkline of hours asleep. If last night is not
   worn or has no data: "No sleep data for last night".
 - Heart card: resting HR vs "usual" (median of the last 30 worn days before
@@ -114,10 +127,11 @@ Each component is 0–100 (clamped):
   hrv = clamp(70 + 30·z). Uses COROS's baseline and normal range for that date.
 - RHR: d = todayRhr − median RHR of the previous 30 worn days (needs ≥ 3);
   rhr = clamp(85 − 7·d).
-- Sleep: sleep = clamp(asleepMinutes / 450 × 100).
+- Sleep: sleep = clamp(asleepMinutes / sleep goal (Goals) × 100).
 
 readiness = round(0.40·hrv + 0.35·rhr + 0.25·sleep). One component missing →
 the others are re-weighted proportionally. Two or more missing → "Not enough data".
+The sleep target is the Goals sleep target for that date (7.5 h at first).
 Labels: ≥ 70 Ready (green), 50–69 Moderate (amber), < 50 Take it easy (coral).
 Up to 3 reason lines, weakest component first, e.g. "HRV below your normal
 range", "Resting HR 9 bpm above usual", "Sleep on target (7h 41m)"; a missing
@@ -130,35 +144,55 @@ HRV 43 / 38 / 33–43, RHR 58 vs 59, 452 min → 97 Ready.
 
 - Every entry: source "manual", time = ISO with offset, `date` = its local day
   (a day = local midnight to midnight; editing the time moves it to the right day).
-- Today cards: Water "42 / 75 oz" + mint bar + quick-add bottle buttons
-  (default 8, 16, 20, 32 oz; editable/reorderable on the Water screen),
-  "+15 oz active day" when the bonus applies. Caffeine "140 / 190 mg" + bar
-  (mint, amber at ≥ 80% of the cap, coral above the cap), a quick-add button
-  per saved drink, "Last 9:12 AM", and a "Late" tag if any caffeine is at or
-  after the cutoff. Each add/delete shows a toast with Undo for 5 seconds.
-- Saved drinks: name, mg, optional fl oz, "also counts as water" (needs a
-  size). Seeded once (setting `logging.seeded`) with three examples marked
-  "edit to match your label" (the note clears when edited): Brewed coffee 8 oz
-  95 mg (counts as water), Espresso shot 63 mg, Energy drink 16 oz 160 mg.
-  A logged drink copies its name/mg/oz, so editing a drink never changes history.
-  Custom entries need only mg (default name "Caffeine pill / pre-workout").
+- Today cards: Water "42 / 75 oz" + mint bar, "+15 oz active day" when the
+  bonus applies. Caffeine "140 / 190 mg" + bar (mint, amber at ≥ 80% of the
+  cap, coral above the cap), "Last 9:12 AM", "Late" tag if any caffeine is at
+  or after the cutoff. Each card has ONE "+ Add" button (no preset buttons).
+  Each add/delete shows a toast with Undo for 5 seconds.
+- Water "+ Add" sheet: big number field (inputmode decimal, focused in the
+  same tap so the keypad opens), "oz", time (now, editable), Add (Return
+  also adds). "Recent" chips: up to 4 most-used amounts from the last 30 days
+  (ties → most recent), hidden until 3+ entries; a tap fills the field only.
+- Caffeine "+ Add" sheet: Drink name (optional) with autocomplete from drinks
+  logged before, "mg caffeine", optional "fl oz", "also counts as water"
+  (needs fl oz), time (now). Picking or typing a known name (case-insensitive)
+  prefills mg, fl oz and the toggle from the drinks library (all editable).
+  "Recent" chips: the 3 most recently logged drinks (tap fills the form).
+  No name → stored with drinkName '' and shown as "Caffeine" (no library entry).
+- Drinks library (`drinks`): built only from logged entries, never seeded.
+  Each named log updates its drink with that log's values (if it's the newest)
+  and lastUsedAt/uses. The Caffeine screen's "Drinks you've used" list can
+  rename (also renames that drink's past entries; refuses a duplicate name),
+  change the default mg, or remove a drink (entries keep their name).
 - A drink that counts as water adds its oz to that day's water total and shows
   in the water list as "from Brewed coffee" (edited on the Caffeine screen).
-- Targets are stored as versions with a `startDate` (future "plan versions").
-  The version in effect on a date is the latest one starting on or before it
-  (the earliest for older dates). Saving targets in the app creates a version
-  starting today (a second save the same day updates it).
-- Water target: start 75 oz the week of 2026-12-15 (`rampStart`), +10 oz each
-  Monday (Mon 12-21 → 85, Mon 12-28 → 95), stops at the 95 oz goal. +15 oz on
-  days with COROS exercise minutes ≥ 45. Start week, start, step, goal, bonus
-  and the minutes threshold are editable on the Water screen.
-- Caffeine: daily cap 190 mg, "late" cutoff 2:00 PM; both editable.
 - Caffeine at bedtime (rough estimate, labelled so): bedtime = median sleep
   start of the last 14 worn nights (nights with real COROS sleep data), measured
   from noon so times after midnight work. mg still active = Σ mg · 0.5^(hours
   from entry to bedtime / 5); entries after bedtime don't count. Shown on the
   Caffeine screen as "≈ 45 mg still active at bedtime (estimate)".
-- Settings key `water.bottles` holds the bottle sizes.
+
+## Goals
+
+- Stored in `targets` as versions with a `startDate`; the version in effect on
+  a date is the latest starting on or before it (the earliest for older
+  dates). Saving on the Goals page creates a version starting today (a second
+  save the same day updates it), so past days keep the goal they had. Each
+  goal shows its current value and "since <date>".
+- Water: mode "Fixed" (`fixedOz`) or "Ramp" (`rampStart` week, `startOz`,
+  `stepOz` per week on `stepDay` (0 = Sun … 6 = Sat), up to `goalOz`); plus
+  `activeBonusOz` on days with COROS exercise minutes ≥ `activeMinutes`.
+- Caffeine: `capMg` per day; `cutoff` ("HH:mm") for "late".
+- Sleep: `targetMin` (minutes asleep). Used by the Sleep card and Readiness's
+  sleep component (which never uses a fixed 450).
+- First-run values live ONLY in `INITIAL_GOALS` (src/goals.ts), used to create
+  the first versions: water ramp 75 oz the week of 2026-12-15, +10 oz each
+  Monday, up to 95, +15 oz on days with ≥ 45 exercise minutes; caffeine 190 mg,
+  late after 2:00 PM; sleep 7.5 h.
+- Fixed formula constants that are not goals (not on the Goals page yet):
+  Readiness weights/cutoffs (70/50), "a little short" = within 60 min of the
+  sleep goal, caffeine amber at 80% of the cap, 5-hour caffeine half-life,
+  not-worn = steps < 1,000.
 
 ## COROS sync
 
@@ -292,8 +326,17 @@ Version 4 adds (manual logging, source "manual"):
 - `waterEntries`: ++id, date, time: oz.
 - `caffeineEntries`: ++id, date, time: mg, drinkId, drinkName, oz, countsAsWater.
 - `drinkPresets`: ++id, order: name, mg, oz, countsAsWater, note.
-- `targets`: ++id, kind, startDate. Water: rampStart, startOz, stepOz, goalOz,
-  activeBonusOz, activeMinutes. Caffeine: capMg, cutoff ("HH:mm").
+- `targets`: ++id, kind, startDate (goal versions, see Goals).
+
+Version 5 adds (migration in `src/migrations.ts`):
+- `drinks`: ++id, &key (lowercased name), lastUsedAt: name, mg, oz,
+  countsAsWater, uses. Built from existing caffeine entries; old unused seeded
+  presets (Brewed coffee / Espresso shot / Energy drink) dropped, other presets
+  kept; entries' drinkId re-pointed. `drinkPresets` is left empty (unused).
+- `caffeineEntries` gets an index on drinkId.
+- Water goals get mode "ramp", stepDay 1 (Monday), fixedOz = goalOz; a sleep
+  goal (`kind: 'sleep'`, targetMin) is added. Settings `water.bottles` and
+  `logging.seeded` are removed.
 
 - Never change a shipped schema version; add a new `db.version(n)` instead.
 

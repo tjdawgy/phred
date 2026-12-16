@@ -1,23 +1,16 @@
-// Per-day water and caffeine summaries from loaded data.
-import type { CaffeineEntry, CaffeineTarget, WaterEntry, WaterTarget } from '../db';
+// Per-day water and caffeine summaries, against the goal in effect that day.
+import type { CaffeineEntry, WaterEntry } from '../db';
+import { goalOn, waterGoal, type Goals, type WaterGoal } from '../goals';
 import { anyLate, capStatus, lastTime, totalMg } from './caffeine';
 import { waterTotal } from './store';
-import { DEFAULT_CAFFEINE, DEFAULT_WATER, targetFor, waterGoal, type WaterGoal } from './targets';
 
 export interface WaterDay {
   totalOz: number;
   goal: WaterGoal;
 }
 
-export function waterDay(
-  date: string,
-  water: WaterEntry[],
-  caffeine: CaffeineEntry[],
-  targets: WaterTarget[],
-  exerciseMin: number | null | undefined,
-): WaterDay {
-  const t = targetFor(targets, date) ?? DEFAULT_WATER;
-  return { totalOz: waterTotal(date, water, caffeine), goal: waterGoal(t, date, exerciseMin) };
+export function waterDay(date: string, water: WaterEntry[], caffeine: CaffeineEntry[], goals: Goals, exerciseMin: number | null | undefined): WaterDay {
+  return { totalOz: waterTotal(date, water, caffeine), goal: waterGoal(goalOn(goals, 'water', date), date, exerciseMin) };
 }
 
 export interface CaffeineDay {
@@ -30,8 +23,8 @@ export interface CaffeineDay {
   status: 'ok' | 'near' | 'over';
 }
 
-export function caffeineDay(date: string, caffeine: CaffeineEntry[], targets: CaffeineTarget[]): CaffeineDay {
-  const t = targetFor(targets, date) ?? DEFAULT_CAFFEINE;
+export function caffeineDay(date: string, caffeine: CaffeineEntry[], goals: Goals): CaffeineDay {
+  const t = goalOn(goals, 'caffeine', date);
   const entries = caffeine.filter((c) => c.date === date);
   const total = totalMg(entries);
   return {

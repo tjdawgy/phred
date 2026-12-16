@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { agoShort, type SyncController } from '../coros/useSync';
-import { computeReadiness, hoursMinutes, readinessInputs, SLEEP_TARGET_MIN, usualRhr, WEIGHTS, type Readiness } from '../readiness';
+import { GOALS_EVENT } from '../goals';
+import { computeReadiness, hoursMinutes, readinessInputs, usualRhr, WEIGHTS, type Readiness } from '../readiness';
 import { navigate } from '../router';
 import { LogCards } from './LogCards';
 import { asleepHours, clockTime, greeting, loadToday, longDate, series, whenLabel, type TodayData } from '../today/model';
@@ -19,7 +20,10 @@ export function Today({ s }: { s: SyncController }) {
 
   // Reload whenever a sync or re-parse may have changed the stored data.
   useEffect(() => {
-    loadToday(db).then(setData);
+    const load = () => loadToday(db).then(setData);
+    load();
+    window.addEventListener(GOALS_EVENT, load); // sleep goal edited
+    return () => window.removeEventListener(GOALS_EVENT, load);
   }, [s.version]);
 
   return (
@@ -50,10 +54,10 @@ function syncLine(s: SyncController): string {
 function Cards({ data, version }: { data: TodayData; version: number }) {
   const [today, yesterday] = data.days;
   const history = data.days.slice(1);
-  const readiness = computeReadiness(readinessInputs(today, history));
+  const readiness = computeReadiness(readinessInputs(today, history), data.sleepTargetMin);
   return (
     <>
-      <ReadinessCard r={readiness} />
+      <ReadinessCard r={readiness} sleepTargetMin={data.sleepTargetMin} />
       <LogCards version={version} />
       <SleepCard data={data} />
       <HeartCard data={data} usual={usualRhr(history)} />
@@ -83,7 +87,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   );
 }
 
-function ReadinessCard({ r }: { r: Readiness }) {
+function ReadinessCard({ r, sleepTargetMin }: { r: Readiness; sleepTargetMin: number }) {
   const [open, setOpen] = useState(false);
   const color = r.enough ? STATUS_VAR[r.status] : 'var(--c-faint)';
   return (
@@ -109,12 +113,13 @@ function ReadinessCard({ r }: { r: Readiness }) {
           </div>
         </div>
       </button>
-      {open && <ReadinessExplainer r={r} />}
+      {open && <ReadinessExplainer r={r} sleepTargetMin={sleepTargetMin} />}
     </section>
   );
 }
 
-function ReadinessExplainer({ r }: { r: Readiness }) {
+function ReadinessExplainer({ r, sleepTargetMin }: { r: Readiness; sleepTargetMin: number }) {
+  const goal = hoursMinutes(sleepTargetMin);
   const part = (name: string, key: keyof typeof WEIGHTS) => (
     <li>
       <span>
@@ -129,11 +134,11 @@ function ReadinessExplainer({ r }: { r: Readiness }) {
       <ul className="parts">
         {part('HRV vs your COROS normal range', 'hrv')}
         {part('Resting HR vs your usual', 'rhr')}
-        {part('Hours asleep vs 7.5 h', 'sleep')}
+        {part(`Hours asleep vs your ${goal} goal`, 'sleep')}
       </ul>
       <p className="muted">
         HRV scores 70 at your baseline and moves 30 points for each half-range above or below it. Resting HR scores 85 at
-        your usual (median of your last 30 worn days) and loses 7 points per bpm above it. Sleep scores 100 at 7.5 h.
+        your usual (median of your last 30 worn days) and loses 7 points per bpm above it. Sleep scores 100 at your sleep goal ({goal}).
         If one score is missing, the other two share its weight. With two missing, there isn't enough data.
       </p>
       <p className="muted">70+ Ready · 50–69 Moderate · under 50 Take it easy.</p>
@@ -144,6 +149,7 @@ function ReadinessExplainer({ r }: { r: Readiness }) {
 function SleepCard({ data }: { data: TodayData }) {
   const night = data.days[0];
   const ok = hasSleep(night.sleep) && !isNotWorn(night.daily, night.sleep) && night.sleep!.asleepMin;
+  const target = data.sleepTargetMin;
   const spark = <Sparkline values={series(data.days, 7, asleepHours)} label="Hours asleep, last 7 nights" />;
   if (!ok) {
     return (
@@ -167,15 +173,15 @@ function SleepCard({ data }: { data: TodayData }) {
       <div className="split">
         <div>
           <div className="big-value">{hoursMinutes(asleep)}</div>
-          <div className="label">asleep · target 7h 30m</div>
+          <div className="label">asleep · goal {hoursMinutes(target)}</div>
         </div>
         <div className="right">
           <div className="big-value">{sl.sleepScore ?? '—'}</div>
           <div className="label">sleep score</div>
         </div>
       </div>
-      <div className="bar" role="progressbar" aria-valuenow={Math.round((asleep / SLEEP_TARGET_MIN) * 100)}>
-        <div style={{ width: `${Math.min(100, (asleep / SLEEP_TARGET_MIN) * 100)}%` }} />
+      <div className="bar" role="progressbar" aria-valuenow={Math.round((asleep / target) * 100)}>
+        <div style={{ width: `${Math.min(100, (asleep / target) * 100)}%` }} />
       </div>
       {bed && wake && (
         <div className="muted times">

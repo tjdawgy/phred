@@ -1,6 +1,7 @@
 // Plain helpers for the Today screen (tested in today.test.ts).
 import type { HealthDB, Workout } from '../db';
 import type { DayData } from '../readiness';
+import { goalOn, loadGoals } from '../goals';
 import { hasSleep, isNotWorn } from '../util/display';
 import { daysAgo, isoDate } from '../util/time';
 
@@ -11,20 +12,24 @@ export interface TodayData {
   /** days[0] is today's wake-up date, then yesterday, … (newest first). */
   days: DayData[];
   lastWorkout: Workout | null;
+  /** The Goals sleep target (minutes asleep) for today. */
+  sleepTargetMin: number;
 }
 
 /** Reads everything Today needs from Dexie. No COROS calls. */
 export async function loadToday(db: HealthDB, now = new Date()): Promise<TodayData> {
   const dates = Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => isoDate(daysAgo(i, now)));
-  const [sleeps, dailies, workouts] = await Promise.all([
+  const [sleeps, dailies, workouts, goals] = await Promise.all([
     db.sleepNights.bulkGet(dates),
     db.dailyMetrics.bulkGet(dates),
     db.workouts.toArray(),
+    loadGoals(db),
   ]);
   workouts.sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date));
   return {
     days: dates.map((date, i) => ({ date, sleep: sleeps[i], daily: dailies[i] })),
     lastWorkout: workouts[0] ?? null,
+    sleepTargetMin: goalOn(goals, 'sleep', dates[0]).targetMin,
   };
 }
 
