@@ -173,10 +173,10 @@ describe('parseSleepHrv', () => {
     const { records } = parseSleepHrv('2026-12-15:\n  HRV Avg: 30 ms — Normal\n  Points: 23:00 31, 23:05 29');
     expect(records[0]).toMatchObject({ hrvAvg: 30, hrvStatus: 'Normal' });
   });
-  it('keeps the number but warns on an unknown status', () => {
+  it('stores an unknown status word as-is, without a warning', () => {
     const { records, warnings } = parseSleepHrv('2026-12-15:\n  HRV Avg: 30 ms — Unbalanced');
-    expect(records[0]).toMatchObject({ hrvAvg: 30, hrvStatus: null });
-    expect(warnings[0].reason).toMatch(/Unknown HRV status/);
+    expect(records[0]).toMatchObject({ hrvAvg: 30, hrvStatus: 'Unbalanced' });
+    expect(warnings).toEqual([]);
   });
 });
 

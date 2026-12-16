@@ -255,12 +255,20 @@ export interface HrvRecord {
   hrvBaseline: number | null;
 }
 
-function readHrvStatus(s: string): HrvStatus | null {
-  const t = s.trim().toLowerCase();
-  if (t === 'below normal' || t === 'below') return 'Below';
-  if (t === 'above normal' || t === 'above') return 'Above';
-  if (t === 'normal' || t === 'within normal' || t === 'within normal range') return 'Normal';
-  return null;
+/** Known statuses map to short names; any other word is kept as written. */
+export function readHrvStatus(s: string): HrvStatus | null {
+  const t = s.trim();
+  const known: Record<string, HrvStatus> = {
+    'below normal': 'Below',
+    below: 'Below',
+    'above normal': 'Above',
+    above: 'Above',
+    normal: 'Normal',
+    'within normal': 'Normal',
+    'within normal range': 'Normal',
+    low: 'Low',
+  };
+  return known[t.toLowerCase()] ?? (t === '' ? null : t);
 }
 
 const HRV_TIME_SERIES = /^[ \t]*Sleep HRV Time Series\b/im;
@@ -304,9 +312,6 @@ export function parseSleepHrv(text: string): Parsed<HrvRecord> {
         rec.hrvAvg = Number(m[1]);
         if (m[2] !== undefined) {
           rec.hrvStatus = readHrvStatus(m[2]);
-          if (rec.hrvStatus === null) {
-            warnings.push({ date: b.date, reason: `Unknown HRV status "${m[2]}"`, raw: `HRV Avg: ${f['HRV Avg']}` });
-          }
         }
       }
     }
@@ -490,4 +495,173 @@ export function parseDailyFields(text: string, opts: { valueIsStress?: boolean }
     warnings.push({ reason: "Couldn't find any dated entries", raw: decodeText(text) });
   }
   return { records, warnings };
+}
+
+// ---------------------------------------------------------------- queryDailyHealthData
+
+export interface DailyHealthRecord {
+  date: string;
+  steps: number | null;
+  calories: number | null; // kcal
+  exerciseMin: number | null;
+  stressAvg: number | null;
+  sleepHrAvg: number | null;
+  sleepHrMin: number | null;
+  sleepHrMax: number | null;
+  /** Every field as text. Pieces without a "Key:" join the previous key ("Sleep HR": "Avg 72 bpm | Min 64 bpm | Max 85 bpm"). */
+  fields: Record<string, string>;
+}
+
+/**
+ * Real format: a header line (ignored), then per-date blocks headed
+ * "--- yyyyMMdd ---" with "Key: value" pieces separated by "|" or new lines.
+ * The Sleep Summary "Total" includes awake time, so only Sleep HR is taken
+ * from it (asleep time and stages come from querySleepOverview).
+ */
+export function parseDailyHealthData(text: string): Parsed<DailyHealthRecord> {
+  const records: DailyHealthRecord[] = [];
+  const warnings: ParseWarning[] = [];
+
+  const blocks: { date: string; lines: string[]; raw: string }[] = [];
+  for (const line of decodeText(text).split('\n')) {
+    const h = line.match(/^\s*-{2,}\s*(\d{4})(\d{2})(\d{2})\s*-{2,}\s*$/);
+    if (h) blocks.push({ date: `${h[1]}-${h[2]}-${h[3]}`, lines: [], raw: line });
+    else if (blocks.length > 0) {
+      const b = blocks[blocks.length - 1];
+      b.raw += '\n' + line;
+      if (line.trim() !== '') b.lines.push(line);
+    }
+  }
+
+  for (const b of blocks) {
+    const raw = b.raw.trimEnd();
+    if (b.lines.length === 0 || b.lines.every((l) => /^\s*no data\.?\s*$/i.test(l))) continue;
+    const fields: Record<string, string> = {};
+    for (const line of b.lines) {
+      let lastKey: string | null = null;
+      for (const piece of line.split('|')) {
+        const seg = piece.trim();
+        if (seg === '') continue;
+        const kv = splitKeyValue(seg);
+        if (kv) {
+          fields[kv[0]] = kv[1];
+          lastKey = kv[0];
+        } else if (lastKey) {
+          fields[lastKey] = `${fields[lastKey]} | ${seg}`;
+        } else {
+          warnings.push({ date: b.date, reason: "Couldn't read part of a day's summary", raw: seg });
+        }
+      }
+    }
+
+    const read = <T>(key: string, reader: (v: string) => T | null): T | null => {
+      if (!(key in fields)) return null;
+      const v = reader(fields[key]);
+      if (v === null) warnings.push({ date: b.date, reason: `Couldn't read "${key}"`, raw: `${key}: ${fields[key]}` });
+      return v;
+    };
+    const sleepHr = (part: 'Avg' | 'Min' | 'Max') => (v: string) => {
+      const m = v.match(new RegExp(`\\b${part}\\s+(\\d+)\\s*bpm\\b`, 'i'));
+      return m ? Number(m[1]) : null;
+    };
+    const hasSleepHr = 'Sleep HR' in fields;
+
+    const rec: DailyHealthRecord = {
+      date: b.date,
+      steps: read('Steps', readInt),
+      calories: read('Calories', (v) => readUnit(v, 'kcal')),
+      exerciseMin: read('Exercise', readHoursMinutes),
+      stressAvg: read('Stress', (v) => {
+        const m = v.match(/^Avg\s+(\d+)$/i);
+        return m ? Number(m[1]) : null;
+      }),
+      sleepHrAvg: hasSleepHr ? read('Sleep HR', sleepHr('Avg')) : null,
+      sleepHrMin: hasSleepHr ? read('Sleep HR', sleepHr('Min')) : null,
+      sleepHrMax: hasSleepHr ? read('Sleep HR', sleepHr('Max')) : null,
+      fields,
+    };
+    if (Object.keys(fields).length === 0) warnings.push({ date: b.date, reason: "Couldn't read this day's summary", raw });
+    else records.push(rec);
+  }
+
+  if (blocks.length === 0 && decodeText(text).trim() !== '') {
+    warnings.push({ reason: "Couldn't find any dated entries", raw: decodeText(text) });
+  }
+  return { records, warnings };
+}
+
+// ---------------------------------------------------------------- queryActivityLapData (strength)
+
+/**
+ * Strength lap data is JSON: lapGroups[0].laps[] with exerciseNameKey, sets,
+ * reps, time (s), weight, avgHr, maxHr. Work sets have reps > 0; laps with
+ * reps = 0 between them are rest; a lap with sets > 0 is the summary total;
+ * exerciseNameKey "Rest" is the total rest. Lap calories are ignored (units
+ * unclear); weight is kept only when > 0.
+ */
+export function parseStrengthLaps(text: string): { summary: import('../db').StrengthSummary | null; warnings: ParseWarning[] } {
+  const warnings: ParseWarning[] = [];
+  const t = decodeText(text).trim();
+  let json: unknown;
+  try {
+    json = JSON.parse(t);
+  } catch {
+    // Some answers may have a line of text before the JSON object.
+    const start = t.indexOf('{');
+    const end = t.lastIndexOf('}');
+    try {
+      json = start >= 0 && end > start ? JSON.parse(t.slice(start, end + 1)) : undefined;
+    } catch {
+      json = undefined;
+    }
+  }
+  const laps = (json as { lapGroups?: { laps?: unknown[] }[] } | undefined)?.lapGroups?.[0]?.laps;
+  if (!Array.isArray(laps)) {
+    return { summary: null, warnings: [{ reason: "Couldn't find lapGroups[0].laps in the strength lap data", raw: t.slice(0, 2000) }] };
+  }
+
+  const num = (v: unknown): number | null => {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    return typeof n === 'number' && Number.isFinite(n) ? n : null;
+  };
+  const sets: import('../db').StrengthSet[] = [];
+  let summaryLap: { sets: number; reps: number | null; name: string | null } | null = null;
+  let restLapSec: number | null = null;
+  let restBetweenSec = 0;
+  let restBetweenCount = 0;
+
+  for (const lap of laps as Record<string, unknown>[]) {
+    const name = typeof lap.exerciseNameKey === 'string' ? lap.exerciseNameKey : null;
+    const reps = num(lap.reps) ?? 0;
+    const lapSets = num(lap.sets) ?? 0;
+    const seconds = num(lap.time);
+    if (name === 'Rest') {
+      restLapSec = seconds;
+    } else if (lapSets > 0) {
+      summaryLap = { sets: lapSets, reps: num(lap.reps), name };
+    } else if (reps > 0) {
+      const set: import('../db').StrengthSet = { exercise: name, reps, seconds, avgHr: num(lap.avgHr), maxHr: num(lap.maxHr) };
+      const weight = num(lap.weight);
+      if (weight !== null && weight > 0) set.weight = weight;
+      sets.push(set);
+    } else {
+      restBetweenSec += seconds ?? 0;
+      restBetweenCount++;
+    }
+  }
+
+  const repsSum = sets.reduce((a, s) => a + s.reps, 0);
+  // Body-part labels (e.g. "Legs/Hips") from the sets' and summary lap's exerciseNameKey.
+  const bodyParts = [...new Set([...sets.map((s) => s.exercise), summaryLap?.name ?? null].filter((e): e is string => !!e))];
+  return {
+    summary: {
+      sets,
+      // COROS's own totals when it gives a summary lap; otherwise counted from the sets.
+      totalSets: summaryLap?.sets ?? sets.length,
+      totalReps: summaryLap?.reps && summaryLap.reps > 0 ? summaryLap.reps : repsSum,
+      totalRestSec: restLapSec ?? (restBetweenCount > 0 ? restBetweenSec : null),
+      bodyParts,
+    },
+    warnings,
+  };
 }

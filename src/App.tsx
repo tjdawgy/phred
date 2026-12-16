@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { db, type DailyMetrics, type SleepNight, type Workout } from './db';
+import { db, type DailyMetrics, type SleepNight, type StrengthSummary, type Workout } from './db';
 import { RawBox } from './coros/RawBox';
 import { callCorosTool, resetConnection } from './coros/mcp';
 import { disconnect, errorText, finishSignIn, getPending, startSignIn } from './coros/oauth';
@@ -9,7 +9,7 @@ import { WarningsBox } from './coros/WarningsBox';
 import { loadTokens, type StoredTokens } from './coros/tokens';
 import { daysAgo, isoDate } from './util/time';
 import { formatDuration, kmToMiles } from './util/units';
-import { hasSleep } from './util/display';
+import { hasSleep, isLowHrv, isNotWorn } from './util/display';
 
 function formatWhen(iso: string | null): string {
   if (!iso) return 'never';
@@ -213,18 +213,25 @@ export default function App() {
             </tr>
           </thead>
           <tbody>
-            {days.map(({ date, sleep, daily }) => (
-              <tr key={date}>
-                <td>{shortDate(date)}</td>
-                <td>{hasSleep(sleep) ? dash(sleep!.sleepScore) : '—'}</td>
-                <td>{hasSleep(sleep) ? hm(sleep!.asleepMin) : '—'}</td>
-                <td>{dash(daily?.rhr)}</td>
-                <td>
-                  {daily?.hrvAvg == null ? '—' : `${daily.hrvAvg}`}
-                  {daily?.hrvStatus ? <span className={`hrv ${daily.hrvStatus.toLowerCase()}`}> {daily.hrvStatus}</span> : ''}
-                </td>
-              </tr>
-            ))}
+            {days.map(({ date, sleep, daily }) =>
+              isNotWorn(daily, sleep) ? (
+                <tr key={date} className="not-worn">
+                  <td>{shortDate(date)}</td>
+                  <td colSpan={4}>Not worn</td>
+                </tr>
+              ) : (
+                <tr key={date}>
+                  <td>{shortDate(date)}</td>
+                  <td>{hasSleep(sleep) ? dash(sleep!.sleepScore) : '—'}</td>
+                  <td>{hasSleep(sleep) ? hm(sleep!.asleepMin) : '—'}</td>
+                  <td>{dash(daily?.rhr)}</td>
+                  <td>
+                    {daily?.hrvAvg == null ? '—' : `${daily.hrvAvg}`}
+                    {daily?.hrvStatus ? <span className={`hrv${isLowHrv(daily.hrvStatus) ? ' low' : daily.hrvStatus === 'Above' ? ' above' : ''}`}> {daily.hrvStatus}</span> : ''}
+                  </td>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </div>
@@ -252,6 +259,7 @@ export default function App() {
                 .join(' · ')}
             </div>
           </button>
+          {openWorkout === w.labelId && w.strength && <StrengthSets s={w.strength} />}
           {openWorkout === w.labelId &&
             (w.lapRaw !== null ? (
               <RawBox title={`Raw lap data (labelId ${w.labelId}, sportType ${w.sportType})`} text={w.lapRaw} />
@@ -269,3 +277,38 @@ export default function App() {
     </main>
   );
 }
+
+/** Simple set list for a strength workout. */
+function StrengthSets({ s }: { s: StrengthSummary }) {
+  return (
+    <div className="sets">
+      <div className="muted">
+        {[
+          `${s.totalSets} sets`,
+          `${s.totalReps} reps`,
+          s.totalRestSec != null && `rest ${formatDuration(s.totalRestSec)}`,
+          s.bodyParts.length > 0 && s.bodyParts.join(', '),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </div>
+      <ol>
+        {s.sets.map((set, i) => (
+          <li key={i}>
+            Set {i + 1}:{' '}
+            {[
+              `${set.reps} reps`,
+              set.seconds != null && formatDuration(set.seconds),
+              set.avgHr != null && `avg ${set.avgHr} bpm`,
+              set.maxHr != null && `max ${set.maxHr}`,
+              set.weight != null && `weight ${set.weight}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
