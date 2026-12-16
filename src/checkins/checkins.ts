@@ -3,7 +3,7 @@
 // in checkins.test.ts.
 import type { CaffeineEntry, Checkin, CheckinKind, Tag } from '../db';
 import { goalOn, type Goals } from '../goals';
-import { hhmmOf } from '../logging/day';
+import { anyLate } from '../logging/caffeine';
 import { daysAgo, isoDate, isoWithOffset } from '../util/time';
 
 export interface Item {
@@ -99,10 +99,11 @@ export function sortTags(tags: Tag[]): Tag[] {
 
 // ---- late caffeine suggestion (D37)
 /**
- * True when any caffeine logged on `date` is AFTER that date's cutoff goal
- * (the version in effect on that date). Exactly at the cutoff is not late here.
+ * True when any caffeine logged on `date` is at or after that date's cutoff
+ * goal (the version in effect on that date): the same rule as the Caffeine
+ * card's "Late" tag (`isLate`).
  */
 export function hadLateCaffeine(date: string, caffeine: Pick<CaffeineEntry, 'date' | 'time'>[], goals: Goals): boolean {
   const cutoff = goalOn(goals, 'caffeine', date).cutoff;
-  return caffeine.some((e) => e.date === date && hhmmOf(e.time) > cutoff);
+  return anyLate(caffeine.filter((e) => e.date === date), cutoff);
 }
