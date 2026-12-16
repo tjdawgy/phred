@@ -2,6 +2,8 @@
 
 **Rule: Update CLAUDE.md whenever a decision changes.**
 
+**Workflow:** after finishing a change, run the tests and the build. If both pass, merge the pull request into main yourself (squash merge), then confirm the GitHub Pages deploy succeeded. Never merge if tests or the build fail. Tell me instead. When the deploy is live, tell me it's ready to test on my phone.
+
 ## Project purpose
 
 **Phred** is a personal health-tracking web app used only on one iPhone 15 Pro
@@ -15,7 +17,10 @@ HSYNC1 payload to the clipboard. No other screens yet.
 ## Stack
 
 - Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa.
-- Vitest unit tests: `npm test`. Build: `npm run build`. Icons: `npm run icons`.
+- Vitest unit tests: `npm test`. Build: `npm run build`.
+- App icon: the owner's artwork is `assets/icon-original.png` (white "P" with a
+  heartbeat line on black). `npm run icons` (Python + Pillow) turns it into the
+  PNGs in `public/` on a solid #0a0a0c square; iOS rounds the corners itself.
 - Deployed by `.github/workflows/deploy.yml` on every push to `main`.
   The Vite base path comes from `BASE_PATH` (set to `/<repo-name>/` in the
   workflow; `/` locally).
