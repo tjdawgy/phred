@@ -1,326 +1,279 @@
-import { useCallback, useEffect, useState } from 'react';
-import { db, type HealthSample, type ImportRecord } from './db';
-import { deleteAllData, importPayload, type ImportOutcome } from './importer';
-import { latestSleepNight, summarizeByType } from './summary';
-import CorosSection from './coros/CorosSection';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { db, type DailyMetrics, type SleepNight, type Workout } from './db';
+import { RawBox } from './coros/RawBox';
+import { callCorosTool, resetConnection } from './coros/mcp';
+import { disconnect, errorText, finishSignIn, getPending, startSignIn } from './coros/oauth';
+import { parseCodeInput } from './coros/pkce';
+import { getSyncState, isNetworkError, runSync, shouldAutoSync, type SyncState } from './coros/sync';
+import { loadTokens, type StoredTokens } from './coros/tokens';
+import { daysAgo, isoDate } from './util/time';
+import { formatDuration, kmToMiles } from './util/units';
 
-const SHORTCUT_URL = 'shortcuts://run-shortcut?name=Health%20Sync%20Test';
-
-function runningMode(): string {
-  const standalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return standalone ? 'Home screen app' : 'Safari tab';
+function formatWhen(iso: string | null): string {
+  if (!iso) return 'never';
+  const d = new Date(iso);
+  const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 1440 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} d ago`;
+  return `${ago} (${d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})`;
 }
 
-function formatBytes(n: number | undefined): string {
-  if (n === undefined) return '?';
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+function shortDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' });
 }
 
-function formatTime(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+const hm = (min: number | null | undefined) => (min == null ? '—' : `${Math.floor(min / 60)}h ${min % 60}m`);
+const dash = (v: number | null | undefined, suffix = '') => (v == null ? '—' : `${v}${suffix}`);
+
+interface DayRow {
+  date: string;
+  sleep?: SleepNight;
+  daily?: DailyMetrics;
 }
 
 export default function App() {
-  const [mode, setMode] = useState(runningMode);
-  const [persist, setPersist] = useState('checking…');
-  const [estimate, setEstimate] = useState('checking…');
-  const [url, setUrl] = useState({ search: location.search, hash: location.hash });
-  const [backHint, setBackHint] = useState(false);
-  const [pasteError, setPasteError] = useState<string | null>(null);
-  const [manualText, setManualText] = useState('');
-  const [showManual, setShowManual] = useState(false);
-  const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [samples, setSamples] = useState<HealthSample[]>([]);
-  const [imports, setImports] = useState<ImportRecord[]>([]);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tokens, setTokens] = useState<StoredTokens | null>(null);
+  const [hasPending, setHasPending] = useState(false);
+  const [sync, setSync] = useState<SyncState | null>(null);
+  const [progress, setProgress] = useState('');
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [codeText, setCodeText] = useState('');
+  const [days, setDays] = useState<DayRow[]>([]);
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [openWorkout, setOpenWorkout] = useState<string | null>(null);
+  const syncing = useRef(false);
 
-  const refreshStorage = useCallback(async () => {
-    if (!navigator.storage?.estimate) {
-      setEstimate('Not supported');
+  const refresh = useCallback(async () => {
+    const [t, pending, s] = await Promise.all([loadTokens(db), getPending(db), getSyncState(db)]);
+    setTokens(t);
+    setHasPending(pending !== null);
+    setSync(s);
+
+    const dates = Array.from({ length: 14 }, (_, i) => isoDate(daysAgo(i)));
+    const [sleeps, dailies] = await Promise.all([db.sleepNights.bulkGet(dates), db.dailyMetrics.bulkGet(dates)]);
+    setDays(dates.map((date, i) => ({ date, sleep: sleeps[i], daily: dailies[i] })));
+
+    const all = await db.workouts.toArray();
+    all.sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date));
+    setWorkouts(all.slice(0, 10));
+    return { tokens: t, sync: s };
+  }, []);
+
+  const doSync = useCallback(async () => {
+    if (syncing.current) return;
+    syncing.current = true;
+    setError(null);
+    setOffline(false);
+    setProgress('Starting…');
+    try {
+      await runSync(db, (tool, args) => callCorosTool(db, tool, args), { onProgress: setProgress });
+    } catch (err) {
+      if (!navigator.onLine || isNetworkError(err)) setOffline(true);
+      else setError(errorText(err));
+    } finally {
+      syncing.current = false;
+      setProgress('');
+      await refresh();
+    }
+  }, [refresh]);
+
+  /** On open (or coming back to the app): sync if it's been over an hour. */
+  const maybeAutoSync = useCallback(async () => {
+    const { tokens: t, sync: s } = await refresh();
+    if (!t) return;
+    if (!navigator.onLine) {
+      setOffline(true);
       return;
     }
-    const e = await navigator.storage.estimate();
-    setEstimate(`${formatBytes(e.usage)} used of ${formatBytes(e.quota)}`);
-  }, []);
+    if (shouldAutoSync(s, Date.now(), true)) doSync();
+  }, [refresh, doSync]);
 
-  const refreshData = useCallback(async () => {
-    setSamples(await db.healthSamples.orderBy('id').toArray());
-    setImports(await db.imports.orderBy('id').reverse().toArray());
-    await refreshStorage();
-  }, [refreshStorage]);
-
-  // On launch: ask for persistent storage, load stored data.
   useEffect(() => {
-    (async () => {
-      if (!navigator.storage?.persist) {
-        setPersist('Not supported');
-      } else {
-        try {
-          const granted = await navigator.storage.persist();
-          setPersist(granted ? 'Granted (persistent)' : 'Not granted (may be cleared)');
-        } catch (err) {
-          setPersist(`Error: ${String(err)}`);
-        }
-      }
-      await refreshData();
-    })();
-  }, [refreshData]);
-
-  // Coming back from the Shortcut: highlight the Paste button.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        setBackHint(true);
-        setMode(runningMode());
-        setUrl({ search: location.search, hash: location.hash });
-      }
-    };
-    const onUrl = () => setUrl({ search: location.search, hash: location.hash });
+    navigator.storage?.persist?.().catch(() => {}); // ask iOS not to clear our data
+    maybeAutoSync();
+    const onVisible = () => document.visibilityState === 'visible' && maybeAutoSync();
+    const onOnline = () => setOffline(false);
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('hashchange', onUrl);
-    window.addEventListener('popstate', onUrl);
+    window.addEventListener('online', onOnline);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('hashchange', onUrl);
-      window.removeEventListener('popstate', onUrl);
+      window.removeEventListener('online', onOnline);
     };
-  }, []);
+  }, [maybeAutoSync]);
 
-  async function runImport(text: string) {
-    setBusy(true);
+  async function onConnect() {
+    setError(null);
     try {
-      const result = await importPayload(db, text);
-      setOutcome(result);
-      if (result.ok) {
-        setManualText('');
-        setShowManual(false);
-      }
-      await refreshData();
+      location.href = await startSignIn(db);
     } catch (err) {
-      setOutcome({ ok: false, error: `Saving failed: ${String(err)}` });
-    } finally {
-      setBusy(false);
+      setError(errorText(err));
     }
   }
 
-  // Must call readText() directly inside the tap handler (iOS requirement).
-  function onPasteTap() {
-    setBackHint(false);
-    setPasteError(null);
-    if (!navigator.clipboard?.readText) {
-      setPasteError('This browser does not allow reading the clipboard.');
-      setShowManual(true);
-      return;
-    }
+  function onPasteCode() {
     navigator.clipboard.readText().then(
-      (text) => runImport(text),
-      (err) => {
-        setPasteError(`Couldn't read the clipboard: ${err?.name ?? ''} ${err?.message ?? String(err)}`.trim());
-        setShowManual(true);
-      },
+      (t) => setCodeText(t.trim()),
+      (err) => setError(`Couldn't read the clipboard: ${String(err)}. Long-press the field and choose Paste.`),
     );
   }
 
-  async function onDeleteAll() {
-    await deleteAllData(db);
-    setConfirmDelete(false);
-    setOutcome(null);
-    await refreshData();
+  async function onFinish() {
+    setError(null);
+    try {
+      const parsed = parseCodeInput(codeText);
+      if (!parsed) throw new Error('Paste the code first.');
+      await finishSignIn(db, parsed.code, parsed.state);
+      setCodeText('');
+      await maybeAutoSync();
+    } catch (err) {
+      setError(errorText(err));
+      await refresh();
+    }
   }
 
-  const types = summarizeByType(samples);
-  const night = latestSleepNight(samples);
+  async function onDisconnect() {
+    await resetConnection();
+    await disconnect(db);
+    setError(null);
+    await refresh();
+  }
+
+  const lastError = error ?? (offline ? null : sync?.lastError ?? null);
+  const status = !tokens ? 'Not connected' : lastError ? 'Error' : 'Connected';
+  const warnings = sync?.warnings ?? [];
 
   return (
     <main>
-      <h1>Health Sync Test</h1>
+      <h1>Sync</h1>
 
-      <section className="card">
+      <section className={`card${lastError ? ' danger' : ''}`}>
         <dl>
-          <dt>Running mode</dt>
-          <dd>{mode}</dd>
-          <dt>Storage</dt>
+          <dt>COROS</dt>
           <dd>
-            {persist}
-            <br />
-            {estimate}
+            <strong>{status}</strong>
           </dd>
-          <dt>URL query</dt>
-          <dd className="mono">{url.search || '(none)'}</dd>
-          <dt>URL hash</dt>
-          <dd className="mono">{url.hash || '(none)'}</dd>
+          <dt>Last sync</dt>
+          <dd>{formatWhen(sync?.lastSyncAt ?? null)}</dd>
         </dl>
+        {progress && <p className="muted">Syncing… {progress}</p>}
+        {offline && !progress && <p className="muted">Offline, last synced {formatWhen(sync?.lastSyncAt ?? null)}</p>}
+        {lastError && !progress && <p className="error mono">{lastError}</p>}
       </section>
 
-      <a className="button secondary" href={SHORTCUT_URL}>
-        Run Health Sync Test
-      </a>
+      {tokens ? (
+        <button className="button primary big" onClick={doSync} disabled={!!progress}>
+          {progress ? 'Syncing…' : 'Sync now'}
+        </button>
+      ) : (
+        <button className="button primary big" onClick={onConnect}>
+          Connect COROS
+        </button>
+      )}
 
-      <button
-        className={`button primary big${backHint ? ' highlight' : ''}`}
-        onClick={onPasteTap}
-        disabled={busy}
-      >
-        {busy ? 'Importing…' : backHint ? 'Back from the Shortcut? Tap to paste.' : 'Paste from Shortcut'}
-      </button>
-
-      {pasteError && <p className="error">{pasteError}</p>}
-
-      {showManual ? (
+      {!tokens && hasPending && (
         <section className="card">
-          <label htmlFor="manual">Paste the Shortcut's text here:</label>
-          <textarea
-            id="manual"
-            rows={8}
-            value={manualText}
-            onChange={(e) => setManualText(e.target.value)}
-            placeholder={'HSYNC1\ntype|start|end|value|unit|source'}
+          <label htmlFor="coros-code">Signed in but ended up in Safari? Copy the code there, then paste it here:</label>
+          <input
+            id="coros-code"
+            className="text"
+            value={codeText}
+            onChange={(e) => setCodeText(e.target.value)}
+            placeholder="Authorization code"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
           />
-          <button
-            className="button primary"
-            onClick={() => runImport(manualText)}
-            disabled={busy || manualText.trim() === ''}
-          >
-            Import pasted text
+          <button className="button secondary" onClick={onPasteCode}>
+            Paste code
+          </button>
+          <button className="button primary" onClick={onFinish} disabled={codeText.trim() === ''}>
+            Finish sign-in
           </button>
         </section>
-      ) : (
-        <button className="link" onClick={() => setShowManual(true)}>
-          Paste manually instead
-        </button>
       )}
 
-      {outcome && <ImportResult outcome={outcome} />}
-
-      <h2>Stored data by type</h2>
-      {types.length === 0 && <p className="muted">No data yet.</p>}
-      {types.map((t) => (
-        <section className="card" key={t.type}>
-          <h3>
-            {t.type} <span className="muted">· {t.count}</span>
-          </h3>
-          <dl>
-            <dt>Earliest start</dt>
-            <dd>{formatTime(t.earliestStart)}</dd>
-            <dt>Latest end</dt>
-            <dd>{formatTime(t.latestEnd)}</dd>
-            <dt>Sources</dt>
-            <dd>{t.sources.join(', ')}</dd>
-          </dl>
-          <div className="rows">
-            {t.firstRows.map((r) => (
-              <div className="mono row" key={r.id}>
-                {[r.type, r.start, r.end ?? '', r.value ?? '', r.unit, r.source, ...r.extra].join(' | ')}
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-
-      {night && (
-        <>
-          <h2>Last night's sleep</h2>
-          <section className="card">
-            <p className="muted">
-              Morning of {night.morning} · {night.sampleCount} samples
-            </p>
-            <dl>
-              {night.stages.map((s) => (
-                <div key={s.stage} className="pair">
-                  <dt>{s.stage}</dt>
-                  <dd>
-                    {s.minutes} min ({Math.floor(s.minutes / 60)}h {s.minutes % 60}m)
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        </>
-      )}
-
-      <h2>Import history</h2>
-      {imports.length === 0 && <p className="muted">No imports yet.</p>}
-      {imports.map((i) => (
-        <section className="card small" key={i.id}>
-          <strong>{formatTime(i.importedAt)}</strong>
-          <div className="muted">
-            {i.lineCount} lines · {i.addedCount} added · {i.duplicateCount} duplicates · {i.errorCount} errors
-          </div>
-        </section>
-      ))}
-
-      <h2>Danger zone</h2>
-      {confirmDelete ? (
-        <section className="card danger">
-          <p>Delete all imports and health samples on this phone? This can't be undone. (COROS sign-in is kept.)</p>
-          <button className="button destructive" onClick={onDeleteAll}>
-            Yes, delete everything
-          </button>
-          <button className="button secondary" onClick={() => setConfirmDelete(false)}>
-            Cancel
-          </button>
-        </section>
-      ) : (
-        <button className="button destructive-outline" onClick={() => setConfirmDelete(true)}>
-          Delete all test data
-        </button>
-      )}
-
-      <CorosSection />
-    </main>
-  );
-}
-
-function ImportResult({ outcome }: { outcome: ImportOutcome }) {
-  if (!outcome.ok) {
-    return (
-      <section className="card danger">
-        <h3>Import rejected</h3>
-        <p>{outcome.error}</p>
-      </section>
-    );
-  }
-  const r = outcome.importRecord;
-  return (
-    <section className="card">
-      <h3>Import finished</h3>
-      <div className="stats">
-        <div>
-          <strong>{r.addedCount}</strong>
-          <span>added</span>
-        </div>
-        <div>
-          <strong>{r.duplicateCount}</strong>
-          <span>duplicates</span>
-        </div>
-        <div>
-          <strong>{r.errorCount}</strong>
-          <span>errors</span>
-        </div>
-      </div>
-      {outcome.badLines.length > 0 && (
-        <>
-          <h4>Bad lines</h4>
-          {outcome.badLines.map((b) => (
-            <div className="bad" key={b.lineNumber}>
+      {warnings.length > 0 && (
+        <details className="card json danger">
+          <summary>⚠️ Couldn't read {warnings.length} item{warnings.length === 1 ? '' : 's'} in the last sync</summary>
+          {warnings.map((w, i) => (
+            <div className="bad" key={i}>
               <div>
-                Line {b.lineNumber}: {b.reason}
+                {w.tool}
+                {w.date ? ` · ${w.date}` : ''}: {w.reason}
               </div>
-              <div className="mono">{b.text}</div>
+              <pre className="mono">{w.raw}</pre>
             </div>
           ))}
-        </>
+        </details>
       )}
-    </section>
+
+      <h2>Last 14 days</h2>
+      <div className="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Sleep score</th>
+              <th>Asleep</th>
+              <th>RHR</th>
+              <th>HRV</th>
+            </tr>
+          </thead>
+          <tbody>
+            {days.map(({ date, sleep, daily }) => (
+              <tr key={date}>
+                <td>{shortDate(date)}</td>
+                <td>{dash(sleep?.sleepScore)}</td>
+                <td>{hm(sleep?.asleepMin)}</td>
+                <td>{dash(daily?.rhr)}</td>
+                <td>
+                  {daily?.hrvAvg == null ? '—' : `${daily.hrvAvg}`}
+                  {daily?.hrvStatus ? <span className={`hrv ${daily.hrvStatus.toLowerCase()}`}> {daily.hrvStatus}</span> : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Last 10 workouts</h2>
+      {workouts.length === 0 && <p className="muted">No workouts yet.</p>}
+      {workouts.map((w) => (
+        <section className="card small" key={w.labelId}>
+          <button
+            className={`workout${w.isStrength ? ' tappable' : ''}`}
+            onClick={() => w.isStrength && setOpenWorkout(openWorkout === w.labelId ? null : w.labelId)}
+          >
+            <strong>
+              {w.sportName} · {shortDate(w.date)}
+            </strong>
+            {w.isStrength && <span className="muted"> {openWorkout === w.labelId ? '▲' : '▼'} sets</span>}
+            <div className="muted">
+              {[
+                w.durationSec != null && formatDuration(w.durationSec),
+                w.avgHr != null && `${w.avgHr} bpm avg`,
+                w.calories != null && `${w.calories} kcal`,
+                w.distanceKm != null && `${kmToMiles(w.distanceKm).toFixed(2)} mi`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          </button>
+          {openWorkout === w.labelId &&
+            (w.lapRaw !== null ? (
+              <RawBox title={`Raw lap data (labelId ${w.labelId}, sportType ${w.sportType})`} text={w.lapRaw} />
+            ) : (
+              <p className="muted">No lap data yet. It's fetched on the next sync.</p>
+            ))}
+        </section>
+      ))}
+
+      {tokens && (
+        <button className="button destructive-outline" onClick={onDisconnect}>
+          Disconnect COROS
+        </button>
+      )}
+    </main>
   );
 }

@@ -10,12 +10,9 @@
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **connection tests**. One screen with two sections:
-1. "Health Sync Test": Apple Health data via an Apple Shortcut ("Health Sync
-   Test") that copies an HSYNC1 payload to the clipboard.
-2. "COROS Connection Test": sign in to the official COROS MCP server from the
-   browser, list its tools, and fetch sample data as raw JSON (not saved).
-No other screens yet.
+Current stage: **COROS sync**. One screen, "Sync": COROS connection status,
+last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
+(last 14 days, last 10 workouts) for checking the sync. No other screens yet.
 
 ## Stack
 
@@ -30,23 +27,53 @@ No other screens yet.
 
 ## Code map
 
-- `src/parser.ts` – HSYNC1 parser and `dedupeKey`.
-- `src/importer.ts` – saves a parsed payload to Dexie, skipping duplicates.
+- `src/App.tsx` – the Sync screen and temporary data view.
 - `src/db.ts` – Dexie schema (db "health").
-- `src/summary.ts` – per-type summary and last night's sleep stages.
-- `src/App.tsx` – the screen (Health Sync Test, then the COROS section).
-- `src/coros/pkce.ts` – PKCE helpers and "paste code" parsing.
-- `src/coros/tokens.ts` – COROS sign-in data stored in the `settings` table.
+- `src/coros/allowlist.ts` – the read-only COROS tool allowlist (anything else throws).
+- `src/coros/parsers.ts` – tested parsers for COROS text responses.
+- `src/coros/sync.ts` – the sync (backfill, chunking, upserts, warnings, auto-sync rule).
+- `src/coros/mcp.ts` – MCP calls via `@modelcontextprotocol/sdk` (loaded on demand); enforces the allowlist.
 - `src/coros/oauth.ts` – discovery, client registration, sign-in, token refresh.
-- `src/coros/mcp.ts` – MCP calls via `@modelcontextprotocol/sdk` (loaded on demand).
-- `src/coros/samples.ts` – which COROS tools "Fetch samples" calls, and helpers.
-- `src/coros/CorosSection.tsx`, `src/coros/JsonBox.tsx` – the COROS UI.
+- `src/coros/pkce.ts` – PKCE helpers and "paste code" parsing.
+- `src/coros/tokens.ts` – settings-table helpers (tokens, sync state).
+- `src/coros/RawBox.tsx` – collapsible raw text box with Copy.
+- `src/util/time.ts`, `src/util/units.ts` – dates, and metric → US display conversion.
 - `coros-callback/index.html` + `src/callback.tsx` – OAuth callback page
   (`/phred/coros-callback/`). If it can't find the PKCE data (opened in Safari,
-  separate storage), it shows the code with "Copy code"; the app has a
+  separate storage), it shows the code with "Copy code"; the Sync screen has a
   "Paste code" field to finish sign-in.
 
-## Payload format (HSYNC1, plain text, not JSON)
+## COROS sync
+
+- First sync backfills 90 days; later syncs re-read the last 7 days (late updates).
+  Backfill is marked done only after a fully successful sync.
+- Calls are made one at a time with a 400 ms pause.
+- Date-range tools (querySleepOverview, querySleepHrv, querySportRecords) are
+  called in 7-day chunks (querySleepHrv allows max 7 days). Days-only tools
+  (queryRestingHeartRate, queryStressLevel, queryDailyHealthData) try `days: 90`,
+  then 30, then 7 if COROS refuses.
+- Every response is stored in `corosRaw`. COROS tool errors and unreadable
+  lines become sync warnings (shown on the Sync screen with the raw text);
+  network/sign-in failures stop the sync and are saved as `lastError`.
+- Workouts: one row per labelId, updated on every re-sync. getActivityDetail is
+  called once per workout (until it succeeds). Strength workouts (sportType 402,
+  or a custom code whose name contains "Strength" or that reports Sets) also get
+  queryActivityLapData with the workout's OWN labelId and sportType; its raw
+  response is kept in `workouts.lapRaw`.
+- labelId is stored as text (it is too large for a JS number).
+- Auto-sync when the app opens or comes back to the front, if online and the
+  last successful sync was over 1 hour ago. Offline: fail quietly and show
+  "Offline, last synced X".
+- COROS sleep window times have no offset; they are stored as local
+  "YYYY-MM-DDTHH:mm" (`sleepStartLocal`, `sleepEndLocal`) in the COROS account
+  timezone. Workout start/end come from Unix timestamps and are stored as ISO
+  with offset.
+
+## Shelved: Apple Health Shortcut (HSYNC1)
+
+The Shortcut import was removed from the app (see PR #1 in git history for the
+code). Its tables (`imports`, `healthSamples`) stay in the schema so existing
+data isn't lost. Format, for reference:
 
 ```
 HSYNC1
@@ -75,18 +102,36 @@ Version 1:
 - `dedupeKey = type|start|end|value|source`. Pasting the same payload twice adds 0 new rows.
 Version 2 adds:
 - `settings`: key, value (key/value store). COROS keys: `coros.server`,
-  `coros.client`, `coros.pending` (PKCE state + verifier), `coros.tokens`.
-  "Delete all test data" does not touch `settings`.
+  `coros.client`, `coros.pending` (PKCE state + verifier), `coros.tokens`,
+  `coros.sync` (lastSyncAt, lastError, backfillDone, warnings).
+
+Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`):
+- `corosRaw`: ++id, tool, args, fetchedAt, rawText, isError (every response).
+- `sleepNights`: key `date` (wake-up date): sleepScore, asleepMin, periodMin,
+  deep/light/rem/awakePct, awakeMin, awakeCount, sleepStartLocal, sleepEndLocal, napsMin, rawId.
+- `dailyMetrics`: key `date`: rhr (null = "No data"), hrvAvg, hrvStatus
+  (Below/Normal/Above), hrvLow, hrvHigh, hrvBaseline (daily assessment only, no
+  raw HRV points), stress, steps, calories, stressFields, dailyFields (all
+  fields as text).
+- `recoverySnapshots`: ++id, syncedAt, fields, rawText, rawId.
+- `workouts`: key `labelId`: date, sportName, sportType, location, startTs,
+  endTs, start, end, durationSec, distanceKm, sets, avgHr, calories,
+  listFields, isStrength, detailFields, detailRawId, lapRaw, lapRawId.
 
 - Never change a shipped schema version; add a new `db.version(n)` instead.
 
 ## Decisions
 
+- COROS is Phred's primary data source. The Apple Health Shortcut is shelved; weight will be entered manually later.
+- Phred may ONLY call these read-only COROS tools: querySleepOverview, querySleepHrv, queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryDailyHealthData, queryRecoveryStatus, queryTrainingLoadAssessment, querySportRecords, getActivityDetail, queryActivityLapData. Enforced by an allowlist in code (`src/coros/allowlist.ts`): any other tool name throws. Never call write tools.
+- COROS returns mostly human-readable TEXT, not JSON. Always store the raw text response, parse it with tested parsers, and if a line or block can't be parsed, keep the raw text and show a "couldn't read" warning. Never guess a value. (The text often arrives as a JSON string inside "text"; decode it first.)
+- COROS units are metric. Store as received, convert to US for display (miles, mph, min/mile, feet).
+- Sleep and HRV are dated by wake-up day (matches our rule that sleep belongs to the morning it ends).
 - App name is Phred; repo is tjdawgy/phred; URL is https://tjdawgy.github.io/phred/
   (The IndexedDB database keeps the name "health"; the Shortcut is still named "Health Sync Test".)
 - iPhone-only home-screen web app; no backend, accounts, analytics, or third-party scripts. All health data stays on the phone in IndexedDB (Dexie, versioned schema).
 - Public repo, deployed to GitHub Pages via GitHub Actions. Never commit data or API keys; keys get entered in app Settings and stored on device.
-- Apple Health is READ-ONLY: the app only pulls data from it (sleep, workouts, heart rate, weight) via the sync Shortcut. Nothing is ever written to Apple Health, and Siri is not used. Water, caffeine, food, check-ins, and supplements are logged directly in the app. Shortcut → app transfer is by clipboard, using the HSYNC1 format. Imports are idempotent via dedupeKey; raw import text is kept.
+- Apple Health is READ-ONLY and nothing is ever written to it; Siri is not used. (The Shortcut import is shelved, see above.) Water, caffeine, food, check-ins, and supplements are logged directly in the app.
 - Backup = a dated JSON file the user saves via the share sheet ("Save to Files"); restore = pick that file. Never write data anywhere else.
 - US units (lb, fl oz, °F); nutrients in USDA units (g, mg, µg). ISO 8601 timestamps with offset; a day starts at local midnight; sleep belongs to the morning it ends.
 - Every record stores its source (blank → "unknown").
@@ -98,8 +143,7 @@ Version 2 adds:
   PKCE S256; scopes `openid mcp.tools offline_access`. Access tokens last 30 days,
   refresh tokens 180 days (rotated). Tool names: see the official guide
   https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md
-  (e.g. querySleepOverview, queryRestingHeartRate, querySleepHrv, querySportRecords,
-  getActivityDetail, queryActivityLapData). Dates are yyyyMMdd in the COROS account
+  Dates are yyyyMMdd in the COROS account
   timezone; sleep dates are wake-up dates. No client secret; nothing secret in the repo.
 - One feature per change; keep it simple and readable.
 
@@ -109,4 +153,3 @@ Version 2 adds:
   iOS home-screen apps. Use in-page confirms.
 - `navigator.clipboard.readText()` must be called directly inside the tap handler.
 - Respect safe areas (`env(safe-area-inset-*)`), tap targets ≥ 44px, inputs ≥ 16px font (prevents zoom), follow light/dark mode.
-- "Most recent night" of sleep = sleep samples ending after 12:00 pm (local) on the day before the latest sleep end.
