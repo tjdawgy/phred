@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { isoWithOffset } from '../util/time';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { DB_VERSION, HealthDB, STORES, type Dose, type SupplementItem, type SupplementLog, type SupplementSchedule, type Taper } from '../db';
@@ -12,8 +13,10 @@ import {
   refillItem,
   restoreDeletedItem,
   restoreDoseLog,
+  restoreDoseLogAt,
   saveItem,
   setDoseLog,
+  setDoseLogTime,
   stopItem,
   takeAll,
   undoTakeAll,
@@ -368,6 +371,37 @@ describe('on hand and refills', () => {
     expect(await hasManualData(db)).toBe(false);
     await setDoseLog(db, '2026-12-16', id, { id: 'a', amount: 1 }, 'taken');
     expect(await hasManualData(db)).toBe(true); // supplement logs count for the backup reminder
+  });
+
+  it('editing a log time changes only `at` (status, amount and on hand stay)', async () => {
+    const db = new HealthDB(`supp-${Math.random()}`);
+    const { id: _id, ...rest } = item(0, 'Fish oil', { onHand: 10 });
+    const id = await saveItem(db, rest, { effectiveFrom: '2026-12-01', doses: [dose('a', { amount: 2 })], taper: null });
+    await setDoseLog(db, '2026-12-15', id, { id: 'a', amount: 2 }, 'taken', new Date(2026, 11, 16, 9, 30));
+    expect((await db.supplementItems.get(id))!.onHand).toBe(8);
+    const tappedAt = (await db.supplementLogs.toArray())[0].at;
+    expect(tappedAt).toBe(isoWithOffset(new Date(2026, 11, 16, 9, 30))); // default = when it was tapped
+
+    const old = await setDoseLogTime(db, '2026-12-15', id, 'a', '07:45');
+    expect(old).toBe(tappedAt);
+    const [log] = await db.supplementLogs.toArray();
+    expect(log.at).toBe(isoWithOffset(new Date(2026, 11, 15, 7, 45))); // on the log's own date
+    expect(log.status).toBe('taken');
+    expect(log.amount).toBe(2);
+    expect(log.date).toBe('2026-12-15');
+    expect(await db.supplementLogs.count()).toBe(1);
+    expect((await db.supplementItems.get(id))!.onHand).toBe(8);
+
+    await restoreDoseLogAt(db, '2026-12-15', id, 'a', old!); // Undo
+    expect((await db.supplementLogs.toArray())[0].at).toBe(tappedAt);
+
+    // Skipped doses too; bad times and missing logs change nothing.
+    await setDoseLog(db, '2026-12-15', id, { id: 'a', amount: 2 }, 'skipped');
+    expect(await setDoseLogTime(db, '2026-12-15', id, 'a', '21:05')).not.toBeNull();
+    expect((await db.supplementLogs.toArray())[0].at).toBe(isoWithOffset(new Date(2026, 11, 15, 21, 5)));
+    expect(await setDoseLogTime(db, '2026-12-15', id, 'a', 'nope')).toBeNull();
+    expect(await setDoseLogTime(db, '2026-12-14', id, 'a', '08:00')).toBeNull();
+    expect((await db.supplementItems.get(id))!.onHand).toBe(10);
   });
 
   it('uncounted items are left alone', async () => {

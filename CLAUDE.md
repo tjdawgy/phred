@@ -26,20 +26,21 @@ sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weig
 `#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
 Screens:
 - **Today** (tab, `#/today`): greeting + date, gear → Settings, "Synced 5m ago",
-  the backup reminder banner (see Backup & restore), Readiness, a check-in prompt
+  the backup reminder banner (see Backup & restore), Readiness, the Water and Caffeine
+  tiles side by side (amount / goal, bar, "+ Add"), a check-in prompt
   card while one is due (otherwise a slim status row, e.g. "Morning ✓ · Night opens
   6 PM", → Check-ins), a full-width Supplements tile ("4 of 9 taken" + the next
   group due; hidden until an item exists), a full-width Food tile ("1,420 kcal" ·
-  "88 g carbs · 21 g fiber", carbs amber when over the day limit), then a 2-column grid of small tiles: Water and Caffeine
-  (amount / goal, bar, "+ Add"), Sleep (asleep + score), Weight (trend + weekly
-  rate), Activity (steps + exercise min), Last workout (one line). Each tile
-  opens its tab. No sparklines or long lists.
+  "88 g carbs · 21 g fiber", carbs amber when over the day limit), then a 2-column
+  grid of four small tiles (no lone half-width tile): Sleep (asleep + score), Weight
+  (trend + weekly rate), Activity (steps + exercise min), Last workout (one line).
+  Each tile opens its tab. No sparklines or long lists.
 - **Food** (tab): the Today totals card (calories, protein, fat, carbs bar vs the day
   limit, fiber bar vs the fiber goal; tap to expand sat fat, sugars, added sugars, sodium;
   with the eating window on: "Window 10:30–6:30 · open, 3h 12m left" / "opens in 45m" /
-  "closed" and last night's fast), then Breakfast / Lunch / Dinner / Snack sections
-  (entries, "32 / 50 g carbs" amber when over, "+ Add"; entries outside the window get an
-  amber "outside window" tag), then the full Water and Caffeine cards, then "Food library".
+  "closed" and last night's fast), then the full Water and Caffeine cards, then
+  Breakfast / Lunch / Dinner / Snack sections (entries, "32 / 50 g carbs" amber when over,
+  "+ Add"; entries outside the window get an amber "outside window" tag), then "Food library".
 - **Add food** (`#/food/add[/<meal>]`): one search box. Empty: Recent (logged or just
   created) and Most used. Typing: Your foods first, then USDA "Whole foods" (Foundation,
   SR Legacy) and "Branded" (debounced). No key / offline / USDA error: your foods only,
@@ -57,7 +58,8 @@ Screens:
   (‹ date ›, past days only), then today's doses grouped by label in time order
   (Taken / Skip, tap again to undo; "Take all" per group; amber when its time has
   passed and a dose isn't logged; past days show "Missed"); each row shows its
-  ingredients on one muted line and the boron warning. "Items" → the list.
+  ingredients on one muted line and the boron warning; a Taken or Skipped dose shows
+  "Taken 8:12 AM · Edit time" (tap → time field, Save / Cancel; Undo toast). "Items" → the list.
 - **Supplements & meds** (`#/supplements/items`): active, upcoming ("Starts Feb 15"),
   stopped; each with its label (strength, or the ingredients), 7- and 30-day adherence,
   the boron warning; "+ Add item".
@@ -345,6 +347,9 @@ The decisions are D41–D45 (see Decisions). Details:
   tapers and replacement included). "Refill or stop?" at on hand ≤ 0; a refill alert
   when days left ≤ the item's alert days.
 - Today tile: taken / total counts only due, non-as-needed doses.
+- Log time: `at` defaults to when Taken/Skip was tapped. "Edit time" (`setDoseLogTime`)
+  sets it to that clock time on the log's own date; only `at` changes (status, amount and
+  on hand stay). Undo puts the old `at` back (`restoreDoseLogAt`).
 
 ## Ingredients (D47)
 
@@ -381,9 +386,14 @@ The decision is D48 (see Decisions). Details:
   first amount/unit as printed is used; other amounts on the line become a note
   ("also 5,000 IU on the label"). Only the name before any "(" counts (a blend listing
   "(… Caffeine)" is not caffeine), except "Vitamin K (as MK-7)" → K2. A name alone on a
-  line takes the amount on the next line. Ignored: %DV, "Daily Value", "Amount Per
+  line takes the amount on the next line. Menaquinone or MK-7/MK-4 (also OCR "MK=7", "MK 7")
+  forces vitamin_k2, even when OCR reads the subscript as "Vitamin K3" or "Vitamin K 2"
+  (an explicit "K1" stays K1). Continuation lines (no amount, starting with "(" or "from"
+  (OCR "fom"), or closing a ")" they never opened) are joined to the line above
+  (`joinContinuations`), so they help matching and never show as Not recognized. Ignored: %DV, "Daily Value", "Amount Per
   Serving", "Servings Per Container", footnotes (`*`, `†`), and everything after "Other
-  ingredients" / "Suggested use" / "Warning" … until the next "Supplement Facts".
+  ingredients" / "Suggested use" / "Warning" … until the next "Supplement Facts"; a line with
+  no amount containing "not established" (the DV footnote, however OCR mangles its start).
   OCR fixes: O/o → 0 and l/I → 1 inside numbers, "meg"/"rncg"/"mcq"/"µg" → mcg,
   "rng"/"mq" → mg, "lU"/"1U" → IU, glued units ("125mcg"); a row with a fix, or from a
   line with OCR confidence < 70 (`LOW_CONFIDENCE`), is amber ("Check"). "10 billion CFU"
@@ -842,7 +852,7 @@ Version 10 adds (migration in `src/migrations.ts` adds the food and eating-windo
 - D50 Food logs: date, time, meal (Breakfast / Lunch / Dinner / Snack, defaulted from the time, editable), food, amount + portion, grams when known, and a nutrient snapshot (editing a library food never rewrites past days). Edit/delete with Undo.
 - D51 Food targets (versioned goals): carbs ≤50 g per meal and ≤150 g per day, fiber 35 g, all editable. Calories, protein, fat, saturated fat, sugars, added sugars, sodium shown without targets. Over a limit = amber, never coral.
 - D52 Eating window (optional, off by default): versioned goal with on/off dates and times (default 10:30 AM–6:30 PM when turned on). Shows open/closed and time left, flags entries outside it, and overnight fasting hours (last entry → first entry).
-- D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, check-in when due, small tiles; Water and Caffeine keep '+ Add' there). Food = water, caffeine, later food. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, later labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
+- D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, later labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)
 

@@ -10,7 +10,9 @@ import {
   refillItem,
   repeatTaperWeek,
   restoreDoseLog,
+  restoreDoseLogAt,
   setDoseLog,
+  setDoseLogTime,
   stopItem,
   takeAll,
   undoTakeAll,
@@ -38,6 +40,7 @@ import {
 } from '../supplements/supplements';
 import { BORON_WARNING, hasBoron, ingredientsLine } from '../supplements/ingredients';
 import { useToast } from '../ui/Toast';
+import { clock12 } from '../logging/day';
 import { ChevronLeft, ChevronRight } from '../ui/icons';
 import { isoDate } from '../util/time';
 import { nowHHMM, positive } from './logParts';
@@ -159,14 +162,29 @@ function GroupCard({ g, date, late }: { g: DoseGroup; date: string; late: boolea
   );
 }
 
+/** "HH:mm" (24 h) of an ISO time, for a time input. */
+const hhmmOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
 function DoseRowView({ r, date }: { r: DoseRow; date: string }) {
   const toast = useToast();
+  const [editTime, setEditTime] = useState<string | null>(null);
   const set = async (status: 'taken' | 'skipped') => {
+    setEditTime(null);
     const next = r.status === status ? null : status; // tap again to undo
     const before = await setDoseLog(db, date, r.item.id!, r.dose, next);
     const what = next === 'taken' ? 'Taken' : next === 'skipped' ? 'Skipped' : 'Cleared';
     toast(`${r.item.name}: ${what}`, () => restoreDoseLog(db, date, r.item.id!, r.dose.id, before));
   };
+  const saveTime = async () => {
+    if (!editTime) return;
+    const old = await setDoseLogTime(db, date, r.item.id!, r.dose.id, editTime);
+    setEditTime(null);
+    if (old) toast(`${r.item.name}: time changed`, () => restoreDoseLogAt(db, date, r.item.id!, r.dose.id, old));
+  };
+  const log = r.log && (r.status === 'taken' || r.status === 'skipped') ? r.log : null;
   return (
     <li className="dose-row">
       <div className="dose-main">
@@ -178,6 +196,11 @@ function DoseRowView({ r, date }: { r: DoseRow; date: string }) {
         </span>
         {(r.item.ingredients ?? []).length > 0 && <span className="muted small-text one-line ingredients-line">{ingredientsLine(r.item.ingredients)}</span>}
         {hasBoron(r.item.ingredients) && <span className="small-text one-line boron-text">{BORON_WARNING}</span>}
+        {log && editTime == null && (
+          <button className="text-link dose-time" onClick={() => setEditTime(hhmmOf(log.at))} aria-label="Change time">
+            {log.status === 'taken' ? 'Taken' : 'Skipped'} {clock12(log.at)} · Edit time
+          </button>
+        )}
       </div>
       <div className="dose-actions">
         <button className={`pill${r.status === 'taken' ? ' on' : ''}`} aria-pressed={r.status === 'taken'} onClick={() => set('taken')}>
@@ -187,6 +210,17 @@ function DoseRowView({ r, date }: { r: DoseRow; date: string }) {
           {r.status === 'skipped' ? 'Skipped' : 'Skip'}
         </button>
       </div>
+      {log && editTime != null && (
+        <div className="dose-time-edit">
+          <input className="text" type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} aria-label="Time" />
+          <button className="button primary small" disabled={!editTime} onClick={saveTime}>
+            Save
+          </button>
+          <button className="button secondary small" onClick={() => setEditTime(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
     </li>
   );
 }

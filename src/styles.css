@@ -1270,11 +1270,29 @@ textarea.text.note {
   gap: var(--space-3);
   padding: var(--space-2) 0;
 }
+.dose-row {
+  flex-wrap: wrap;
+}
+.dose-time {
+  align-self: flex-start;
+  text-align: left;
+}
+.dose-time-edit {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dose-time-edit input {
+  flex: 1;
+  min-width: 0;
+}
 .dose-row + .dose-row {
   border-top: 1px solid var(--c-border);
 }
 .dose-main {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
 }

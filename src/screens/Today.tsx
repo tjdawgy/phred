@@ -1,7 +1,7 @@
 // Today tab (D46): a compact snapshot. Greeting, sync status, gear → Settings,
-// the backup banner, Readiness, a check-in prompt when due (else a slim status
-// row), the Supplements and Food tiles (full width), then small tiles
-// that open their tabs (Water and Caffeine keep "+ Add").
+// the backup banner, Readiness, the Water and Caffeine tiles (side by side, with
+// "+ Add"), a check-in prompt when due (else a slim status row), the Supplements
+// and Food tiles (full width), then small tiles that open their tabs.
 import { useState, type ReactNode } from 'react';
 import { agoShort, type SyncController } from '../coros/useSync';
 import { CheckinPrompts } from './Checkins';
@@ -62,11 +62,13 @@ function Cards({ data, version }: { data: TodayData; version: number }) {
         date={today.date}
         needsCheckin={checkinAdjustment(data.morning?.answers) == null}
       />
+      <div className="tile-grid">
+        <LogCards version={version} tiles />
+      </div>
       <CheckinPrompts version={version} />
       <SupplementsTile version={version} />
       <FoodTile version={version} />
       <div className="tile-grid">
-        <LogCards version={version} tiles />
         <SleepTile data={data} />
         <WeightTile version={version} />
         <ActivityTile data={data} />

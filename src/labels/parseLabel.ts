@@ -174,7 +174,7 @@ export const perUnit = (amount: number, servingCount: number) => (servingCount >
  * `unrecognized`.
  */
 export function parseLabel(input: string | TextLine[]): ParsedLabel {
-  const lines: TextLine[] = typeof input === 'string' ? input.split(/\r\n|\r|\n/).map((text) => ({ text })) : input;
+  const lines = joinContinuations(typeof input === 'string' ? input.split(/\r\n|\r|\n/).map((text) => ({ text })) : input);
   const rows: ProposedRow[] = [];
   const unrecognized: string[] = [];
   let serving: ServingSize | null = null;
@@ -212,8 +212,9 @@ export function parseLabel(input: string | TextLine[]): ParsedLabel {
     if (!/[a-z0-9]/i.test(text)) continue; // only symbols
 
     const amounts = amountsIn(text);
+    if (amounts.length === 0 && NOT_ESTABLISHED.test(lower)) continue; // "† Daily Value not established", OCR-mangled
     if (amounts.length === 0) {
-      const m = nameIn(text);
+      const m = nameIn(text, text);
       if (m) {
         flushPending();
         pending = { key: m.key, raw, low };
@@ -228,7 +229,7 @@ export function parseLabel(input: string | TextLine[]): ParsedLabel {
     for (let i = 0; i < amounts.length; i++) {
       const a = amounts[i];
       const before = text.slice(i === 0 ? 0 : amounts[i - 1].end, a.start);
-      const named = nameIn(before);
+      const named = nameIn(before, text);
       if (named) {
         if (i === 0) flushPending();
         current = row(named.key, a, raw, low);
@@ -248,7 +249,7 @@ export function parseLabel(input: string | TextLine[]): ParsedLabel {
       // A different nutrient named after the last amount, with no amount of its own:
       // it takes the amount on the next line.
       const after = text.slice(amounts[amounts.length - 1].end);
-      const m = nameIn(after);
+      const m = nameIn(after, text);
       if (m && m.key !== current?.key) pending = { key: m.key, raw: after.trim(), low };
     }
   }
@@ -261,14 +262,51 @@ export function parseLabel(input: string | TextLine[]): ParsedLabel {
  * listing "(… Caffeine)" isn't read as caffeine; the parenthesis only refines
  * a plain "Vitamin K" to K2 when it says MK-7 / menaquinone.
  */
-function nameIn(segment: string): { key: string } | null {
+function nameIn(segment: string, line: string): { key: string } | null {
   const p = segment.indexOf('(');
   const head = p >= 0 ? segment.slice(0, p) : segment;
   if (!hasLetters(head)) return null;
+  // MK-7 / menaquinone is always K2, even when OCR misreads the subscript
+  // ("Vitamin K3 (as Menaquinone-7)", "Vitamin K 2", "MK=7").
+  if (MK.test(head)) return { key: 'vitamin_k2' };
+  // (A label's own "K1" stays K1, so "Vitamin K1 … Vitamin K2 (as MK-7)" on one line keeps both.)
+  if (VITAMIN_K.test(head) && !/k\s*1\b/i.test(head) && (MK.test(segment) || MK.test(line) || /k\s+2\b/i.test(head))) return { key: 'vitamin_k2' };
   const h = matchNutrient(head);
   if (!h) return null;
   if (h.key === 'vitamin_k1' && /^vit(amin)? k$/.test(h.alias) && p >= 0 && matchNutrient(segment.slice(p))?.key === 'vitamin_k2') return { key: 'vitamin_k2' };
   return h;
+}
+
+/** Menaquinone or MK-7 / MK-4, with OCR variants ("MK=7", "MK 7", "MK_7"). */
+const MK = /menaquinone|\bmk\s*[-=_.:]?\s*[47]\b/i;
+/** "Vitamin K", "Vitamin K3", "Vitamin K 2", "Vit K1". */
+const VITAMIN_K = /\bvit(?:amin)?\.?\s*k(?:\s*\d)?\b/i;
+/** The "† Daily Value (DV) not established" footnote, however OCR spells the start. */
+const NOT_ESTABLISHED = /\bnot\s+estab/;
+
+/**
+ * Joins continuation lines onto the line above (for matching, never shown as
+ * "Not recognized"): a line with no amount that starts with "(" or "from"
+ * (OCR: "fom", "frorn"), or that closes a parenthesis it never opened
+ * ("MK=7 from Chickpea)" whose "(" OCR lost).
+ */
+export function joinContinuations(lines: TextLine[]): TextLine[] {
+  const out: TextLine[] = [];
+  for (const line of lines) {
+    const raw = line.text.replace(/\s+/g, ' ').trim();
+    const prev = out[out.length - 1];
+    if (raw && prev && isContinuation(raw)) {
+      const conf = [prev.confidence, line.confidence].filter((c): c is number => c != null);
+      out[out.length - 1] = { text: `${prev.text} ${raw}`, confidence: conf.length ? Math.min(...conf) : prev.confidence };
+    } else if (raw) out.push({ text: raw, confidence: line.confidence });
+  }
+  return out;
+}
+
+function isContinuation(raw: string): boolean {
+  const { text } = clean(raw);
+  if (amountsIn(text).length > 0) return false;
+  return /^\(/.test(text) || /^(from|fom|frorn|frm|frem)\b/i.test(text) || /^[^(]*\)/.test(text);
 }
 
 function row(key: string, a: Amount, source: string, low: boolean): ProposedRow {
