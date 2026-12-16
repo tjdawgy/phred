@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { backLabel, goBack, goTab, hrefFor, launchRoute, navigate, parseHash, tapTab, TABS, type Route } from '../router';
+
+/** A tiny browser: location.hash + a history stack (enough for the router). */
+function fakeBrowser(startHash: string, startState: unknown = null) {
+  const stack: { hash: string; state: unknown }[] = [{ hash: startHash, state: startState }];
+  let i = 0;
+  const location = {
+    get hash() {
+      return stack[i].hash;
+    },
+  };
+  const set = (url: string) => url.replace(/^[^#]*/, '');
+  const history = {
+    get state() {
+      return stack[i].state;
+    },
+    pushState(state: unknown, _t: string, url: string) {
+      stack.splice(i + 1);
+      stack.push({ hash: set(url), state });
+      i++;
+    },
+    replaceState(state: unknown, _t: string, url: string) {
+      stack[i] = { hash: set(url), state };
+    },
+    back() {
+      if (i > 0) i--;
+    },
+  };
+  const window = { dispatchEvent: vi.fn(), scrollTo: vi.fn() };
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('history', history);
+  vi.stubGlobal('window', window);
+  return { stack, window, index: () => i };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('tab routes', () => {
+  it('each tab root has its own address', () => {
+    for (const tab of TABS) {
+      expect(hrefFor({ tab })).toBe(`#/${tab}`);
+      expect(parseHash(`#/${tab}`)).toEqual({ tab });
+    }
+  });
+
+  it('sub-pages live under a tab', () => {
+    const cases: [string, Route][] = [
+      ['#/health/weight', { tab: 'health', page: { name: 'weight' } }],
+      ['#/health/checkins', { tab: 'health', page: { name: 'checkins' } }],
+      ['#/health/checkin/night/2026-12-15', { tab: 'health', page: { name: 'checkin', kind: 'night', date: '2026-12-15' } }],
+      ['#/today/checkin/morning', { tab: 'today', page: { name: 'checkin', kind: 'morning' } }],
+      ['#/food/water', { tab: 'food', page: { name: 'water' } }],
+      ['#/food/goals', { tab: 'food', page: { name: 'goals' } }],
+      ['#/training/workout/476123456789012345', { tab: 'training', page: { name: 'workout', id: '476123456789012345' } }],
+      ['#/today/settings', { tab: 'today', page: { name: 'settings' } }],
+    ];
+    for (const [hash, route] of cases) {
+      expect(parseHash(hash)).toEqual(route);
+      expect(hrefFor(route)).toBe(hash);
+    }
+  });
+
+  it('an unknown sub-page shows the tab top; an unknown path shows Today', () => {
+    expect(parseHash('#/food/nope')).toEqual({ tab: 'food' });
+    expect(parseHash('#/nope/water')).toEqual({ tab: 'today' });
+  });
+
+  it('old routes still work (mapped to their home tab)', () => {
+    expect(parseHash('#/')).toEqual({ tab: 'today' });
+    expect(parseHash('#/settings')).toEqual({ tab: 'today', page: { name: 'settings' } });
+    expect(parseHash('#/goals')).toEqual({ tab: 'today', page: { name: 'goals' } });
+    expect(parseHash('#/water')).toEqual({ tab: 'food', page: { name: 'water' } });
+    expect(parseHash('#/caffeine')).toEqual({ tab: 'food', page: { name: 'caffeine' } });
+    expect(parseHash('#/weight')).toEqual({ tab: 'health', page: { name: 'weight' } });
+    expect(parseHash('#/checkins')).toEqual({ tab: 'health', page: { name: 'checkins' } });
+    expect(parseHash('#/checkin/morning/2026-12-16')).toEqual({ tab: 'health', page: { name: 'checkin', kind: 'morning', date: '2026-12-16' } });
+    expect(parseHash('#/workout/42')).toEqual({ tab: 'training', page: { name: 'workout', id: '42' } });
+  });
+});
+
+describe('launch', () => {
+  it('a plain launch opens Today', () => {
+    expect(launchRoute('', null)).toEqual({ route: { tab: 'today' }, href: '#/today' });
+    expect(launchRoute('#/', null).href).toBe('#/today');
+  });
+
+  it('a deep link opens its tab', () => {
+    expect(launchRoute('#/supplements', null).href).toBe('#/supplements');
+    expect(launchRoute('#/health/weight', null).href).toBe('#/health/weight');
+    expect(launchRoute('#/settings', null).href).toBe('#/today/settings'); // COROS sign-in page link
+  });
+
+  it('a page the app navigated to itself (reload / relaunch) opens Today', () => {
+    expect(launchRoute('#/health/weight', { phred: true, backLabel: 'Health' }).href).toBe('#/today');
+  });
+});
+
+describe('navigation', () => {
+  beforeEach(() => fakeBrowser('#/today'));
+
+  it('a sub-page opens in the current tab; back returns', () => {
+    goTab('food');
+    navigate({ name: 'water' });
+    expect(location.hash).toBe('#/food/water');
+    expect(backLabel()).toBe('Food');
+    navigate({ name: 'goals' });
+    expect(location.hash).toBe('#/food/goals');
+    expect(backLabel()).toBe('Water');
+    goBack();
+    expect(location.hash).toBe('#/food/water');
+  });
+
+  it('tapping another tab opens its top page', () => {
+    navigate({ name: 'settings' });
+    expect(tapTab('health')).toBe('switch');
+    expect(location.hash).toBe('#/health');
+  });
+
+  it('tapping the active tab on a sub-page returns to its top page', () => {
+    goTab('health');
+    navigate({ name: 'weight' });
+    expect(tapTab('health')).toBe('top');
+    expect(location.hash).toBe('#/health');
+  });
+
+  it('tapping the active tab on its top page scrolls to the top', () => {
+    goTab('training');
+    expect(tapTab('training')).toBe('scroll');
+    expect(location.hash).toBe('#/training');
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+  });
+});
+
+describe('back from a deep link', () => {
+  it("goes to the tab's top page", () => {
+    fakeBrowser('#/health/weight');
+    expect(backLabel()).toBe('Health');
+    goBack();
+    expect(location.hash).toBe('#/health');
+  });
+});

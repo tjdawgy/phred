@@ -16,11 +16,24 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Screens:
-- **Today** (home, `#/`): greeting + date, gear → Settings, "Synced 5m ago",
-  the backup reminder banner (see Backup & restore), then cards: Readiness,
-  check-in cards (Morning / Night prompt or one-line summary, and a "Check-ins" row),
-  Water + Caffeine (side by side), Sleep, Weight, Heart, Activity, Last workout.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs**.
+A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
+Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
+sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
+`#/food/water`, `#/today/settings`, `#/food/goals`). Old routes (`#/`, `#/water`,
+`#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
+Screens:
+- **Today** (tab, `#/today`): greeting + date, gear → Settings, "Synced 5m ago",
+  the backup reminder banner (see Backup & restore), Readiness, a check-in prompt
+  card while one is due, then a 2-column grid of small tiles: Water and Caffeine
+  (amount / goal, bar, "+ Add"), Sleep (asleep + score), Weight (trend + weekly
+  rate), Activity (steps + exercise min), Last workout (one line). Each tile
+  opens its tab. No sparklines or long lists.
+- **Food** (tab): the full Water and Caffeine cards (→ their screens), "Food logging coming later."
+- **Supplements** (tab): empty state "Supplements and meds are coming next."
+- **Training** (tab): Activity, Last workout, the last 10 workouts (→ workout detail).
+- **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
+  one-line summaries of today's done check-ins, and the "Check-ins" row (→ list).
 - **Check-ins** (`#/checkins`): "Morning check-in" / "Night check-in" buttons and
   the last 14 days (Morning and Night per date; tap to edit, or "Add").
 - **Check-in** (`#/checkin/morning` or `#/checkin/night`, optional `/YYYY-MM-DD`;
@@ -35,8 +48,8 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Scree
 - **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
 - **Settings** (`#/settings`): link to Goals, "Check-in tags" (rename / hide), COROS connection status, last sync, "Sync now",
   Connect/Disconnect, warnings, "Backup & restore" (Back up now, Export CSV,
-  Restore from backup, "Last backup: …"), plus the temporary data view (last 14 days,
-  last 10 workouts) for checking the sync.
+  Restore from backup, "Last backup: …"), plus the 14-day diagnostics table
+  for checking the sync. (The workouts list moved to Training.)
 - **Workout detail** (`#/workout/<labelId>`): summary, and for strength the set
   list and raw lap data.
 
@@ -44,9 +57,15 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Scree
 
 - Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa (D4, D5, D6).
 - Vitest unit tests: `npm test`. Build: `npm run build`.
-- Routing (D30): hash routes (`src/router.ts`), each screen change is a real history
-  entry (pushState) so back works; screens also have a visible Back button
-  (iOS home-screen apps have no reliable back swipe).
+- Routing (D30, D46): hash routes (`src/router.ts`), route = `{ tab, page? }`.
+  Each screen change is a real history entry (pushState) so back works; sub-pages
+  have a visible ‹ Back button named after the screen it returns to (iOS
+  home-screen apps have no reliable back swipe). Back from a deep link goes to
+  the tab's top page. Launch (`initRoute` in `main.tsx`): every launch opens Today,
+  except an explicit deep link (a hash with no Phred history state; an address the
+  app itself navigated to, e.g. after an iOS reload or an update, is not one).
+  Tapping the active tab: from a sub-page → its top page; on the top page →
+  scroll to the top.
 - App icon: the owner's artwork is `assets/icon-original.png` (white "P" with a
   heartbeat line on black). `npm run icons` (Python + Pillow) turns it into the
   PNGs in `public/` on a solid square of the theme's `bg` color (read from `src/theme.ts`); iOS rounds the corners itself.
@@ -56,23 +75,28 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Scree
 
 ## Code map
 
-- `src/App.tsx` – picks the screen for the current route; owns the shared sync state.
+- `src/App.tsx` – picks the screen for the current route, renders the tab bar; owns the shared sync state.
 - `src/theme.ts` – the design system tokens (see "Design system").
-- `src/router.ts` – hash routing, `navigate()`, `goBack()`.
+- `src/router.ts` – hash routing with tabs: `navigate(page)` (sub-page in the current
+  tab), `goTab()`, `tapTab()`, `goBack()`, `backLabel()`, `launchRoute()`/`initRoute()`.
+  Tested in `router.test.ts`.
 - `src/readiness.ts` – Readiness v1 watch score + v1.1 check-in adjustment
   (tested in `readiness.test.ts` and `checkins.test.ts`).
 - `src/goals.ts` – goal versions: first-run values, `goalOn()`, water goal
   (fixed/ramp + active bonus), `ensureGoals`, `saveGoal`, `useGoals`.
 - `src/migrations.ts` – data-moving database upgrades (v5: drinks library, goals; v6: starter tags).
 - `src/today/model.ts` – loads Today's data from Dexie; sparkline series, labels.
-- `src/screens/Today.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
+- `src/screens/Today.tsx` (Readiness + tiles), `Food.tsx`, `Supplements.tsx`,
+  `Training.tsx` (Activity, Last workout, workouts list), `Health.tsx` (Sleep, Heart
+  cards), `TabBar.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
+- `src/today/useTodayData.ts` – loads `loadToday` data; reloads on sync, goal or check-in changes.
 - `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG, no chart library.
 - `src/logging/` – water & caffeine: `day.ts` (local-day helpers),
   `caffeine.ts` (totals, late flag, bedtime estimate), `store.ts` (Add-form
   parsing, recent chips, prefill/autocomplete, Dexie reads/writes, drinks
   library, change events), `summary.ts` (per-day summaries vs goals),
   `useLogs.ts` (loads it all). Tested in `logging.test.ts`.
-- `src/screens/LogCards.tsx` (Today cards), `AddSheets.tsx` ("+ Add" bottom
+- `src/screens/LogCards.tsx` (Water/Caffeine cards: Today tiles → Food tab; Food → detail screens), `AddSheets.tsx` ("+ Add" bottom
   sheets), `WaterDetail.tsx`, `CaffeineDetail.tsx`, `Goals.tsx`,
   `logParts.tsx` (shared rows/forms, "Edit goal" link).
 - `src/ui/Toast.tsx` – toast with "Undo" (5 s), shown after every add or delete.
@@ -81,14 +105,14 @@ Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight**. Scree
   late-caffeine suggestion (`hadLateCaffeine`), summary line.
   `src/checkins/store.ts` – Dexie reads/writes (save = replace), tags (add,
   rename, hide, `ensureTags`), change event. Tested in `checkins.test.ts`.
-- `src/screens/CheckinScreen.tsx` (one check-in), `Checkins.tsx` (Today cards +
-  the 14-day list), `TagsSection.tsx` (Settings).
+- `src/screens/CheckinScreen.tsx` (one check-in), `Checkins.tsx` (Today prompt cards,
+  Health summaries + row, the 14-day list), `TagsSection.tsx` (Settings).
 - `src/backup/backup.ts` – backup file (create, validate, migrate older
   versions, preview, restore in one transaction), reminder rule.
 - `src/weight/weight.ts` – weight math (pure): entry checks, trend, weekly rate,
   amber rule, goal defaults/progress. `src/weight/store.ts` – Dexie reads/writes
   (one per date, replace), change event, `useWeights`. Tested in `weight.test.ts`.
-- `src/screens/Weight.tsx` – Today's Weight card, the Weight screen, the
+- `src/screens/Weight.tsx` – Today's Weight tile, Health's Weight card, the Weight screen, the
   add/edit sheet, the weight sparkline (trend line + scale dots).
 - `src/backup/csv.ts` – the CSV exports. `src/backup/share.ts` – iOS share
   sheet with files. `src/backup/useBackup.ts` – last backup date, Back up / Export
@@ -132,8 +156,10 @@ color; `scripts/make-icons.py` reads `bg` for the icon.
 - Sparklines (D28): thin accent line, last point highlighted, gaps for missing or
   not-worn days. Hand-drawn SVG only.
 
-## Today screen (D30)
+## Today, Health and Training cards (D30, D46)
 
+Today shows Readiness, the check-in prompt and the small tiles; the full cards
+below live on Health (Sleep, Heart, Weight) and Training (Activity, Last workout).
 - "Today" = today's wake-up date (sleep and HRV for last night are dated today).
 - Sleep card: hours asleep vs the Goals sleep target (progress bar), sleep score,
   bedtime → wake time, 7-night sparkline of hours asleep. If last night is not
@@ -192,9 +218,9 @@ The decisions are D34, D36 and D37 (see Decisions). Details:
   30 seconds.
 - One check-in per kind per date; editing replaces it (createdAt kept). The
   before-4 AM rule is `checkinDateFor`; morning check-ins never shift.
-- Today: a prompt card while one is due and not done; once done, a one-line
-  summary ("Morning ✓ Rested Good · …") that opens it for editing. A
-  "Check-ins" row opens either check-in, and any of the last 14 days, any time.
+- Today: a prompt card while one is due and not done. Health: once done, a
+  one-line summary ("Morning ✓ Rested Good · …") that opens it for editing, and a
+  "Check-ins" row that opens either check-in, and any of the last 14 days, any time.
 - Tags: the starter set is seeded once (migration v6 for existing data,
   `ensureTags` on a fresh install); "late caffeine" has the fixed id
   `late-caffeine`. Rename refuses duplicate names. Renaming and hiding are in
@@ -222,7 +248,8 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
   between the weigh-ins around it, carried forward after the last, none before
   the first (`trendOn`). Weekly rate = trendOn(today) − trendOn(today − 7);
   none until there are 7 days of trend ("Weekly rate after 7 days").
-- Today's Weight card (after Sleep): trend (big, one decimal), latest scale
+- Today's Weight tile: trend + weekly rate (opens Health).
+- Health's Weight card: trend (big, one decimal), latest scale
   weight + its date (small), "−0.8 lb/wk" (amber only when losing faster than
   1% of the trend weight a week; exactly 1% isn't amber; gains are never
   colored), "4.2 of 9.6 lb · goal 182.4 lb" + bar (how far the trend has moved
@@ -536,7 +563,7 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
 - D26 Always dark and calm: near-black background, lighter cards, one mint accent, muted green/amber/coral status, system font, tabular numbers, medium density. Theme lives in src/theme.ts.
 - D27 Readiness v1 (watch score) = 40% HRV + 35% RHR + 25% sleep, re-weighted if one part is missing, "Not enough data" if 2+ are missing. HRV z vs COROS baseline/range → clamp(70+30z); RHR d vs median of 30 worn days → clamp(85−7d); sleep = asleep / sleep goal. Labels ≥70 Ready, 50–69 Moderate, <50 Take it easy; reasons shown, weakest first. D35 adds the check-in adjustment.
 - D28 Small trend lines are hand-drawn SVG sparklines. A chart library is chosen only when full charts are needed.
-- D30 Today is the home screen. Gear → Settings. Explicit ‹ Back buttons (the iOS home-screen back swipe is unreliable).
+- D30 Today is the home tab and opens on every launch. Gear on Today → Settings. Sub-pages keep explicit ‹ Back buttons (the iOS home-screen back swipe is unreliable).
 - D31 Starting goal values (the editable, versioned Goals in the app are the source of truth): water 75 oz → 85 (Mon 12-21) → 95 (Mon 12-28), +15 oz on days with ≥45 COROS exercise minutes; caffeine cap 190 mg, late cutoff 2 PM, bedtime estimate with a 5 h half-life labeled an estimate; sleep 7.5 h.
 - D32 Flexibility rule: nothing rigid. Log by tapping "+ Add" and typing the amount; recent chips are optional shortcuts; libraries (drinks) build themselves from what's logged, nothing seeded. Every goal is editable on Settings → Goals and versioned by start date (past days keep their old goal).
 - D33 New Claude Code session for each new feature prompt (CLAUDE.md carries context). Same session only for fixes to what it just built.
@@ -547,6 +574,7 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
 - D38 Weight entry: manual, lb to one decimal, one weigh-in per date (re-entering asks to replace), any date can be added or edited, entries can be deleted. Hint text: "Same time each morning, after the bathroom, before food or drink." Values outside 80–500 lb ask to confirm.
 - D39 Weight trend: gap-aware exponential average, α = 0.25 per day; effective α = 1 − 0.75^(days since the previous entry); first trend = first weight. The trend is the headline number; the day's scale weight is shown smaller. Weekly rate = trend today − trend 7 days ago (interpolate/carry the trend for days without entries). Amber only if losing faster than 1% of body weight per week. Gains are never colored coral.
 - D40 Weight goal: versioned in Settings → Goals like the others. Start weight defaults to the first weigh-in on or after 2026-12-15; target defaults to start × 0.95. Both editable. Until there's a weigh-in, the goal shows "Set after your first weigh-in".
+- D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, check-in when due, small tiles; Water and Caffeine keep '+ Add' there). Food = water, caffeine, later food. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, later labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)
 
@@ -571,4 +599,8 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
 - Don't use `window.confirm` / `window.alert` / `prompt`: they behave badly in
   iOS home-screen apps. Use in-page confirms.
 - `navigator.clipboard.readText()` must be called directly inside the tap handler.
+- The tab bar is fixed at the bottom (height `layout.tabBar` in `src/theme.ts`,
+  `--tab-bar-h`) plus the home-indicator safe area; every `main` pads its bottom
+  by both so content never sits under it. The toast sits just above it; bottom
+  sheets (z-index 20) cover it.
 - Respect safe areas (`env(safe-area-inset-*)`), tap targets ≥ 44px, inputs ≥ 16px font (prevents zoom). Always dark (see Design system).

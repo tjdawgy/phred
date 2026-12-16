@@ -1,11 +1,16 @@
 import { useSync } from './coros/useSync';
-import { useRoute } from './router';
+import { useRoute, type Route } from './router';
 import { CaffeineDetail } from './screens/CaffeineDetail';
 import { CheckinScreen } from './screens/CheckinScreen';
 import { CheckinsScreen } from './screens/Checkins';
+import { Food } from './screens/Food';
 import { Goals } from './screens/Goals';
+import { Health } from './screens/Health';
 import { Settings } from './screens/Settings';
+import { Supplements } from './screens/Supplements';
+import { TabBar } from './screens/TabBar';
 import { Today } from './screens/Today';
+import { Training } from './screens/Training';
 import { WaterDetail } from './screens/WaterDetail';
 import { WeightDetail } from './screens/Weight';
 import { WorkoutDetail } from './screens/WorkoutDetail';
@@ -13,22 +18,30 @@ import { ToastProvider } from './ui/Toast';
 
 export default function App() {
   const sync = useSync(); // shared by every screen; also runs auto-sync
+  const route = useRoute();
   return (
     <ToastProvider>
-      <Screen sync={sync} />
+      <Screen route={route} sync={sync} />
+      <TabBar active={route.tab} />
     </ToastProvider>
   );
 }
 
-function Screen({ sync }: { sync: ReturnType<typeof useSync> }) {
-  const route = useRoute();
-  if (route.name === 'settings') return <Settings s={sync} />;
-  if (route.name === 'goals') return <Goals />;
-  if (route.name === 'checkins') return <CheckinsScreen />;
-  if (route.name === 'checkin') return <CheckinScreen key={`${route.kind}/${route.date ?? ''}`} kind={route.kind} date={route.date} />;
-  if (route.name === 'weight') return <WeightDetail />;
-  if (route.name === 'water') return <WaterDetail version={sync.version} />;
-  if (route.name === 'caffeine') return <CaffeineDetail version={sync.version} />;
-  if (route.name === 'workout') return <WorkoutDetail id={route.id} version={sync.version} />;
-  return <Today s={sync} />;
+function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync> }) {
+  const p = route.page;
+  if (!p) {
+    if (route.tab === 'food') return <Food s={sync} />;
+    if (route.tab === 'supplements') return <Supplements />;
+    if (route.tab === 'training') return <Training s={sync} />;
+    if (route.tab === 'health') return <Health s={sync} />;
+    return <Today s={sync} />;
+  }
+  if (p.name === 'settings') return <Settings s={sync} />;
+  if (p.name === 'goals') return <Goals />;
+  if (p.name === 'checkins') return <CheckinsScreen />;
+  if (p.name === 'checkin') return <CheckinScreen key={`${p.kind}/${p.date ?? ''}`} kind={p.kind} date={p.date} />;
+  if (p.name === 'weight') return <WeightDetail />;
+  if (p.name === 'water') return <WaterDetail version={sync.version} />;
+  if (p.name === 'caffeine') return <CaffeineDetail version={sync.version} />;
+  return <WorkoutDetail id={p.id} version={sync.version} />;
 }

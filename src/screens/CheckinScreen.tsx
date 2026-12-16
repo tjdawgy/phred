@@ -77,7 +77,7 @@ export function CheckinScreen({ kind, date: routeDate }: { kind: CheckinKind; da
 
   return (
     <main className="checkin">
-      <BackBar title={KIND_TITLE[kind]} back="Back" />
+      <BackBar title={KIND_TITLE[kind]} />
       <p className="muted checkin-date">
         {dayLabel(date)}
         {existing ? ' · editing' : ''}

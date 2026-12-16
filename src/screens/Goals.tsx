@@ -29,7 +29,7 @@ export function Goals() {
   const today = isoDate(new Date());
   return (
     <main>
-      <BackBar title="Goals" back="Back" />
+      <BackBar title="Goals" />
       <p className="muted small-text">Saving a goal starts it today. Past days keep the goal they had.</p>
       <WaterGoal goals={goals} today={today} />
       <CaffeineGoal goals={goals} today={today} />

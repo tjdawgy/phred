@@ -23,8 +23,9 @@ main {
   max-width: 600px;
   margin: 0 auto;
   /* Keep content clear of the Dynamic Island and the home bar. */
+  /* The bottom also clears the tab bar, so nothing scrolls under it. */
   padding: calc(env(safe-area-inset-top) + var(--space-3)) calc(env(safe-area-inset-right) + var(--space-4))
-    calc(env(safe-area-inset-bottom) + var(--space-8)) calc(env(safe-area-inset-left) + var(--space-4));
+    calc(env(safe-area-inset-bottom) + var(--tab-bar-h) + var(--space-8)) calc(env(safe-area-inset-left) + var(--space-4));
 }
 
 h1 {
@@ -496,15 +497,6 @@ button.workout {
 }
 
 /* ---------- Water & caffeine ---------- */
-.log-cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-.log-cards .card {
-  margin-bottom: 0;
-}
 .log-card {
   display: flex;
   flex-direction: column;
@@ -693,7 +685,7 @@ input[type='date'].text {
   position: fixed;
   left: calc(env(safe-area-inset-left) + var(--space-4));
   right: calc(env(safe-area-inset-right) + var(--space-4));
-  bottom: calc(env(safe-area-inset-bottom) + var(--space-4));
+  bottom: calc(env(safe-area-inset-bottom) + var(--tab-bar-h) + var(--space-3));
   max-width: 560px;
   margin: 0 auto;
   display: flex;
@@ -1125,4 +1117,86 @@ textarea.text.note {
 .weight-goal-text {
   margin-top: var(--space-3);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Bottom tab bar (D46) ---------- */
+.tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15; /* above the page and toast, below bottom sheets (20) */
+  display: flex;
+  justify-content: center;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--c-bg);
+  border-top: 1px solid var(--c-border);
+}
+.tab {
+  flex: 1;
+  max-width: 120px;
+  height: var(--tab-bar-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--c-faint);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tab.on {
+  color: var(--c-accent);
+}
+
+/* Tab pages */
+.tab-page > h1 {
+  margin-top: var(--space-2);
+}
+
+/* Today tiles: a 2-column grid */
+.tile-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.tile-grid .card {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+}
+.tile .card-title {
+  margin-bottom: var(--space-2);
+}
+.tile .card-button {
+  min-width: 0;
+}
+.tile .log-note {
+  margin-top: var(--space-1);
+}
+.tile-line {
+  font-size: var(--fs-md);
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+/* Food: the full cards, one per row */
+.food-cards {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.food-cards .card {
+  margin-bottom: 0;
 }

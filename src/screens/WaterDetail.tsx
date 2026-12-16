@@ -31,7 +31,7 @@ function WaterScreen({ data }: { data: LogsData }) {
 
   return (
     <main>
-      <BackBar title="Water" back="Today" />
+      <BackBar title="Water" />
       <section className="card">
         <div className="log-value big">
           {fmt(w.totalOz)} <span className="unit">/ {w.goal.totalOz} oz today</span>

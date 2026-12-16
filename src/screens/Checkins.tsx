@@ -1,4 +1,4 @@
-// Check-ins: the Today cards (prompt / one-line summary), and the
+// Check-ins: the prompt cards (Today), the one-line summaries + "Check-ins" row (Health), and the
 // "Check-ins" screen listing the last 14 days (tap any entry to edit or add).
 import { useEffect, useState } from 'react';
 import { db, type Checkin, type CheckinKind } from '../db';
@@ -25,28 +25,38 @@ function useCheckins(dates: string[], version = 0): Checkin[] | null {
 
 const find = (rows: Checkin[], date: string, kind: CheckinKind) => rows.find((c) => c.date === date && c.kind === kind);
 
-/** Today: a prompt card when a check-in is due, a one-line summary once done, and a "Check-ins" row. */
-export function CheckinCards({ version }: { version: number }) {
+/** The current morning and night check-ins (null while loading). */
+function useCurrentCheckins(version: number) {
   const now = new Date();
   const morningDate = checkinDateFor('morning', now);
   const nightDate = checkinDateFor('night', now);
   const rows = useCheckins([...new Set([morningDate, nightDate])], version);
   if (!rows) return null;
+  return { now, morningDate, nightDate, morning: find(rows, morningDate, 'morning'), night: find(rows, nightDate, 'night') };
+}
 
-  const morning = find(rows, morningDate, 'morning');
-  const night = find(rows, nightDate, 'night');
+/** Today: a prompt card while a check-in is due and not done. */
+export function CheckinPrompts({ version }: { version: number }) {
+  const c = useCurrentCheckins(version);
+  if (!c) return null;
   return (
     <>
-      {morning ? (
-        <SummaryCard c={morning} />
-      ) : (
-        promptDue('morning', now) && <PromptCard kind="morning" date={morningDate} text="How did you wake up? Under 30 seconds." />
+      {!c.morning && promptDue('morning', c.now) && (
+        <PromptCard kind="morning" date={c.morningDate} text="How did you wake up? Under 30 seconds." />
       )}
-      {night ? (
-        <SummaryCard c={night} />
-      ) : (
-        promptDue('night', now) && <PromptCard kind="night" date={nightDate} text="How was today? Under 30 seconds." />
-      )}
+      {!c.night && promptDue('night', c.now) && <PromptCard kind="night" date={c.nightDate} text="How was today? Under 30 seconds." />}
+    </>
+  );
+}
+
+/** Health: a one-line summary of each check-in done, and the "Check-ins" row (→ the 14-day list). */
+export function CheckinSummaries({ version }: { version: number }) {
+  const c = useCurrentCheckins(version);
+  if (!c) return null;
+  return (
+    <>
+      {c.morning && <SummaryCard c={c.morning} />}
+      {c.night && <SummaryCard c={c.night} />}
       <section className="card small">
         <button className="workout" onClick={() => navigate({ name: 'checkins' })}>
           <span>

@@ -1,17 +1,26 @@
-// Simple hash routing (works on GitHub Pages with no server rules):
-//   #/            Today
-//   #/settings    Settings / Sync
-//   #/workout/ID  Workout detail
-//   #/water, #/caffeine  Logging detail screens
-//   #/weight      Weight (trend, entries)
-//   #/goals       Goals (from Settings and the detail screens)
-//   #/checkins    Check-ins (last 14 days)
-//   #/checkin/morning[/YYYY-MM-DD], #/checkin/night[/YYYY-MM-DD]  One check-in (no date = the current one)
-// Each screen change is a real browser history entry, so back works.
+// Hash routing with bottom tabs (D46). Works on GitHub Pages with no server rules.
+//   #/today  #/food  #/supplements  #/training  #/health      tab roots
+//   #/<tab>/<page>                                            a sub-page shown in that tab:
+//     settings, goals, water, caffeine, weight, checkins,
+//     checkin/morning[/YYYY-MM-DD], checkin/night[/YYYY-MM-DD], workout/ID
+// A sub-page opens in the tab you're in (Goals from Water stays in Food).
+// Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
+// their home tab (see HOME_TAB) and the address is rewritten.
+// Each screen change is a real history entry (pushState), so back works.
 import { useEffect, useState } from 'react';
 
-export type Route =
-  | { name: 'today' }
+export const TABS = ['today', 'food', 'supplements', 'training', 'health'] as const;
+export type Tab = (typeof TABS)[number];
+
+export const TAB_LABEL: Record<Tab, string> = {
+  today: 'Today',
+  food: 'Food',
+  supplements: 'Supplements',
+  training: 'Training',
+  health: 'Health',
+};
+
+export type Page =
   | { name: 'settings' }
   | { name: 'water' }
   | { name: 'caffeine' }
@@ -21,49 +30,157 @@ export type Route =
   | { name: 'checkin'; kind: 'morning' | 'night'; date?: string }
   | { name: 'workout'; id: string };
 
-export function parseHash(hash: string): Route {
-  const path = hash.replace(/^#/, '');
-  if (path === '/settings') return { name: 'settings' };
-  if (path === '/water') return { name: 'water' };
-  if (path === '/caffeine') return { name: 'caffeine' };
-  if (path === '/goals') return { name: 'goals' };
-  if (path === '/weight') return { name: 'weight' };
-  if (path === '/checkins') return { name: 'checkins' };
-  const c = path.match(/^\/checkin\/(morning|night)(?:\/(\d{4}-\d{2}-\d{2}))?$/);
+/** A tab, and the sub-page open in it (none = the tab's top page). */
+export interface Route {
+  tab: Tab;
+  page?: Page;
+}
+
+/** Where a sub-page lives when the URL doesn't say (old links). */
+export const HOME_TAB: Record<Page['name'], Tab> = {
+  settings: 'today',
+  goals: 'today',
+  water: 'food',
+  caffeine: 'food',
+  weight: 'health',
+  checkins: 'health',
+  checkin: 'health',
+  workout: 'training',
+};
+
+const PAGE_TITLE: Record<Page['name'], string> = {
+  settings: 'Settings',
+  goals: 'Goals',
+  water: 'Water',
+  caffeine: 'Caffeine',
+  weight: 'Weight',
+  checkins: 'Check-ins',
+  checkin: 'Check-in',
+  workout: 'Workout',
+};
+
+const isTab = (s: string): s is Tab => (TABS as readonly string[]).includes(s);
+
+function parsePage(path: string): Page | null {
+  if (path === 'settings' || path === 'water' || path === 'caffeine' || path === 'goals' || path === 'weight' || path === 'checkins')
+    return { name: path };
+  const c = path.match(/^checkin\/(morning|night)(?:\/(\d{4}-\d{2}-\d{2}))?$/);
   if (c) return { name: 'checkin', kind: c[1] as 'morning' | 'night', ...(c[2] ? { date: c[2] } : {}) };
-  const m = path.match(/^\/workout\/([^/]+)$/);
+  const m = path.match(/^workout\/([^/]+)$/);
   if (m) return { name: 'workout', id: decodeURIComponent(m[1]) };
-  return { name: 'today' };
+  return null;
+}
+
+/** Any hash → a route. Unknown → Today. */
+export function parseHash(hash: string): Route {
+  const path = hash.replace(/^#\/?/, '').replace(/\/$/, '');
+  const [first, ...rest] = path.split('/');
+  if (isTab(first)) {
+    if (rest.length === 0) return { tab: first };
+    const page = parsePage(rest.join('/'));
+    return page ? { tab: first, page } : { tab: first };
+  }
+  const page = parsePage(path);
+  if (page) return { tab: HOME_TAB[page.name], page };
+  return { tab: 'today' };
+}
+
+function pagePath(p: Page): string {
+  if (p.name === 'workout') return `workout/${encodeURIComponent(p.id)}`;
+  if (p.name === 'checkin') return `checkin/${p.kind}${p.date ? `/${p.date}` : ''}`;
+  return p.name;
 }
 
 export function hrefFor(r: Route): string {
-  if (r.name === 'workout') return `#/workout/${encodeURIComponent(r.id)}`;
-  if (r.name === 'checkin') return `#/checkin/${r.kind}${r.date ? `/${r.date}` : ''}`;
-  return r.name === 'today' ? '#/' : `#/${r.name}`;
+  return r.page ? `#/${r.tab}/${pagePath(r.page)}` : `#/${r.tab}`;
+}
+
+export function titleOf(r: Route): string {
+  return r.page ? PAGE_TITLE[r.page.name] : TAB_LABEL[r.tab];
 }
 
 const EVENT = 'phred:route';
+const fire = () => window.dispatchEvent(new Event(EVENT));
 
-/** Go to a screen (adds a history entry). */
-export function navigate(r: Route) {
-  history.pushState({ phred: true }, '', hrefFor(r));
-  window.dispatchEvent(new Event(EVENT));
+export const currentRoute = (): Route => parseHash(location.hash);
+
+function push(r: Route) {
+  // backLabel: the screen we came from, for the ‹ Back button's text.
+  history.pushState({ phred: true, backLabel: titleOf(currentRoute()) }, '', hrefFor(r));
+  fire();
 }
 
-/** Back button: previous screen, or Today if the app was opened on this screen. */
+/** Open a sub-page in the current tab (or the given one). Adds a history entry. */
+export function navigate(page: Page, tab: Tab = currentRoute().tab) {
+  push({ tab, page });
+}
+
+/** Go to a tab's top page. */
+export function goTab(tab: Tab) {
+  push({ tab });
+}
+
+/**
+ * Tab bar tap. Another tab → its top page. The tab you're in → its top page
+ * (from a sub-page), or scroll to the top (already there). Returns what it did.
+ */
+export function tapTab(tab: Tab): 'switch' | 'top' | 'scroll' {
+  const r = currentRoute();
+  if (r.tab !== tab) {
+    goTab(tab);
+    return 'switch';
+  }
+  if (r.page) {
+    goTab(tab);
+    return 'top';
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  return 'scroll';
+}
+
+/** Back button: the previous screen, or this tab's top page if the app was opened here. */
 export function goBack() {
   if (history.state?.phred) history.back();
   else {
-    history.replaceState(null, '', '#/');
-    window.dispatchEvent(new Event(EVENT));
+    history.replaceState(null, '', hrefFor({ tab: currentRoute().tab }));
+    fire();
   }
 }
 
+/** Text for the ‹ Back button: where back goes. */
+export function backLabel(): string {
+  const s = history.state;
+  if (s?.phred && typeof s.backLabel === 'string') return s.backLabel;
+  return TAB_LABEL[currentRoute().tab];
+}
+
+/**
+ * At launch: every launch opens Today, unless the app was opened with an
+ * explicit deep link. A page the app itself navigated to (it has our history
+ * state, e.g. iOS reloading the app, or an update) is not a deep link.
+ * Old routes are rewritten to their new address. Returns the route to show.
+ */
+export function launchRoute(hash: string, state: unknown): { route: Route; href: string } {
+  const fromApp = !!(state && typeof state === 'object' && (state as { phred?: boolean }).phred);
+  const route: Route = fromApp ? { tab: 'today' } : parseHash(hash);
+  return { route, href: hrefFor(route) };
+}
+
+/** Run once before the first render. */
+export function initRoute() {
+  const { href } = launchRoute(location.hash, history.state);
+  if (location.hash !== href || history.state != null) history.replaceState(null, '', href);
+}
+
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseHash(location.hash));
+  const [route, setRoute] = useState(currentRoute);
   useEffect(() => {
     const update = () => {
-      setRoute(parseHash(location.hash));
+      const r = currentRoute();
+      // Old links typed or bookmarked while running: rewrite the address too.
+      const href = hrefFor(r);
+      if (location.hash !== href) history.replaceState(history.state, '', href);
+      setRoute(r);
       window.scrollTo(0, 0);
     };
     window.addEventListener('popstate', update);

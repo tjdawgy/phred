@@ -1,14 +1,13 @@
 // Settings: COROS connection and sync, plus the temporary data view
-// (last 14 days, last 10 workouts) for checking the sync.
+// (last 14 days) for checking the sync. Workouts are on the Training tab.
 import { useEffect, useState } from 'react';
-import { db, type DailyMetrics, type SleepNight, type Workout } from '../db';
+import { db, type DailyMetrics, type SleepNight } from '../db';
 import type { SyncController } from '../coros/useSync';
 import { WarningsBox } from '../coros/WarningsBox';
 import { navigate } from '../router';
 import { ChevronRight } from '../ui/icons';
 import { hasSleep, isLowHrv, isNotWorn } from '../util/display';
 import { daysAgo, isoDate } from '../util/time';
-import { formatDuration, kmToMiles } from '../util/units';
 import { BackBar } from './BackBar';
 import { BackupSection } from './BackupSection';
 import { TagsSection } from './TagsSection';
@@ -38,16 +37,12 @@ interface DayRow {
 export function Settings({ s }: { s: SyncController }) {
   const [codeText, setCodeText] = useState('');
   const [days, setDays] = useState<DayRow[]>([]);
-  const [workouts, setWorkouts] = useState<Workout[]>([]);
 
   useEffect(() => {
     (async () => {
       const dates = Array.from({ length: 14 }, (_, i) => isoDate(daysAgo(i)));
       const [sleeps, dailies] = await Promise.all([db.sleepNights.bulkGet(dates), db.dailyMetrics.bulkGet(dates)]);
       setDays(dates.map((date, i) => ({ date, sleep: sleeps[i], daily: dailies[i] })));
-      const all = await db.workouts.toArray();
-      all.sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date));
-      setWorkouts(all.slice(0, 10));
     })();
   }, [s.version]);
 
@@ -174,34 +169,6 @@ export function Settings({ s }: { s: SyncController }) {
           </tbody>
         </table>
       </div>
-
-      <h2>Last 10 workouts</h2>
-      {workouts.length === 0 && <p className="muted">No workouts yet.</p>}
-      {workouts.map((w) => (
-        <section className="card small" key={w.labelId}>
-          <button className="workout" onClick={() => navigate({ name: 'workout', id: w.labelId })}>
-            <span>
-              <strong>
-                {w.sportName} · {shortDate(w.date)}
-              </strong>
-              <span className="muted block">
-                {[
-                  w.durationSec != null && formatDuration(w.durationSec),
-                  w.avgHr != null && `${w.avgHr} bpm avg`,
-                  w.calories != null && `${w.calories} kcal`,
-                  w.distanceKm != null && `${kmToMiles(w.distanceKm).toFixed(2)} mi`,
-                  w.isStrength && w.strength && `${w.strength.totalSets} sets`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </span>
-            <span className="chevron">
-              <ChevronRight />
-            </span>
-          </button>
-        </section>
-      ))}
 
       {s.tokens && (
         <button className="button destructive-outline" onClick={s.disconnect}>
