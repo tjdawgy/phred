@@ -4,8 +4,18 @@
 // the old schedule (D42).
 import { useEffect, useState, type ReactNode } from 'react';
 import { db, type Dose, type SupplementItem, type SupplementKind, type SupplementSchedule } from '../db';
-import { goBack } from '../router';
-import { refillItem, sameSchedule, saveItem, stopItem, SUPPLEMENTS_EVENT, type ItemInput } from '../supplements/store';
+import { backLabel, goBack, navigate, titleOf } from '../router';
+import {
+  deleteImpact,
+  deleteItem,
+  refillItem,
+  restoreDeletedItem,
+  sameSchedule,
+  saveItem,
+  stopItem,
+  SUPPLEMENTS_EVENT,
+  type ItemInput,
+} from '../supplements/store';
 import {
   DEFAULT_REFILL_ALERT_DAYS,
   isActiveOn,
@@ -284,6 +294,7 @@ export function SupplementEditor({ id }: { id: string }) {
       {!valid && <p className="muted small-text">Needs a name, and an amount (and at least one day) for each dose.</p>}
 
       {item && item.stopDate == null && <StopControl item={item} today={today} />}
+      {item && <DeleteControl item={item} />}
     </main>
   );
 }
@@ -439,6 +450,52 @@ function StopControl({ item, today }: { item: SupplementItem; today: string }) {
           Stop
         </button>
         <button className="button secondary small" onClick={() => setAsking(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** "Delete item": a quiet destructive action, confirmed first; Undo restores everything. */
+function DeleteControl({ item }: { item: SupplementItem }) {
+  const [impact, setImpact] = useState<Awaited<ReturnType<typeof deleteImpact>> | null>(null);
+  const toast = useToast();
+  if (!impact)
+    return (
+      <button className="button danger-text" onClick={async () => setImpact(await deleteImpact(db, item.id!))}>
+        Delete item
+      </button>
+    );
+  const n = impact.logs;
+  return (
+    <div className="confirm-box">
+      <p>Delete {item.name}?</p>
+      {n > 0 && (
+        <p>
+          This also deletes {n} logged dose{n === 1 ? '' : 's'}. To keep the history, use Stop instead.
+        </p>
+      )}
+      {impact.taperItems.map((t) => (
+        <p key={t.id}>
+          The {t.name} taper replaces {item.name}; that link will be removed.
+        </p>
+      ))}
+      <div className="button-row">
+        <button
+          className="button destructive small"
+          onClick={async () => {
+            const deleted = await deleteItem(db, item.id!);
+            if (!deleted) return;
+            // Back to the Items list: back if we came from it, else open it.
+            if (backLabel() === titleOf({ tab: 'supplements', page: { name: 'items' } })) goBack();
+            else navigate({ name: 'items' }, 'supplements');
+            toast(`${item.name} deleted`, () => restoreDeletedItem(db, deleted));
+          }}
+        >
+          Delete
+        </button>
+        <button className="button secondary small" onClick={() => setImpact(null)}>
           Cancel
         </button>
       </div>

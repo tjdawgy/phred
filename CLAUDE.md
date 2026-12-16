@@ -41,7 +41,7 @@ Screens:
 - **Supplements & meds** (`#/supplements/items`): active, upcoming ("Starts Feb 15"),
   stopped; each with 7- and 30-day adherence; "+ Add item".
 - **Item editor** (`#/supplements/item/<id|new>`): fields, doses, weekday picker,
-  as-needed, taper editor, on hand + "+ Refill", Stop (date, confirm) / Resume.
+  as-needed, taper editor, on hand + "+ Refill", Stop (date, confirm) / Resume, Delete item.
 - **Training** (tab): Activity, Last workout, the last 10 workouts (→ workout detail).
 - **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
   one-line summaries of today's done check-ins, and the "Check-ins" row (→ list).
@@ -255,7 +255,13 @@ The decisions are D34, D36 and D37 (see Decisions). Details:
 
 The decisions are D41–D45 (see Decisions). Details:
 - Item stop date = the first day it is no longer taken (Stop sets today, changeable;
-  Resume clears it). Nothing is ever deleted.
+  Resume clears it). Stop keeps history.
+- "Delete item" (item editor, quiet coral text below Stop): confirm first; the confirm
+  names the logged doses it also deletes ("To keep the history, use Stop instead.")
+  and any taper that replaces this item (that link is removed). `deleteItem` removes
+  the item, its schedule versions and logs and clears other tapers' `replacesItemId`
+  in one transaction, then returns to the Items list with an Undo toast
+  (`restoreDeletedItem` puts back the same rows and the links).
 - Schedule in effect on a date = latest `effectiveFrom` ≤ date; nothing is due
   before the first version. A new item's first version starts at max(start date,
   today), so adding something you've taken for months doesn't create missed doses.
@@ -645,7 +651,7 @@ Version 8 adds (no data to move):
 - D39 Weight trend: gap-aware exponential average, α = 0.25 per day; effective α = 1 − 0.75^(days since the previous entry); first trend = first weight. The trend is the headline number; the day's scale weight is shown smaller. Weekly rate = trend today − trend 7 days ago (interpolate/carry the trend for days without entries). Amber only if losing faster than 1% of body weight per week. Gains are never colored coral.
 - D40 Weight goal: versioned in Settings → Goals like the others. Start weight defaults to the first weigh-in on or after 2026-12-15; target defaults to start × 0.95. Both editable. Until there's a weigh-in, the goal shows "Set after your first weigh-in".
 - D41 Supplements/meds v1 scope: item library, versioned schedules, Taken/Skipped, adherence, on-hand counts and refill alerts, tapers. Not yet: label scanning, nutrient totals, upper-limit alerts, boron warning (need Food first). Nothing seeded (D32).
-- D42 Items: name, brand, kind (supplement / med / Rx), strength text, unit (cap, tab, etc.), start date (future allowed), stop date, optional on-hand count, notes. Stopping sets a stop date, never deletes. Schedules are versioned by effective date so past adherence keeps the old schedule.
+- D42 Items: name, brand, kind (supplement / med / Rx), strength text, unit (cap, tab, etc.), start date (future allowed), stop date, optional on-hand count, notes. Stop (keeps history) is the normal way to end an item; Delete is also available: confirm first, removes the item, its schedules and logs, with Undo. Schedules are versioned by effective date so past adherence keeps the old schedule.
 - D43 Doses: each has a label (e.g. "With breakfast"), clock time, amount, weekdays (every day or chosen days), and an "as needed" flag (shown, never counted as missed). Logs: one per date × item × dose, Taken or Skipped. Unlogged doses become Missed after the day ends. Adherence = taken ÷ (taken + skipped + missed), excluding as-needed.
 - D44 Tapers: a taper is a list of weeks, each with its weekdays, from a start date; after the last week the last set continues. A taper can replace another item: on taper days the replaced item isn't due. "Repeat this week" inserts a copy of the current week after it; "Stop taper" sets the taper item's stop date and the replaced item returns to its normal schedule. When the last week starts, ask once whether to stop the replaced item. The taper screen shows "call your provider" warning signs.
 - D45 Refills: if on-hand is set, Taken subtracts the dose amount (un-marking adds it back). Alert when days left (from the current schedule) ≤ 7 (editable per item). At 0, ask "Refill or stop?". No push reminders; #/supplements opens straight to today's doses so an iPhone Reminder or Shortcut can link there.
