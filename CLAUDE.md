@@ -16,25 +16,36 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
-`#/food/water`, `#/today/settings`, `#/food/goals`). Old routes (`#/`, `#/water`,
+`#/food/water`, `#/today/settings`, `#/food/goals`, `#/supplements/items`,
+`#/supplements/item/new`, `#/supplements/item/<id>`). Old routes (`#/`, `#/water`,
 `#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
 Screens:
 - **Today** (tab, `#/today`): greeting + date, gear → Settings, "Synced 5m ago",
   the backup reminder banner (see Backup & restore), Readiness, a check-in prompt
-  card while one is due, then a 2-column grid of small tiles: Water and Caffeine
+  card while one is due (otherwise a slim status row, e.g. "Morning ✓ · Night opens
+  6 PM", → Check-ins), a full-width Supplements tile ("4 of 9 taken" + the next
+  group due; hidden until an item exists), then a 2-column grid of small tiles: Water and Caffeine
   (amount / goal, bar, "+ Add"), Sleep (asleep + score), Weight (trend + weekly
   rate), Activity (steps + exercise min), Last workout (one line). Each tile
   opens its tab. No sparklines or long lists.
 - **Food** (tab): the full Water and Caffeine cards (→ their screens), "Food logging coming later."
-- **Supplements** (tab): empty state "Supplements and meds are coming next."
+- **Supplements** (tab, `#/supplements`, always opens on today): refill alerts,
+  the "stop the replaced item?" question, taper status cards, a date control
+  (‹ date ›, past days only), then today's doses grouped by label in time order
+  (Taken / Skip, tap again to undo; "Take all" per group; amber when its time has
+  passed and a dose isn't logged; past days show "Missed"). "Items" → the list.
+- **Supplements & meds** (`#/supplements/items`): active, upcoming ("Starts Feb 15"),
+  stopped; each with 7- and 30-day adherence; "+ Add item".
+- **Item editor** (`#/supplements/item/<id|new>`): fields, doses, weekday picker,
+  as-needed, taper editor, on hand + "+ Refill", Stop (date, confirm) / Resume.
 - **Training** (tab): Activity, Last workout, the last 10 workouts (→ workout detail).
 - **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
   one-line summaries of today's done check-ins, and the "Check-ins" row (→ list).
-- **Check-ins** (`#/checkins`): "Morning check-in" / "Night check-in" buttons and
+- **Check-ins** (`#/checkins`, also from Today's status row): "Morning check-in" / "Night check-in" buttons and
   the last 14 days (Morning and Night per date; tap to edit, or "Add").
 - **Check-in** (`#/checkin/morning` or `#/checkin/night`, optional `/YYYY-MM-DD`;
   no date = the current one): items, tags, note, Save.
@@ -112,6 +123,14 @@ Screens:
 - `src/weight/weight.ts` – weight math (pure): entry checks, trend, weekly rate,
   amber rule, goal defaults/progress. `src/weight/store.ts` – Dexie reads/writes
   (one per date, replace), change event, `useWeights`. Tested in `weight.test.ts`.
+- `src/supplements/supplements.ts` – supplements math (pure): what's due on a date
+  (start/stop, schedule versions, weekdays, taper weeks, replaced items), day
+  groups, late groups, adherence, days left, refill state, taper week math and
+  status text. `src/supplements/store.ts` – Dexie reads/writes (items, schedule
+  versions, logs with on-hand updates, Take all, refill, stop, repeat week),
+  change event, `useSupplements`. Tested in `supplements.test.ts`.
+- `src/screens/Supplements.tsx` (tab page, Today tile, taper status card),
+  `SupplementItems.tsx` (list), `SupplementEditor.tsx` (item + taper editor).
 - `src/screens/Weight.tsx` – Today's Weight tile, Health's Weight card, the Weight screen, the
   add/edit sheet, the weight sparkline (trend line + scale dots).
 - `src/backup/csv.ts` – the CSV exports. `src/backup/share.ts` – iOS share
@@ -232,6 +251,39 @@ The decisions are D34, D36 and D37 (see Decisions). Details:
 - Out of scope for now (Insights later): charts/trends of check-in data, push
   notifications, any check-in effect on goals.
 
+## Supplements & meds (D41–D45)
+
+The decisions are D41–D45 (see Decisions). Details:
+- Item stop date = the first day it is no longer taken (Stop sets today, changeable;
+  Resume clears it). Nothing is ever deleted.
+- Schedule in effect on a date = latest `effectiveFrom` ≤ date; nothing is due
+  before the first version. A new item's first version starts at max(start date,
+  today), so adding something you've taken for months doesn't create missed doses.
+  Editing: a schedule change saves a version effective today (changeable); a
+  second save on the same effective date replaces it. Dose ids stay the same across
+  versions so logs keep pointing at them.
+- Taper: week index = floor(days since start / 7) on the calendar (DST-safe);
+  after the last week the last week's days continue; before the start nothing is
+  due. Doses apply only on the week's days (and their own weekdays). On taper days
+  the replaced item isn't due. "Repeat this week" edits the taper in the version in
+  effect today (inserting after the current week, so past weeks don't move). "Stop
+  taper" = stop the taper item today. The last-week question is stored on the
+  taper item (`taperAsked` = start date + number of weeks), so it's asked once per
+  taper shape.
+- Status text: "Week 3 of 7 · Betaine today" / "… · Prilosec today" /
+  "… · No Betaine today" (no replaced item) / "After week 7 · …" / "Taper starts Dec 21".
+- Day view: logged doses that are no longer due (e.g. stopped later that day) still show.
+  Groups are by label (case-insensitive), sorted by their earliest time; as-needed
+  doses with no time sort last.
+- Adherence counts only due, non-as-needed doses; unlogged ones count as missed only
+  after their day (today never). 7d / 30d end today.
+- On hand: Taken subtracts the log's amount; un-marking or switching to Skipped adds it
+  back (not clamped, shown as ≥ 0). Days left = days, starting today, whose scheduled
+  doses are fully covered (today's already-logged doses excluded; as-needed ignored;
+  tapers and replacement included). "Refill or stop?" at on hand ≤ 0; a refill alert
+  when days left ≤ the item's alert days.
+- Today tile: taken / total counts only due, non-as-needed doses.
+
 ## Weight (D38, D39, D40)
 
 The decisions are D38, D39 and D40 (see Decisions). Details:
@@ -333,6 +385,9 @@ owner asks, and update this list and its tests.
 - Readiness check-in adjustment: ×5 per point of the average away from 3
   (`CHECKIN_POINTS`), capped at ±10 (`CHECKIN_MAX`); the "You feel" reason
   appears at −5 or lower (`CHECKIN_REASON_AT`), all in `src/readiness.ts`.
+- Refill alert default 7 days (`DEFAULT_REFILL_ALERT_DAYS`, editable per item, so
+  only the starting value), and days-left looks ahead at most 366 days
+  (`DAYS_LEFT_HORIZON`), in `src/supplements/supplements.ts`.
 - Check-in hours: night before 4 AM → previous date; morning prompt 4 AM–noon;
   night prompt from 6 PM (`src/checkins/checkins.ts`).
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
@@ -369,11 +424,16 @@ owner asks, and update this list and its tests.
   one decimal, oldest first).
 - Check-ins and tags are in every backup. An older backup (no such tables)
   restores with no check-ins and the starter tags.
+- Supplement items, schedule versions and logs are in every backup. An older
+  backup (before version 8) restores with none. CSVs: supplements.csv (name, brand,
+  kind, strength, unit, start/stop date, on hand, refill alert days, the schedule in
+  effect today in words, notes) and supplement_log.csv (date, item, dose label,
+  status, time "YYYY-MM-DD HH:mm"; missed doses have no row).
 - Weigh-ins are in every backup. An older backup (before version 7) restores
   with no weigh-ins and the weight goal's first version (defaults).
 - Reminder: Settings shows "Last backup: Never / Today / Yesterday / N days ago".
   Today shows a dismissible banner "Back up your Phred data" when the last backup
-  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in or a weigh-in;
+  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in, a weigh-in or a supplement log;
   ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
 ## COROS sync (D21, D22, D24, D25)
@@ -534,6 +594,16 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
   'manual', createdAt, updatedAt. One per date (unique index).
 - `targets` can hold `kind: 'weight'` versions (fromDate, startLb, targetLb).
 
+Version 8 adds (no data to move):
+- `supplementItems`: ++id, name: brand, kind ('supplement' | 'med' | 'rx'), strength,
+  unit, startDate, stopDate|null, onHand|null, refillAlertDays (7 by default), notes,
+  taperAsked, source 'manual', createdAt, updatedAt.
+- `supplementSchedules`: ++id, &[itemId+effectiveFrom], itemId: doses[{id, label,
+  time 'HH:MM', amount, weekdays 'daily' | number[] (0 = Sun … 6 = Sat), asNeeded}],
+  taper|null {startDate, weeks: number[][], replacesItemId|null}, source, createdAt.
+- `supplementLogs`: ++id, &[date+itemId+doseId], date, itemId: status 'taken' |
+  'skipped', amount, at (ISO with offset), source 'manual'.
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
@@ -550,9 +620,9 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
 - D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, and later USDA / Open Food Facts.
 - D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
 - D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
-- D16 Every record stores its source (manual, coros, etc.).
+- D16 Every logged or synced data record stores its source (manual, COROS, etc.). Config tables (settings, tags) and raw COROS response logs don't need one.
 - D17 All health data stays on the phone. API keys are entered in Settings, never committed.
-- D18 Backup = phred-backup-YYYY-MM-DD.json via share sheet → Save to Files. Includes everything except COROS tokens, including COROS history (COROS only re-sends ~90 days). Restore previews first, replaces everything in one transaction, migrates older versions, refuses newer ones. CSV export of each data type. Banner if the last backup is older than 7 days.
+- D18 Backup = phred-backup-YYYY-MM-DD.json via share sheet → Save to Files. Includes all health data and goals, including COROS history (COROS only re-sends ~90 days). Excludes COROS tokens and all other COROS sign-in settings (sign in again after a restore) and the backup reminder's own settings. Restore previews first, replaces everything in one transaction, migrates older versions, refuses newer ones. CSV export of each data type. Banner if the last backup is older than 7 days and something has been logged by hand (water, caffeine, check-in, weigh-in, supplement log).
 - D19 One feature per prompt, tested on the phone before the next.
 - D20 Every prompt starts with "Read CLAUDE.md first"; Claude Code updates CLAUDE.md when decisions change.
 - D21 Read-only COROS allowlist enforced in code (any other tool throws): querySleepOverview, querySleepHrv, queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryDailyHealthData, queryRecoveryStatus, queryTrainingLoadAssessment, querySportRecords, getActivityDetail, queryActivityLapData. Never write tools.
@@ -560,20 +630,25 @@ Version 7 adds (migration in `src/migrations.ts` adds the weight goal's first ve
 - D23 Trust levels: high = resting HR, steady-cardio HR, sleep timing/duration; trend-only = HRV, sleep score, stages, recovery %; low = workout calories and HR during lifting. Watch calories never drive food targets. Lifting effort comes from RPE.
 - D24 Not worn = steps < 1,000 AND no sleep record. Excluded from all averages and baselines.
 - D25 COROS strength laps give per-set reps (approximate), set time, HR, totals, rest. Exercise name is only a body-part category and weight is 0, so lifting details are logged in Phred.
-- D26 Always dark and calm: near-black background, lighter cards, one mint accent, muted green/amber/coral status, system font, tabular numbers, medium density. Theme lives in src/theme.ts.
+- D26 Always dark and calm: near-black background, lighter cards, one mint accent, muted green/amber/coral status, system font, tabular numbers. Medium density with comfortable spacing (the current screens are the reference). Theme lives in src/theme.ts.
 - D27 Readiness v1 (watch score) = 40% HRV + 35% RHR + 25% sleep, re-weighted if one part is missing, "Not enough data" if 2+ are missing. HRV z vs COROS baseline/range → clamp(70+30z); RHR d vs median of 30 worn days → clamp(85−7d); sleep = asleep / sleep goal. Labels ≥70 Ready, 50–69 Moderate, <50 Take it easy; reasons shown, weakest first. D35 adds the check-in adjustment.
 - D28 Small trend lines are hand-drawn SVG sparklines. A chart library is chosen only when full charts are needed.
 - D30 Today is the home tab and opens on every launch. Gear on Today → Settings. Sub-pages keep explicit ‹ Back buttons (the iOS home-screen back swipe is unreliable).
 - D31 Starting goal values (the editable, versioned Goals in the app are the source of truth): water 75 oz → 85 (Mon 12-21) → 95 (Mon 12-28), +15 oz on days with ≥45 COROS exercise minutes; caffeine cap 190 mg, late cutoff 2 PM, bedtime estimate with a 5 h half-life labeled an estimate; sleep 7.5 h.
 - D32 Flexibility rule: nothing rigid. Log by tapping "+ Add" and typing the amount; recent chips are optional shortcuts; libraries (drinks) build themselves from what's logged, nothing seeded. Every goal is editable on Settings → Goals and versioned by start date (past days keep their old goal).
 - D33 New Claude Code session for each new feature prompt (CLAUDE.md carries context). Same session only for fixes to what it just built.
-- D34 Check-ins: morning (rested, energy, mood, soreness) and night (energy, mood, stress, day rating), 1–5 tap scales with word labels, any item skippable, optional note, editable later. Morning card 4 AM–noon, night card from 6 PM until done, either openable any time. A night check-in before 4 AM belongs to the previous day. No push reminders.
+- D34 Check-ins: morning (rested, energy, mood, soreness) and night (energy, mood, stress, day rating), 1–5 tap scales with word labels, any item skippable, optional note, editable later. Morning card 4 AM–noon, night card from 6 PM until done, either openable any time. A night check-in before 4 AM belongs to the previous day. No push reminders. When neither check-in is due, Today shows a slim status row (e.g. 'Morning ✓ · Night opens 6 PM') that opens the Check-ins list.
 - D35 Readiness v1.1: watch score (D27, unchanged) + morning check-in adjustment = round((avg − 3) × 5), −10 to +10, avg = mean of answered items (rested, energy, mood, 6 − soreness). Half-points round away from zero. No check-in = no adjustment. "Not enough data" rule unchanged.
 - D36 Tags: stored by id with a label; rename or hide, never delete. Starter set seeded once (exception to D32): work deadline, poor sleep, travel, sick, late caffeine, late meal. Tags attach to the check-in's date.
 - D37 Late caffeine: night check-in shows "late caffeine" as Suggested (not selected) if any caffeine was logged at or after that day's cutoff goal.
 - D38 Weight entry: manual, lb to one decimal, one weigh-in per date (re-entering asks to replace), any date can be added or edited, entries can be deleted. Hint text: "Same time each morning, after the bathroom, before food or drink." Values outside 80–500 lb ask to confirm.
 - D39 Weight trend: gap-aware exponential average, α = 0.25 per day; effective α = 1 − 0.75^(days since the previous entry); first trend = first weight. The trend is the headline number; the day's scale weight is shown smaller. Weekly rate = trend today − trend 7 days ago (interpolate/carry the trend for days without entries). Amber only if losing faster than 1% of body weight per week. Gains are never colored coral.
 - D40 Weight goal: versioned in Settings → Goals like the others. Start weight defaults to the first weigh-in on or after 2026-12-15; target defaults to start × 0.95. Both editable. Until there's a weigh-in, the goal shows "Set after your first weigh-in".
+- D41 Supplements/meds v1 scope: item library, versioned schedules, Taken/Skipped, adherence, on-hand counts and refill alerts, tapers. Not yet: label scanning, nutrient totals, upper-limit alerts, boron warning (need Food first). Nothing seeded (D32).
+- D42 Items: name, brand, kind (supplement / med / Rx), strength text, unit (cap, tab, etc.), start date (future allowed), stop date, optional on-hand count, notes. Stopping sets a stop date, never deletes. Schedules are versioned by effective date so past adherence keeps the old schedule.
+- D43 Doses: each has a label (e.g. "With breakfast"), clock time, amount, weekdays (every day or chosen days), and an "as needed" flag (shown, never counted as missed). Logs: one per date × item × dose, Taken or Skipped. Unlogged doses become Missed after the day ends. Adherence = taken ÷ (taken + skipped + missed), excluding as-needed.
+- D44 Tapers: a taper is a list of weeks, each with its weekdays, from a start date; after the last week the last set continues. A taper can replace another item: on taper days the replaced item isn't due. "Repeat this week" inserts a copy of the current week after it; "Stop taper" sets the taper item's stop date and the replaced item returns to its normal schedule. When the last week starts, ask once whether to stop the replaced item. The taper screen shows "call your provider" warning signs.
+- D45 Refills: if on-hand is set, Taken subtracts the dose amount (un-marking adds it back). Alert when days left (from the current schedule) ≤ 7 (editable per item). At 0, ask "Refill or stop?". No push reminders; #/supplements opens straight to today's doses so an iPhone Reminder or Shortcut can link there.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, check-in when due, small tiles; Water and Caffeine keep '+ Add' there). Food = water, caffeine, later food. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, later labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)

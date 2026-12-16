@@ -2,7 +2,8 @@
 //   #/today  #/food  #/supplements  #/training  #/health      tab roots
 //   #/<tab>/<page>                                            a sub-page shown in that tab:
 //     settings, goals, water, caffeine, weight, checkins,
-//     checkin/morning[/YYYY-MM-DD], checkin/night[/YYYY-MM-DD], workout/ID
+//     checkin/morning[/YYYY-MM-DD], checkin/night[/YYYY-MM-DD], workout/ID,
+//     items (supplements & meds list), item/new, item/ID (item editor)
 // A sub-page opens in the tab you're in (Goals from Water stays in Food).
 // Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
 // their home tab (see HOME_TAB) and the address is rewritten.
@@ -28,7 +29,9 @@ export type Page =
   | { name: 'weight' }
   | { name: 'checkins' }
   | { name: 'checkin'; kind: 'morning' | 'night'; date?: string }
-  | { name: 'workout'; id: string };
+  | { name: 'workout'; id: string }
+  | { name: 'items' }
+  | { name: 'item'; id: string }; // 'new' or the item's id
 
 /** A tab, and the sub-page open in it (none = the tab's top page). */
 export interface Route {
@@ -46,6 +49,8 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   checkins: 'health',
   checkin: 'health',
   workout: 'training',
+  items: 'supplements',
+  item: 'supplements',
 };
 
 const PAGE_TITLE: Record<Page['name'], string> = {
@@ -57,13 +62,17 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   checkins: 'Check-ins',
   checkin: 'Check-in',
   workout: 'Workout',
+  items: 'Supplements & meds',
+  item: 'Item',
 };
 
 const isTab = (s: string): s is Tab => (TABS as readonly string[]).includes(s);
 
 function parsePage(path: string): Page | null {
-  if (path === 'settings' || path === 'water' || path === 'caffeine' || path === 'goals' || path === 'weight' || path === 'checkins')
+  if (path === 'settings' || path === 'water' || path === 'caffeine' || path === 'goals' || path === 'weight' || path === 'checkins' || path === 'items')
     return { name: path };
+  const it = path.match(/^item\/(new|\d+)$/);
+  if (it) return { name: 'item', id: it[1] };
   const c = path.match(/^checkin\/(morning|night)(?:\/(\d{4}-\d{2}-\d{2}))?$/);
   if (c) return { name: 'checkin', kind: c[1] as 'morning' | 'night', ...(c[2] ? { date: c[2] } : {}) };
   const m = path.match(/^workout\/([^/]+)$/);
@@ -87,6 +96,7 @@ export function parseHash(hash: string): Route {
 
 function pagePath(p: Page): string {
   if (p.name === 'workout') return `workout/${encodeURIComponent(p.id)}`;
+  if (p.name === 'item') return `item/${p.id}`;
   if (p.name === 'checkin') return `checkin/${p.kind}${p.date ? `/${p.date}` : ''}`;
   return p.name;
 }

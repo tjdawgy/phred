@@ -107,3 +107,17 @@ export function hadLateCaffeine(date: string, caffeine: Pick<CaffeineEntry, 'dat
   const cutoff = goalOn(goals, 'caffeine', date).cutoff;
   return anyLate(caffeine.filter((e) => e.date === date), cutoff);
 }
+
+// ---- Today's slim status row (when no prompt card is due)
+/**
+ * Text for the status row Today shows when neither check-in card is due, e.g.
+ * "Morning ✓ · Night opens 6 PM" or "Morning — · Night ✓". null when a card is
+ * due (the card shows instead).
+ */
+export function checkinStatusText(now: Date, morningDone: boolean, nightDone: boolean): string | null {
+  if ((!morningDone && promptDue('morning', now)) || (!nightDone && promptDue('night', now))) return null;
+  const h = now.getHours();
+  const morning = morningDone ? 'Morning ✓' : h < MORNING_FROM_HOUR ? 'Morning opens 4 AM' : 'Morning —';
+  const night = nightDone ? 'Night ✓' : 'Night opens 6 PM';
+  return `${morning} · ${night}`;
+}

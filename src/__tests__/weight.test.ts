@@ -237,7 +237,7 @@ describe('migration from version 6', () => {
     const db = new HealthDB(name);
     await db.open();
     expect(db.verno).toBe(DB_VERSION);
-    expect(DB_VERSION).toBe(7);
+    expect(DB_VERSION).toBeGreaterThanOrEqual(7);
     expect(await db.waterEntries.count()).toBe(1);
     expect(await db.checkins.count()).toBe(1);
     expect(await db.weights.count()).toBe(0);

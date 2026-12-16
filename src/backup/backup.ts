@@ -159,6 +159,9 @@ const LABELS: Record<string, [label: string, dateField: string | null]> = {
   targets: ['Goals (all versions)', 'startDate'],
   checkins: ['Check-ins', 'date'],
   weights: ['Weigh-ins', 'date'],
+  supplementItems: ['Supplements & meds', null],
+  supplementSchedules: ['Supplement schedules (all versions)', 'effectiveFrom'],
+  supplementLogs: ['Supplement logs', 'date'],
   tags: ['Tags', null],
   settings: ['Settings', null],
   imports: ['Old Shortcut imports', 'importedAt'],
@@ -190,7 +193,12 @@ export function previewRows(rows: Rows): PreviewRow[] {
 /** Whether there is anything logged by hand (for the backup reminder). */
 export async function hasManualData(db: HealthDB): Promise<boolean> {
   return (
-    (await db.waterEntries.count()) + (await db.caffeineEntries.count()) + (await db.checkins.count()) + (await db.weights.count()) > 0
+    (await db.waterEntries.count()) +
+      (await db.caffeineEntries.count()) +
+      (await db.checkins.count()) +
+      (await db.weights.count()) +
+      (await db.supplementLogs.count()) >
+    0
   );
 }
 

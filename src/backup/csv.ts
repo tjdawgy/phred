@@ -1,5 +1,6 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { CaffeineEntry, Checkin, DailyMetrics, Drink, SleepNight, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
+import type { CaffeineEntry, Checkin, DailyMetrics, Drink, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
+import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } from '../supplements/supplements';
 import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
 import { WEEKDAYS } from '../goals';
 import { hhmmOf } from '../logging/day';
@@ -40,6 +41,9 @@ export interface CsvSource {
   checkins?: Checkin[];
   tags?: Tag[];
   weights?: WeightEntry[];
+  supplementItems?: SupplementItem[];
+  supplementSchedules?: SupplementSchedule[];
+  supplementLogs?: SupplementLog[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -165,6 +169,48 @@ export function weightCsv(weights: WeightEntry[]): string {
   );
 }
 
+/** One row per item, with the schedule in effect today (or its newest) in words. */
+export function supplementsCsv(items: SupplementItem[], schedules: SupplementSchedule[], today = isoDate(new Date())): string {
+  return toCsv(
+    ['name', 'brand', 'kind', 'strength', 'unit', 'start_date', 'stop_date', 'on_hand', 'refill_alert_days', 'schedule', 'notes'],
+    [...items]
+      .sort((a, b) => a.name.localeCompare(b.name) || (a.id ?? 0) - (b.id ?? 0))
+      .map((i) => [
+        i.name,
+        i.brand,
+        KIND_LABEL[i.kind] ?? i.kind,
+        i.strength,
+        i.unit,
+        i.startDate,
+        i.stopDate,
+        i.onHand,
+        i.refillAlertDays,
+        scheduleSummary(scheduleOn(schedules, i.id!, today) ?? latestSchedule(schedules, i.id!), i.unit),
+        i.notes,
+      ]),
+  );
+}
+
+/** One row per Taken / Skipped log (missed doses have no row). */
+export function supplementLogCsv(logs: SupplementLog[], items: SupplementItem[], schedules: SupplementSchedule[]): string {
+  const names = new Map(items.map((i) => [i.id, i.name]));
+  const doseLabel = (l: SupplementLog) => {
+    const on = scheduleOn(schedules, l.itemId, l.date)?.doses.find((d) => d.id === l.doseId);
+    if (on) return on.label;
+    for (const s of versionsOf(schedules, l.itemId).reverse()) {
+      const d = s.doses.find((x) => x.id === l.doseId);
+      if (d) return d.label;
+    }
+    return '';
+  };
+  return toCsv(
+    ['date', 'item', 'dose', 'status', 'time'],
+    [...logs]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at))
+      .map((l) => [l.date, names.get(l.itemId) ?? '', doseLabel(l), l.status, `${isoDate(new Date(l.at))} ${hhmmOf(l.at)}`]),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -180,6 +226,8 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'goals.csv', text: goalsCsv(s.targets) },
     { name: 'checkins.csv', text: checkinsCsv(s.checkins ?? [], s.tags ?? []) },
     { name: 'weight.csv', text: weightCsv(s.weights ?? []) },
+    { name: 'supplements.csv', text: supplementsCsv(s.supplementItems ?? [], s.supplementSchedules ?? []) },
+    { name: 'supplement_log.csv', text: supplementLogCsv(s.supplementLogs ?? [], s.supplementItems ?? [], s.supplementSchedules ?? []) },
   ];
 }
 

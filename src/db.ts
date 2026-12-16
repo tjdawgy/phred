@@ -282,6 +282,67 @@ export interface WeightEntry {
   updatedAt: string;
 }
 
+// ---- Version 8: supplements & meds (D41–D45). Nothing seeded.
+export type SupplementKind = 'supplement' | 'med' | 'rx';
+
+export interface SupplementItem {
+  id?: number;
+  name: string;
+  brand: string;
+  kind: SupplementKind;
+  strength: string; // free text, e.g. "1,000 mg"
+  unit: string; // cap, tab, scoop…
+  startDate: string; // YYYY-MM-DD (may be in the future)
+  /** First date it is no longer taken (Stop sets it to today). Never deleted. */
+  stopDate: string | null;
+  onHand: number | null; // null = not counted
+  refillAlertDays: number;
+  notes: string;
+  /** Key of the taper whose "last week started: stop the replaced item?" question was answered (D44). */
+  taperAsked?: string | null;
+  source: ManualSource;
+  createdAt: string; // ISO 8601 with offset
+  updatedAt: string;
+}
+
+export interface Dose {
+  id: string; // stays the same across schedule versions, so logs keep pointing at it
+  label: string; // e.g. "With breakfast"
+  time: string; // "HH:MM" local ('' allowed for as-needed)
+  amount: number; // in the item's unit
+  weekdays: 'daily' | number[]; // 0 = Sunday … 6 = Saturday
+  asNeeded: boolean; // shown, never counted as missed
+}
+
+export interface Taper {
+  startDate: string; // week 1 starts here
+  weeks: number[][]; // weekdays per week; after the last week, the last set continues
+  replacesItemId: number | null; // on taper days that item isn't due
+}
+
+/** A schedule version: in effect from `effectiveFrom` until the next version. */
+export interface SupplementSchedule {
+  id?: number;
+  itemId: number;
+  effectiveFrom: string; // YYYY-MM-DD
+  doses: Dose[];
+  taper: Taper | null;
+  source: ManualSource;
+  createdAt: string;
+}
+
+/** One per date × item × dose. No log = pending today, missed once the day is over. */
+export interface SupplementLog {
+  id?: number;
+  date: string; // YYYY-MM-DD the dose was due
+  itemId: number;
+  doseId: string;
+  status: 'taken' | 'skipped';
+  amount: number; // the dose amount when it was logged (taken subtracts it from on-hand)
+  at: string; // ISO 8601 with offset
+  source: ManualSource;
+}
+
 /**
  * The schema of each version (only what changed). Never edit a shipped version:
  * add a new one. Backups use this to rebuild an older database and migrate it.
@@ -311,6 +372,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   6: { checkins: '++id, &[date+kind], date', tags: 'id' },
   // v7: weigh-ins, one per date (the weight goal's first version is added by migrateToV7).
   7: { weights: '++id, &date' },
+  // v8: supplements & meds (D41–D45). New empty tables, nothing to move.
+  8: {
+    supplementItems: '++id, name',
+    supplementSchedules: '++id, &[itemId+effectiveFrom], itemId',
+    supplementLogs: '++id, &[date+itemId+doseId], date, itemId',
+  },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
@@ -336,6 +403,9 @@ export class HealthDB extends Dexie {
   checkins!: EntityTable<Checkin, 'id'>;
   tags!: EntityTable<Tag, 'id'>;
   weights!: EntityTable<WeightEntry, 'id'>;
+  supplementItems!: EntityTable<SupplementItem, 'id'>;
+  supplementSchedules!: EntityTable<SupplementSchedule, 'id'>;
+  supplementLogs!: EntityTable<SupplementLog, 'id'>;
 
   constructor(name = 'health') {
     super(name);
