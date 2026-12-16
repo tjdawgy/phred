@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolve } from 'node:path';
 import { colors, cssRootBlock } from './src/theme';
+import pkg from './package.json' with { type: 'json' };
 
 // On GitHub Pages the app lives at https://<username>.github.io/<repo-name>/.
 // The deploy workflow sets BASE_PATH to "/<repo-name>/". Locally it is "/".
@@ -11,6 +12,7 @@ const base = process.env.BASE_PATH || '/';
 
 export default defineConfig({
   base,
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     rollupOptions: {
       // Two pages: the app, and the COROS sign-in callback.

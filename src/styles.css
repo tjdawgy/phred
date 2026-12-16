@@ -928,3 +928,61 @@ input.text.big-input {
 .confirm p {
   margin: var(--space-2) 0;
 }
+
+/* Backup & restore */
+.button.destructive {
+  background: var(--c-low);
+  color: var(--c-on-accent);
+}
+.success {
+  color: var(--c-good);
+}
+.banner {
+  border-color: var(--c-moderate);
+}
+.banner-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.banner p {
+  margin: 0 0 var(--space-3);
+}
+.banner .button {
+  margin-bottom: 0;
+}
+.downloads {
+  margin-top: var(--space-2);
+}
+.restore-preview {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--c-border);
+}
+.restore-preview h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-md);
+}
+.preview-list {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+}
+.preview-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--c-border);
+}
+.preview-range {
+  grid-column: 1 / -1;
+}
+.confirm-box {
+  padding: var(--space-4);
+  border: 1px solid var(--c-low);
+  border-radius: var(--r-control);
+}
+.confirm-box p {
+  margin: 0 0 var(--space-3);
+}

@@ -22,6 +22,8 @@ export interface SyncController {
   finishWithCode: (codeText: string) => Promise<void>;
   disconnect: () => Promise<void>;
   setError: (e: string | null) => void;
+  /** Re-read connection and sync state (e.g. after a restore). */
+  refresh: () => Promise<unknown>;
 }
 
 export function useSync(): SyncController {
@@ -121,7 +123,7 @@ export function useSync(): SyncController {
     await refresh();
   }, [refresh]);
 
-  return { tokens, hasPending, sync, progress, offline, error, version, syncNow, connect, finishWithCode, disconnect, setError };
+  return { tokens, hasPending, sync, progress, offline, error, version, syncNow, connect, finishWithCode, disconnect, setError, refresh };
 }
 
 /** "just now", "5m ago", "3h ago", "2d ago". */
