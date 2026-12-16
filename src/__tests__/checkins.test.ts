@@ -125,9 +125,9 @@ const goals = (...versions: [string, string][]): Goals => ({
 
 describe('late caffeine suggestion', () => {
   const g = goals(['2026-12-15', '14:00']);
-  it('before / exactly at / after the cutoff', () => {
+  it('before / exactly at / after the cutoff (at or after = late, like the Caffeine card)', () => {
     expect(hadLateCaffeine('2026-12-16', [caf('2026-12-16T13:59:00-07:00')], g)).toBe(false);
-    expect(hadLateCaffeine('2026-12-16', [caf('2026-12-16T14:00:00-07:00')], g)).toBe(false); // exactly at: not late
+    expect(hadLateCaffeine('2026-12-16', [caf('2026-12-16T14:00:00-07:00')], g)).toBe(true); // exactly at: late
     expect(hadLateCaffeine('2026-12-16', [caf('2026-12-16T14:01:00-07:00')], g)).toBe(true);
     expect(hadLateCaffeine('2026-12-16', [caf('2026-12-16T08:00:00-07:00'), caf('2026-12-16T16:30:00-07:00')], g)).toBe(true);
   });
@@ -139,7 +139,8 @@ describe('late caffeine suggestion', () => {
     const changed = goals(['2026-12-15', '14:00'], ['2026-12-20', '12:00']);
     expect(hadLateCaffeine('2026-12-19', [caf('2026-12-19T13:00:00-07:00')], changed)).toBe(false);
     expect(hadLateCaffeine('2026-12-20', [caf('2026-12-20T13:00:00-07:00')], changed)).toBe(true);
-    expect(hadLateCaffeine('2026-12-20', [caf('2026-12-20T12:00:00-07:00')], changed)).toBe(false);
+    expect(hadLateCaffeine('2026-12-20', [caf('2026-12-20T11:59:00-07:00')], changed)).toBe(false);
+    expect(hadLateCaffeine('2026-12-20', [caf('2026-12-20T12:00:00-07:00')], changed)).toBe(true);
   });
 });
 

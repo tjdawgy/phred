@@ -162,45 +162,39 @@ HRV 43 / 38 / 33–43, RHR 58 vs 59, 452 min → 97 Ready.
 
 ## Readiness v1.1 (D35)
 
-- The v1 score above is the **watch score**, unchanged.
-- If today's morning check-in exists: avg = mean of the ANSWERED items among
-  Rested, Energy, Mood and (6 − Soreness); adjustment = round((avg − 3) × 5),
-  so −10…+10 (halves round away from zero: +2.5 → +3, −2.5 → −3).
-  final = clamp(watch + adjustment, 0, 100). Labels use the final score.
+The decision is D35 (see Decisions). Details:
+- If today's morning check-in has answers: final = clamp(watch + adjustment,
+  0, 100). Labels use the final score. Examples: +2.5 → +3, −2.5 → −3.
 - No morning check-in, or nothing answered: no adjustment, and the Readiness
   card shows a small "Add morning check-in" link.
-- Watch "Not enough data" stays "Not enough data": the check-in never creates a score.
 - The card shows "Watch 72 · Check-in +5". At −5 or lower, a reason
   "You feel: low energy, sore" (items at 2 or lower, lowest first) is sorted
   with the other reasons by its 0–100 value ((avg − 1) / 4 × 100), weakest first.
 
 ## Check-ins (D34, D36, D37)
 
-- D34 screens: Morning items Rested, Energy, Mood, Soreness; Night items Energy,
-  Mood, Stress, Day rating. Each is a row of five word buttons (1–5):
-  Rested/Energy Drained · Low · OK · Good · Great; Mood Rough · Low · OK · Good ·
-  Great; Soreness None · Mild · Moderate · Sore · Very sore (1 = none); Stress
-  Calm · Low · Some · High · Very high (1 = calm); Day rating Bad · Meh · OK ·
-  Good · Great. Tapping the selected word clears it; every item can be skipped.
-  Then tag chips (non-hidden tags, plus hidden ones already on this check-in),
-  "+ New tag" (type a name → added and selected; an existing name, any case, is
-  reused and un-hidden), an optional note, Save. Aim: under 30 seconds.
-- One check-in per kind per date; saving again replaces it (createdAt kept).
-- D36 dates and tags: a night check-in made before 4:00 AM belongs to the
-  previous date (`checkinDateFor`); morning check-ins never shift. Starter tags
-  are seeded once (migration v6 for existing data, `ensureTags` on a fresh
-  install): work deadline, poor sleep, travel, sick, late caffeine (id
-  `late-caffeine`), late meal. Tags can be renamed (no duplicate names) or
-  hidden in Settings, never deleted, so history keeps its labels.
-- Today: "Morning check-in" prompt card from 4 AM to noon if not done; "Night
-  check-in" prompt from 6 PM until done (through 4 AM). Once done, each is a
-  one-line summary ("Morning ✓ Rested Good · …") that opens it for editing.
-  A "Check-ins" row opens the list (any time, any of the last 14 days).
-- D37 late caffeine: on the night check-in, if any caffeine that date is AFTER
-  that date's cutoff goal (the goal version in effect on that date; exactly at
-  the cutoff is not late here), the "late caffeine" chip shows as "Suggested"
-  (dashed amber, not selected). One tap selects it. Never auto-applied. (The
-  Caffeine card's "Late" tag still uses "at or after".)
+The decisions are D34, D36 and D37 (see Decisions). Details:
+- Word labels (1–5): Rested/Energy Drained · Low · OK · Good · Great; Mood
+  Rough · Low · OK · Good · Great; Soreness None · Mild · Moderate · Sore ·
+  Very sore (1 = none); Stress Calm · Low · Some · High · Very high (1 = calm);
+  Day rating Bad · Meh · OK · Good · Great. Tapping the selected word clears it.
+- Screen: the items, then tag chips (non-hidden tags, plus hidden ones already
+  on this check-in), "+ New tag" (type a name → added and selected; an existing
+  name, any case, is reused and un-hidden), the optional note, Save. Aim: under
+  30 seconds.
+- One check-in per kind per date; editing replaces it (createdAt kept). The
+  before-4 AM rule is `checkinDateFor`; morning check-ins never shift.
+- Today: a prompt card while one is due and not done; once done, a one-line
+  summary ("Morning ✓ Rested Good · …") that opens it for editing. A
+  "Check-ins" row opens either check-in, and any of the last 14 days, any time.
+- Tags: the starter set is seeded once (migration v6 for existing data,
+  `ensureTags` on a fresh install); "late caffeine" has the fixed id
+  `late-caffeine`. Rename refuses duplicate names. Renaming and hiding are in
+  Settings → "Check-in tags".
+- Late caffeine uses the cutoff goal version in effect on that date, and the
+  same rule as the Caffeine card's "Late" tag (`isLate`: at or after). The
+  Suggested chip is dashed amber; one tap selects it. Never auto-applied.
+- Check-ins count as hand-logged data for the backup reminder.
 - Out of scope for now (Insights later): charts/trends of check-in data, push
   notifications, any check-in effect on goals.
 
@@ -469,6 +463,10 @@ Version 6 adds (migration in `src/migrations.ts` seeds the starter tags):
 
 ## Decisions
 
+- D34 Check-ins: morning (rested, energy, mood, soreness) and night (energy, mood, stress, day rating), 1–5 tap scales with word labels, any item skippable, optional note, editable later. Morning card 4 AM–noon, night card from 6 PM until done, either openable any time. A night check-in before 4 AM belongs to the previous day. No push reminders.
+- D35 Readiness v1.1: watch score (D27, unchanged) + morning check-in adjustment = round((avg − 3) × 5), −10 to +10, avg = mean of answered items (rested, energy, mood, 6 − soreness). Half-points round away from zero. No check-in = no adjustment. "Not enough data" rule unchanged.
+- D36 Tags: stored by id with a label; rename or hide, never delete. Starter set seeded once (exception to D32): work deadline, poor sleep, travel, sick, late caffeine, late meal. Tags attach to the check-in's date.
+- D37 Late caffeine: night check-in shows "late caffeine" as Suggested (not selected) if any caffeine was logged at or after that day's cutoff goal.
 - COROS is Phred's primary data source. The Apple Health Shortcut is shelved; weight will be entered manually later.
 - Phred may ONLY call these read-only COROS tools: querySleepOverview, querySleepHrv, queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryDailyHealthData, queryRecoveryStatus, queryTrainingLoadAssessment, querySportRecords, getActivityDetail, queryActivityLapData. Enforced by an allowlist in code (`src/coros/allowlist.ts`): any other tool name throws. Never call write tools.
 - COROS returns mostly human-readable TEXT, not JSON. Always store the raw text response, parse it with tested parsers, and if a line or block can't be parsed, keep the raw text and show a "couldn't read" warning. Never guess a value. (The text often arrives as a JSON string inside "text"; decode it first.)
