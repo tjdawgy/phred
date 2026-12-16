@@ -84,7 +84,35 @@ last sync time, "Sync now", Connect/Disconnect, plus a temporary data view
     not available yet." Within the last 2 days (of the fetch): left unset so the
     next sync fills it in. Older: saved as a `noData: true` night (never
     overwriting real data).
-- Display: a night with sleep score 0 or no sleep data shows "—".
+  - queryDailyHealthData: header line "Daily Health Data — Last N days |
+    Resting HR: … | HRV Baseline: …" (ignored; we get those per day elsewhere),
+    a "Note:" line, then per-date blocks "--- yyyyMMdd ---" with pieces like
+    "Steps: 14,591 | Calories: 1,357 kcal | Exercise: 2h 27min", "Stress: Avg 47",
+    and an optional "Sleep Summary:" with "Total: … | Deep: … | …" and
+    "Sleep HR: Avg 72 bpm | Min 64 bpm | Max 85 bpm". Numbers have commas;
+    durations look like "2h 27min", "1h 0min", "58 min", "0 min". Stored per
+    date: steps, calories, exerciseMin, stressAvg, sleepHrAvg/Min/Max. The
+    Sleep Summary Total includes awake time: asleep time and stages come only
+    from querySleepOverview; only Sleep HR is taken from here.
+  - HRV statuses: "Above normal" → Above, "Normal", "Below normal" → Below,
+    "Low" (e.g. "HRV Avg: 29 ms — Low"). Any other status word is stored and
+    shown as-is, without a warning. Low and Below show in red.
+  - queryActivityLapData (strength) is JSON: lapGroups[0].laps[] with
+    exerciseNameKey, sets, reps, time (seconds), weight, avgHr, maxHr. Work sets
+    = laps with reps > 0; laps with reps = 0 between them are rest; a lap with
+    sets > 0 is the summary total; exerciseNameKey "Rest" is the total rest.
+    Stored as `workouts.strength`: work sets (exercise, reps, seconds, avgHr,
+    maxHr, weight only if > 0), totalSets/totalReps (from the summary lap when
+    present, else counted), totalRestSec (Rest lap, else sum of rest laps),
+    bodyParts (exerciseNameKey labels such as "Legs/Hips"). Lap calories are
+    ignored (unclear units).
+- Display: a night with sleep score 0 or no sleep data shows "—". Tapping a
+  strength workout shows its set list ("Set 1: 13 reps · 1:03 · avg 106 bpm…")
+  above the raw lap data box.
+- Not worn: a date is "not worn" when steps < 1,000 AND there is no sleep
+  record for it (`isNotWorn()` in `src/util/display.ts`; unknown steps never
+  count). Not-worn rows are greyed out with "Not worn" in the 14-day table.
+  **Any averages or baselines Phred computes must skip not-worn days.**
 - Warnings are grouped by tool + reason with a count; "Copy all warnings"
   copies them as text.
 - Parser updates: bump `PARSER_VERSION` in `src/coros/sync.ts`. On next launch
@@ -135,13 +163,15 @@ Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`
   deep/light/rem/awakePct, awakeMin, awakeCount, sleepStartLocal, sleepEndLocal,
   sleepStart, sleepEnd (ISO with offset), napsMin, noData, rawId.
 - `dailyMetrics`: key `date`: rhr (null = "No data"), hrvAvg, hrvStatus
-  (Below/Normal/Above), hrvLow, hrvHigh, hrvBaseline (daily assessment only, no
-  raw HRV points), stress, steps, calories, stressFields, dailyFields (all
-  fields as text).
+  (Above/Normal/Below/Low, or any other word as-is), hrvLow, hrvHigh, hrvBaseline
+  (daily assessment only, no raw HRV points), stress (queryStressLevel), steps,
+  calories, exerciseMin, stressAvg, sleepHrAvg, sleepHrMin, sleepHrMax
+  (queryDailyHealthData), stressFields, dailyFields (all fields as text).
 - `recoverySnapshots`: ++id, syncedAt, fields, rawText, rawId.
 - `workouts`: key `labelId`: date, sportName, sportType, location, startTs,
   endTs, start, end, durationSec, distanceKm, sets, avgHr, calories,
-  listFields, isStrength, detailFields, detailRawId, lapRaw, lapRawId.
+  listFields, isStrength, detailFields, detailRawId, lapRaw, lapRawId,
+  strength (parsed sets/totals, see above).
 
 - Never change a shipped schema version; add a new `db.version(n)` instead.
 

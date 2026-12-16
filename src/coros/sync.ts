@@ -11,7 +11,9 @@ import {
   parseRestingHr,
   parseSleepHrv,
   parseSleepOverview,
+  parseDailyHealthData,
   parseSportRecords,
+  parseStrengthLaps,
   stripHrvTimeSeries,
   type ParseWarning,
 } from './parsers';
@@ -37,7 +39,7 @@ const AUTO_SYNC_AFTER_MS = 60 * 60 * 1000;
  * Bump when the parsers change: on next launch, stored raw responses are
  * re-parsed (see reparseStored) so fixes apply without a full re-sync.
  */
-export const PARSER_VERSION = 2;
+export const PARSER_VERSION = 3;
 
 export const TOOL_ERROR = 'COROS returned an error';
 
@@ -166,11 +168,9 @@ export async function applyResponse(
       break;
     }
     case 'queryDailyHealthData': {
-      const parsed = parseDailyFields(text);
+      const parsed = parseDailyHealthData(text);
       add(parsed.warnings);
-      for (const rec of parsed.records) {
-        await mergeDaily(db, rec.date, { steps: rec.steps, calories: rec.calories, dailyFields: rec.fields });
-      }
+      for (const { date, fields, ...rest } of parsed.records) await mergeDaily(db, date, { ...rest, dailyFields: fields });
       break;
     }
     case 'querySportRecords': {
@@ -199,9 +199,12 @@ export async function applyResponse(
     case 'getActivityDetail':
       await db.workouts.update(String(args.labelId), { detailFields: parseKeyValueText(text), detailRawId: rawId });
       break;
-    case 'queryActivityLapData':
-      await db.workouts.update(String(args.labelId), { lapRaw: text, lapRawId: rawId });
+    case 'queryActivityLapData': {
+      const { summary, warnings: ws } = parseStrengthLaps(text);
+      ws.forEach((w) => warnings.push({ ...w, tool, raw: `labelId ${String(args.labelId)}: ${w.raw}` }));
+      await db.workouts.update(String(args.labelId), { lapRaw: text, lapRawId: rawId, strength: summary });
       break;
+    }
     // queryRecoveryStatus snapshots are saved by runSync only (re-parsing must not duplicate them).
   }
   return { warnings, workouts };

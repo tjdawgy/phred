@@ -70,7 +70,8 @@ export interface SleepNight {
   updatedAt: string;
 }
 
-export type HrvStatus = 'Below' | 'Normal' | 'Above';
+/** Known: Above, Normal, Below, Low. Any other word COROS sends is stored as-is. */
+export type HrvStatus = 'Below' | 'Normal' | 'Above' | 'Low' | (string & {});
 
 /** One row per date. Fields are filled in by different COROS tools. */
 export interface DailyMetrics {
@@ -81,9 +82,15 @@ export interface DailyMetrics {
   hrvLow?: number | null;
   hrvHigh?: number | null;
   hrvBaseline?: number | null;
-  stress?: number | null;
+  stress?: number | null; // from queryStressLevel
   steps?: number | null;
   calories?: number | null; // kcal
+  // From queryDailyHealthData:
+  exerciseMin?: number | null;
+  stressAvg?: number | null; // "Stress: Avg 47"
+  sleepHrAvg?: number | null; // bpm, from its Sleep Summary
+  sleepHrMin?: number | null;
+  sleepHrMax?: number | null;
   stressFields?: Record<string, string>;
   dailyFields?: Record<string, string>;
   source: Source;
@@ -97,6 +104,24 @@ export interface RecoverySnapshot {
   rawText: string;
   rawId: number;
   source: Source;
+}
+
+/** One work set of a strength workout (from queryActivityLapData). */
+export interface StrengthSet {
+  exercise: string | null; // exerciseNameKey, e.g. "Legs/Hips"
+  reps: number;
+  seconds: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  weight?: number; // only when entered on the watch (> 0), COROS units
+}
+
+export interface StrengthSummary {
+  sets: StrengthSet[];
+  totalSets: number;
+  totalReps: number;
+  totalRestSec: number | null;
+  bodyParts: string[]; // e.g. ["Legs/Hips"]
 }
 
 /** One workout per COROS labelId. */
@@ -122,6 +147,8 @@ export interface Workout {
   detailRawId: number | null;
   lapRaw: string | null; // queryActivityLapData response (strength only)
   lapRawId: number | null;
+  strength?: StrengthSummary | null; // parsed from lapRaw
+
   source: Source;
   updatedAt: string;
 }

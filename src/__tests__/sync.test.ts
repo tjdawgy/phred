@@ -32,7 +32,7 @@ function fakeCoros(overrides: Partial<Record<string, (args: Record<string, unkno
       a.endDate === '20261215' ? { text: '2026-12-15:\n  HRV Avg: 27 ms — Below normal\n  Baseline: 38 ms' } : { text: '' },
     queryRestingHeartRate: () => ({ text: '2026-12-15: 69 bpm\n2026-12-14: No data' }),
     queryStressLevel: () => ({ text: '2026-12-15: 28 (Low)' }),
-    queryDailyHealthData: () => ({ text: '2026-12-15\nSteps: 8,412\nCalories: 2,210 kcal' }),
+    queryDailyHealthData: () => ({ text: 'Daily Health Data — Last 7 days\n\n--- 20261215 ---\nSteps: 8,412 | Calories: 2,210 kcal | Exercise: 58 min\nStress: Avg 28' }),
     queryRecoveryStatus: () => ({ text: 'Recovery Status\nRecovery: 85%' }),
     querySportRecords: (a) => (a.endDate === '20261215' ? { text: sportText } : { text: '(0 records)' }),
     getActivityDetail: (a) => ({ text: `Sport(${a.sportType}) Activity Details\nTraining Load: 45` }),
@@ -274,3 +274,23 @@ describe('reparseStored', () => {
   });
 });
 
+
+describe('final real formats in the sync', () => {
+  it('stores daily health fields and parsed strength sets, and re-parses old data on launch', async () => {
+    const { DAILY_HEALTH, STRENGTH_LAPS } = await import('./fixtures');
+    const coros = fakeCoros({
+      queryDailyHealthData: () => ({ text: JSON.stringify(DAILY_HEALTH) }),
+      queryActivityLapData: () => ({ text: JSON.stringify(JSON.stringify(STRENGTH_LAPS)) }),
+    });
+    const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
+    expect(state.warnings.filter((w) => w.tool === 'queryDailyHealthData' || w.tool === 'queryActivityLapData')).toEqual([]);
+    expect(await db.dailyMetrics.get('2026-12-14')).toMatchObject({ steps: 14591, exerciseMin: 147, stressAvg: 47, sleepHrAvg: 72 });
+    expect((await db.workouts.get('482457443641622531'))?.strength).toMatchObject({ totalSets: 3, totalReps: 35 });
+
+    // A phone parsed with the old parsers: version 2, strength not parsed yet.
+    await db.workouts.update('482457443641622531', { strength: null });
+    await setSetting(db, KEYS.parserVersion, 2);
+    expect(await reparseIfParsersChanged(db)).toBe(true);
+    expect((await db.workouts.get('482457443641622531'))?.strength?.sets).toHaveLength(3);
+  });
+});
