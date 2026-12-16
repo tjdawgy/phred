@@ -24,6 +24,14 @@ describe('summarizeByType', () => {
     expect(rhr.sources).toEqual(['Watch', 'Phone']);
     expect(rhr.firstRows.map((r) => r.value)).toEqual([50, 51, 52]);
   });
+
+  it('lists "unknown" among the sources', () => {
+    const [w] = summarizeByType([
+      s('weight', '2026-12-14T07:00:00-07:00', null, 180, 'Scale'),
+      s('weight', '2026-12-15T07:00:00-07:00', null, 181, 'unknown'),
+    ]);
+    expect(w.sources).toEqual(['Scale', 'unknown']);
+  });
 });
 
 describe('latestSleepNight', () => {

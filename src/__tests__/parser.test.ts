@@ -69,19 +69,25 @@ describe('parsePayload', () => {
         'rhr|yesterday||50|bpm|Watch\n' +
         'rhr|2026-12-15T07:00:00Z|nope|50|bpm|Watch\n' +
         'sleep|2026-12-15T07:00:00Z|2026-12-15T06:00:00Z|Core||Watch\n' +
-        'rhr||||bpm|Watch\n' +
-        'rhr|2026-12-15T07:00:00Z||50|bpm|\n',
+        'rhr||||bpm|Watch\n',
     );
     expect(r.samples).toHaveLength(1);
-    expect(r.lineCount).toBe(8);
-    expect(r.badLines.map((b) => b.lineNumber)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+    expect(r.lineCount).toBe(7);
+    expect(r.badLines.map((b) => b.lineNumber)).toEqual([3, 4, 5, 6, 7, 8]);
     expect(r.badLines[0].reason).toMatch(/6 fields/);
     expect(r.badLines[1].reason).toMatch(/single word/);
     expect(r.badLines[2].reason).toMatch(/Start/);
     expect(r.badLines[3].reason).toMatch(/End/);
     expect(r.badLines[4].reason).toMatch(/before start/);
     expect(r.badLines[5].reason).toMatch(/Missing start/);
-    expect(r.badLines[6].reason).toMatch(/Missing source/);
+  });
+
+  it('keeps rows with a blank source and stores the source as "unknown"', () => {
+    const r = ok('HSYNC1\nrhr|2026-12-15T07:00:00Z||50|bpm|\nhrv|2026-12-15T07:00:00Z||41|ms|   |extra');
+    expect(r.badLines).toEqual([]);
+    expect(r.samples.map((s) => s.source)).toEqual(['unknown', 'unknown']);
+    expect(r.samples[1].extra).toEqual(['extra']);
+    expect(dedupeKey(r.samples[0])).toBe('rhr|2026-12-15T07:00:00Z||50|unknown');
   });
 
   it('accepts offsets without a colon and fractional seconds', () => {

@@ -65,6 +65,18 @@ describe('importPayload', () => {
     expect(r.importRecord.duplicateCount).toBe(3);
   });
 
+  it('keeps blank-source rows as "unknown" and still dedupes them', async () => {
+    const text = 'HSYNC1\nrhr|2026-12-15T07:00:00-07:00||52|bpm|';
+    const first = await importPayload(db, text);
+    if (!first.ok) throw new Error(first.error);
+    expect(first.importRecord.addedCount).toBe(1);
+    expect(first.importRecord.errorCount).toBe(0);
+    expect((await db.healthSamples.toArray())[0].source).toBe('unknown');
+    const second = await importPayload(db, text);
+    if (!second.ok) throw new Error(second.error);
+    expect(second.importRecord.addedCount).toBe(0);
+  });
+
   it('saves nothing when the header is wrong', async () => {
     const r = await importPayload(db, 'nope');
     expect(r.ok).toBe(false);

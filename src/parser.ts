@@ -2,6 +2,7 @@
 // to the clipboard. See CLAUDE.md for the format.
 
 export const HEADER = 'HSYNC1';
+export const UNKNOWN_SOURCE = 'unknown';
 
 export interface ParsedSample {
   type: string;
@@ -106,9 +107,16 @@ function parseLine(line: string): ParsedSample | string {
     if (!isValidIso(end)) return `End "${end}" is not an ISO 8601 date/time.`;
     if (isoToMs(end) < isoToMs(start)) return 'End is before start.';
   }
-  if (source === '') return 'Missing source.';
-
-  return { type, start, end, value: parseValue(rawValue), unit, source, extra };
+  return {
+    type,
+    start,
+    end,
+    value: parseValue(rawValue),
+    unit,
+    // Every record stores its source; a blank one is kept as "unknown".
+    source: source === '' ? UNKNOWN_SOURCE : source,
+    extra,
+  };
 }
 
 /** The unique key used to skip samples that were already imported. */
