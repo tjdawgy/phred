@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { db, type Drink, type Food } from '../db';
 import { amountText, foodLabel } from '../food/food';
 import { navigate } from '../router';
+import { linkProblem } from '../logging/drinkLink';
 import { activeAt, bedtimeOn, isLate, usualBedtimeMinutes, HALF_LIFE_HOURS } from '../logging/caffeine';
 import { clock12 } from '../logging/day';
 import { deleteCaffeine, deleteDrink, displayName, editDrink, parseAmount, restoreCaffeine, setDrinkLink, updateCaffeine } from '../logging/store';
@@ -133,6 +134,7 @@ function DrinkRow({ drink }: { drink: Drink }) {
   const ozValue = oz.trim() === '' ? null : parseAmount(oz);
   const ozOk = oz.trim() === '' || ozValue != null;
   const link = drink.foodLink;
+  const problem = food === undefined ? null : linkProblem(link, food);
   const servingText = link && food ? `${amountText(link.amount, link.portionLabel)} = ${fmt(link.mg)} mg caffeine` : null;
   const linkText = link && food ? `Nutrition: linked to ${foodLabel(food)}` : link && food === null ? 'Nutrition: the linked food was deleted' : null;
 
@@ -160,6 +162,7 @@ function DrinkRow({ drink }: { drink: Drink }) {
             </span>
             {linkText && <span className="muted small-text clamp-2">{linkText}</span>}
             {servingText && <span className="muted small-text">{servingText}</span>}
+            {problem && <span className="warn small-text">{problem}</span>}
           </span>
         </button>
       </li>
@@ -184,6 +187,7 @@ function DrinkRow({ drink }: { drink: Drink }) {
         <span className="label">Nutrition</span>
         <span className="small-text clamp-2">{linkText ?? 'Not linked: only caffeine is logged.'}</span>
         {servingText && <span className="muted small-text">{servingText}</span>}
+        {problem && <span className="warn small-text">{problem}</span>}
         <div className="button-row">
           <button className="button secondary small" onClick={() => navigate({ name: 'drinkLink', id: String(drink.id) })}>
             {link ? 'Change' : 'Link to a food'}

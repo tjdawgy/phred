@@ -148,20 +148,22 @@ export async function addWater(db: HealthDB, oz: number, time = isoWithOffset())
  * the meal from the time, no caffeine in its snapshot); the two point at each other.
  */
 export async function addCaffeine(db: HealthDB, c: NewCaffeine, now = new Date()): Promise<number> {
-  const name = c.drinkName.trim();
+  const name = c.drinkName.trim().replace(/\s+/g, ' ');
   const countsAsWater = c.countsAsWater && c.oz != null;
   const id = await db.transaction('rw', [db.caffeineEntries, db.drinks, db.foods, db.foodLogs], async () => {
     let drinkId: number | null = null;
     let link: DrinkFoodLink | null = null;
+    let entryName = name;
     if (name) {
       const key = drinkKey(name);
       const prev = await db.drinks.where('key').equals(key).first();
       const lastUsedAt = prev?.lastUsedAt && new Date(prev.lastUsedAt) > new Date(c.time) ? prev.lastUsedAt : c.time;
       const isLatest = lastUsedAt === c.time;
       link = prev?.foodLink ?? null;
+      if (prev) entryName = prev.name;
       const row: Drink = {
         key,
-        name: isLatest || !prev ? name : prev.name,
+        name: prev ? prev.name : name, // a typed name in another case or spacing matches; renaming is in the drinks list
         mg: isLatest || !prev ? c.mg : prev.mg,
         oz: isLatest || !prev ? c.oz : prev.oz,
         countsAsWater: isLatest || !prev ? countsAsWater : prev.countsAsWater,
@@ -170,14 +172,14 @@ export async function addCaffeine(db: HealthDB, c: NewCaffeine, now = new Date()
         foodLink: link,
         source: 'manual',
       };
-      drinkId = prev?.id != null ? (await db.drinks.put({ ...row, id: prev.id }), prev.id) : ((await db.drinks.add(row)) as number);
+      drinkId = prev?.id != null ? (await db.drinks.put({ ...prev, ...row, id: prev.id }), prev.id) : ((await db.drinks.add(row)) as number);
     }
     const caffeineId = (await db.caffeineEntries.add({
       time: c.time,
       date: dayOf(c.time),
       mg: c.mg,
       drinkId,
-      drinkName: name,
+      drinkName: entryName,
       oz: c.oz,
       countsAsWater,
       foodLogId: null,

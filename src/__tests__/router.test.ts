@@ -195,3 +195,12 @@ describe('food pages (D49–D52)', () => {
     expect(parseHash('#/food/add/brunch')).toEqual({ tab: 'food' });
   });
 });
+
+describe('Create food for a drink link (D65)', () => {
+  it('round-trips custom/new/drink/<id> in the Food tab', () => {
+    const r = parseHash('#/food/custom/new/drink/7');
+    expect(r).toEqual({ tab: 'food', page: { name: 'customFood', id: 'new', forDrink: '7' } });
+    expect(hrefFor(r)).toBe('#/food/custom/new/drink/7');
+    expect(parseHash('#/food/drink/7/link')).toEqual({ tab: 'food', page: { name: 'drinkLink', id: '7' } });
+  });
+});

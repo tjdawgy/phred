@@ -119,8 +119,9 @@ Screens:
   "Drinks you've used" (rename, change default mg, fl oz, "Counts toward water", Nutrition
   link (D65): "Nutrition: linked to [food]" + "1 can (473 ml) = 200 mg caffeine", Change / Unlink, delete).
   A caffeine log with a linked food entry shows a "+ food" tag.
-- **Link drink** (`#/food/drink/<id>/link`, D65): Add food's search (library, USDA, Create food) →
-  "mg caffeine in this serving" + the amount form without meal/time → Link (Undo).
+- **Link drink** (`#/food/drink/<id>/link`, D65): a "Create food" button at the top (→
+  `#/food/custom/new/drink/<id>`; after Save it comes back with the new food picked), then Add food's
+  search (library, USDA) → "mg caffeine in this serving" + the amount form without meal/time → Link (Undo).
 - **Weight** (`#/weight`, tap the Weight card): trend, scale weight, weekly rate,
   goal progress, 90-day sparkline, "+ Add", and every weigh-in (newest first;
   tap to edit weight/date or delete).
@@ -691,7 +692,8 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
   No name → stored with drinkName '' and shown as "Caffeine" (no library entry).
 - Drinks library (`drinks`): built only from logged entries, never seeded.
   Each named log updates its drink with that log's values (if it's the newest)
-  and lastUsedAt/uses. The Caffeine screen's "Drinks you've used" list can
+  and lastUsedAt/uses. A typed name matches a drink by `drinkKey` (trimmed, spaces collapsed, any
+  case) and keeps the drink's own name (the entry is stored under it too); renaming is only in the list. The Caffeine screen's "Drinks you've used" list can
   rename (also renames that drink's past entries; refuses a duplicate name),
   change the default mg, or remove a drink (entries keep their name).
 - Drinks with nutrition (D65): `drinks.foodLink` {foodId, portionLabel, amount, mg}: amount ×
@@ -705,6 +707,10 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
   deletes both; Undo puts both rows back. Food entries show a ☕ marker; the entry screen explains
   the link. Linking sets the drink's fl oz from the portion ("(473 ml)", "fl oz") if it had none.
   A linked food can't be deleted (counts as used) until unlinked; a missing food → caffeine only.
+  The link also saves the portion itself (`foodLink.portion`); the portion used = the food's portion
+  with the link's label (exact, then any case/spacing), else the saved portion. A link that still can't
+  log food (food deleted, serving gone) says so in amber on the drink and in the Add sheet
+  (`linkProblem`), and the toast says "No food entry: check its Nutrition link"; caffeine is still logged.
   Unlinked drinks work exactly as before. "Counts toward water" is per drink in the drinks list
   (needs fl oz, off by default) and prefills the Add sheet's toggle.
 - A drink that counts as water adds its oz to that day's water total and shows
@@ -1120,8 +1126,8 @@ Version 12 adds (migrateToV12 moves the `kind: 'food'` targets into nutrient goa
 
 Version 13 adds (migrateToV13: drinks get `foodLink: null`, caffeine entries `foodLogId: null`,
 food logs `caffeineEntryId: null`) (D65):
-- `caffeineEntries` gets an index on foodLogId. `drinks.foodLink` {foodId, portionLabel, amount, mg}
-  | null; `foodLogs.caffeineEntryId` (no index).
+- `caffeineEntries` gets an index on foodLogId. `drinks.foodLink` {foodId, portionLabel, amount, mg,
+  portion? (added later, no version bump)} | null; `foodLogs.caffeineEntryId` (no index).
 
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;

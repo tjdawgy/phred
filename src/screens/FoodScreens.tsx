@@ -40,6 +40,9 @@ import { amountLabel } from './Food';
 const today = () => isoDate(new Date());
 
 // ---------------------------------------------------------------- Add food
+/** A food just created from the Link drink screen (D65): that screen picks it when it shows again. */
+let pendingLinkPick: { drinkId: number; foodId: number } | null = null;
+
 type Picked = { food: FoodInput; title: string; subtitle: string };
 
 export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: number }) {
@@ -47,6 +50,13 @@ export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: numb
   const [drink, setDrink] = useState<Drink | null | undefined>(linkDrinkId == null ? null : undefined);
   useEffect(() => {
     if (linkDrinkId != null) db.drinks.get(linkDrinkId).then((d) => setDrink(d ?? null));
+  }, [linkDrinkId]);
+  // Back from "Create food": go straight to the serving step with the new food.
+  useEffect(() => {
+    if (linkDrinkId == null || !pendingLinkPick || pendingLinkPick.drinkId !== linkDrinkId) return;
+    const { foodId } = pendingLinkPick;
+    pendingLinkPick = null;
+    db.foods.get(foodId).then((f) => f && setPicked({ food: f, title: foodLabel(f), subtitle: foodLine(f) }));
   }, [linkDrinkId]);
   const toast = useToast();
   const [query, setQuery] = useState('');
@@ -118,7 +128,7 @@ export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: numb
             food={picked.food}
             onSaved={async (v, mg) => {
               const foodId = await ensureFood(db, picked.food);
-              const old = await setDrinkLink(db, drink.id!, { foodId, portionLabel: v.portion.label, amount: v.amount, mg }, portionFlOz(v.portion.label, v.amount));
+              const old = await setDrinkLink(db, drink.id!, { foodId, portionLabel: v.portion.label, amount: v.amount, mg, portion: v.portion }, portionFlOz(v.portion.label, v.amount));
               toast(`Linked ${drink.name} to ${picked.title}`, async () => {
                 await setDrinkLink(db, drink.id!, old);
               });
@@ -175,9 +185,15 @@ export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: numb
     <main>
       <BackBar title={drink ? `Link ${drink.name}` : meal ? `Add to ${MEAL_LABEL[meal]}` : 'Add food'} />
       {drink && (
-        <p className="muted small-text">
-          Pick the food for one serving of {drink.name}. Logging the drink then also logs this food (its caffeine stays on the caffeine log).
-        </p>
+        <>
+          <p className="muted small-text">
+            Pick the food for one serving of {drink.name}, or create it from its label. Logging the drink then also logs this food (its caffeine stays on the
+            caffeine log).
+          </p>
+          <button className="button secondary link-create" onClick={() => navigate({ name: 'customFood', id: 'new', forDrink: String(drink.id) })}>
+            Create food
+          </button>
+        </>
       )}
       <input
         className="text search-input"
@@ -219,16 +235,16 @@ export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: numb
         </>
       )}
 
-      <div className="button-row food-add-actions">
-        <button className="button secondary" onClick={() => navigate({ name: 'customFood', id: 'new' })}>
-          Create food
-        </button>
-        {!drink && (
+      {!drink && (
+        <div className="button-row food-add-actions">
+          <button className="button secondary" onClick={() => navigate({ name: 'customFood', id: 'new' })}>
+            Create food
+          </button>
           <button className="button secondary" onClick={() => navigate({ name: 'estimate', meal })}>
             Quick estimate
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -448,7 +464,7 @@ const zeroOrMore = (s: string): number | null => (/^\s*0*[.,]?0*\s*$/.test(s) &&
 const valid = (s: string) => s.trim() === '' || zeroOrMore(s) != null;
 const fieldText = (v: number | undefined) => (v == null ? '' : String(Math.round(v * 1000) / 1000));
 
-export function CustomFoodScreen({ id }: { id: string }) {
+export function CustomFoodScreen({ id, forDrink }: { id: string; forDrink?: string }) {
   const toast = useToast();
   const isNew = id === 'new';
   const [food, setFood] = useState<Food | null | 'missing'>(null);
@@ -509,7 +525,8 @@ export function CustomFoodScreen({ id }: { id: string }) {
       barcode: food ? food.barcode : null,
       source: 'manual',
     };
-    await saveCustomFood(db, isNew ? null : Number(id), data);
+    const savedId = await saveCustomFood(db, isNew ? null : Number(id), data);
+    if (isNew && forDrink) pendingLinkPick = { drinkId: Number(forDrink), foodId: savedId };
     toast(isNew ? `Saved ${data.name} to your foods` : `Saved ${data.name}. Past entries keep their numbers.`);
     goBack();
   };

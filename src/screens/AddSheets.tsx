@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { db, type Drink, type Food } from '../db';
 import { amountText, foodLabel, MEAL_LABEL, mealForTime } from '../food/food';
-import { linkedServings } from '../logging/drinkLink';
+import { linkedServings, linkProblem } from '../logging/drinkLink';
 import {
   addCaffeine,
   addWater,
@@ -179,9 +179,12 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
   const submit = async () => {
     if (!value) return;
     sheet.close();
+    const linked = value.drinkName ? data.drinks.find((d) => d.key === drinkKey(value.drinkName))?.foodLink : null;
     const id = await addCaffeine(db, value);
-    const withFood = (await db.caffeineEntries.get(id))?.foodLogId != null;
-    toast(`Added ${displayName(value)} (${fmt(value.mg)} mg)${withFood ? ' + food entry' : ''}`, async () => {
+    const entry = await db.caffeineEntries.get(id);
+    const withFood = entry?.foodLogId != null;
+    const name = entry ? displayName(entry) : displayName(value);
+    toast(`Added ${name} (${fmt(value.mg)} mg)${withFood ? ' + food entry' : linked ? '. No food entry: check its Nutrition link' : ''}`, async () => {
       await deleteCaffeine(db, id);
     });
   };
@@ -287,7 +290,8 @@ function LinkedFoodNote({ drink, mg, time }: { drink: Drink; mg: number | null; 
     db.foods.get(link.foodId).then((x) => setFood(x ?? null));
   }, [link.foodId]);
   if (food === undefined) return null;
-  if (food === null) return <p className="muted small-text">The food linked to this drink was deleted; only caffeine is logged.</p>;
+  const problem = linkProblem(link, food);
+  if (problem || !food) return <p className="warn small-text">{problem}</p>;
   const amount = link.amount * linkedServings(mg ?? link.mg, link);
   const meal = /^\d{2}:\d{2}$/.test(time) ? MEAL_LABEL[mealForTime(time)] : null;
   return (
