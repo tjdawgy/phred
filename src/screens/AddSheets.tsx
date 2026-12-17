@@ -1,7 +1,9 @@
 // "+ Add" buttons and their bottom sheets: type the amount, adjust the time, Add.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { db } from '../db';
+import { db, type Drink, type Food } from '../db';
+import { amountText, foodLabel, MEAL_LABEL, mealForTime } from '../food/food';
+import { linkedServings } from '../logging/drinkLink';
 import {
   addCaffeine,
   addWater,
@@ -9,6 +11,7 @@ import {
   deleteCaffeine,
   deleteWater,
   displayName,
+  drinkKey,
   prefillFor,
   recentAmounts,
   recentDrinks,
@@ -177,8 +180,12 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
     if (!value) return;
     sheet.close();
     const id = await addCaffeine(db, value);
-    toast(`Added ${displayName(value)} (${fmt(value.mg)} mg)`, () => deleteCaffeine(db, id));
+    const withFood = (await db.caffeineEntries.get(id))?.foodLogId != null;
+    toast(`Added ${displayName(value)} (${fmt(value.mg)} mg)${withFood ? ' + food entry' : ''}`, async () => {
+      await deleteCaffeine(db, id);
+    });
   };
+  const linkedDrink = f.name.trim() ? data.drinks.find((d) => d.key === drinkKey(f.name) && d.foodLink) : undefined;
 
   return (
     <>
@@ -261,6 +268,7 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
               <span className="label">Time</span>
               <input className="text" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
             </label>
+            {linkedDrink && <LinkedFoodNote drink={linkedDrink} mg={value?.mg ?? null} time={f.time} />}
             <button type="submit" className="button primary" disabled={!value}>
               Add
             </button>
@@ -268,5 +276,23 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
         </Sheet>
       )}
     </>
+  );
+}
+
+/** "Also logs 1 can of Celsius to Food (Lunch)" for a drink linked to a food (D65). */
+function LinkedFoodNote({ drink, mg, time }: { drink: Drink; mg: number | null; time: string }) {
+  const [food, setFood] = useState<Food | null | undefined>(undefined);
+  const link = drink.foodLink!;
+  useEffect(() => {
+    db.foods.get(link.foodId).then((x) => setFood(x ?? null));
+  }, [link.foodId]);
+  if (food === undefined) return null;
+  if (food === null) return <p className="muted small-text">The food linked to this drink was deleted; only caffeine is logged.</p>;
+  const amount = link.amount * linkedServings(mg ?? link.mg, link);
+  const meal = /^\d{2}:\d{2}$/.test(time) ? MEAL_LABEL[mealForTime(time)] : null;
+  return (
+    <p className="muted small-text linked-note">
+      Also logs {amountText(amount, link.portionLabel)} of {foodLabel(food)} to Food{meal ? ` (${meal})` : ''}, without its caffeine.
+    </p>
   );
 }

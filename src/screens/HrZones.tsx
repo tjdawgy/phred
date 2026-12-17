@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { db, type Workout } from '../db';
 import { navigate } from '../router';
 import { Chart, type ChartSeries } from '../ui/Chart';
+import { axisDate } from '../ui/axis';
 import { isoDate } from '../util/time';
 import { formatDuration } from '../util/units';
 import { parseMaxHr, saveMaxHr, timeInZones, useMaxHr, weeklyZone2, zoneBounds, zoneRangeText } from '../training/zones';
@@ -138,13 +139,12 @@ function ZoneRows({ times, maxHr, strength }: { times: ReturnType<typeof timeInZ
   );
 }
 
-const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
 /** Training tab: Zone 2 minutes per week (8 weeks), from workouts whose FIT file is loaded. */
 export function Zone2Card({ workouts }: { workouts: Workout[] }) {
   const maxHr = useMaxHr(db);
   const weeks = useMemo(() => (maxHr ? weeklyZone2(workouts, isoDate(new Date()), maxHr) : null), [workouts, maxHr]);
-  const labels = useMemo(() => (weeks ? weeks.map((w) => monthDay(w.weekStart)) : []), [weeks]);
+  const labels = useMemo(() => (weeks ? weeks.map((w) => axisDate(w.weekStart)) : []), [weeks]);
   const series = useMemo<ChartSeries[]>(() => (weeks ? [{ label: 'Zone 2', values: weeks.map((w) => w.minutes), kind: 'bar', format: (v) => `${Math.round(v)}` }] : []), [weeks]);
   if (maxHr === undefined) return null;
   const now = weeks?.[weeks.length - 1];

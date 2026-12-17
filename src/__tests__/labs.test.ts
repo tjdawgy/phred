@@ -538,7 +538,7 @@ describe('database version 11, backup and CSV', () => {
     expect(await db.labResults.count()).toBe(0);
     expect((await loadLabSettings(db)).prepItems).toHaveLength(9);
     expect(await db.weights.count()).toBe(1);
-    expect(DB_VERSION).toBe(12);
+    expect(DB_VERSION).toBe(13);
   });
 
   it('labs.csv is in the import format and re-imports to the same data', async () => {

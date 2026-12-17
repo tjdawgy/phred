@@ -1,13 +1,15 @@
 // Food sub-pages (all in the Food tab): Add food (search → amount), edit an
 // entry, create/edit your own food, Quick estimate, and the Food library.
 import { useEffect, useRef, useState } from 'react';
-import { db, type Food, type FoodLog, type Meal, type Nutrients, type Portion } from '../db';
+import { db, type CaffeineEntry, type Drink, type Food, type FoodLog, type Meal, type Nutrients, type Portion } from '../db';
+import { portionFlOz } from '../logging/drinkLink';
 import { canDeleteFood, defaultPortion, entryValues, foodLabel, isEditableFood, logLabel, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
 import { MICROS } from '../food/nutrients';
 import { NOTE_TEXT, searchFoods, type FoodSearch } from '../food/search';
 import {
   deleteFood,
   deleteLog,
+  ensureFood,
   FoodInUseError,
   logEstimate,
   logFood,
@@ -26,7 +28,7 @@ import {
 } from '../food/store';
 import { fetchUsdaFood, GRAM_PORTIONS, type FoodData, type UsdaHit } from '../food/usda';
 import { atLocal, hhmmOf } from '../logging/day';
-import { parseAmount } from '../logging/store';
+import { displayName as caffeineName, parseAmount, setDrinkLink } from '../logging/store';
 import { goBack, navigate } from '../router';
 import { useToast } from '../ui/Toast';
 import { isoDate } from '../util/time';
@@ -40,8 +42,12 @@ const today = () => isoDate(new Date());
 // ---------------------------------------------------------------- Add food
 type Picked = { food: FoodInput; title: string; subtitle: string };
 
-export function FoodAdd({ meal }: { meal?: Meal }) {
+export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: number }) {
   const data = useFood(db);
+  const [drink, setDrink] = useState<Drink | null | undefined>(linkDrinkId == null ? null : undefined);
+  useEffect(() => {
+    if (linkDrinkId != null) db.drinks.get(linkDrinkId).then((d) => setDrink(d ?? null));
+  }, [linkDrinkId]);
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<FoodSearch | null>(null);
@@ -87,7 +93,41 @@ export function FoodAdd({ meal }: { meal?: Meal }) {
     };
   }, [query, data, online]);
 
-  if (!data) return <main />;
+  if (!data || drink === undefined) return <main />;
+  if (linkDrinkId != null && !drink)
+    return (
+      <main>
+        <BackBar title="Link drink" />
+        <p className="muted">This drink no longer exists.</p>
+      </main>
+    );
+
+  if (picked && drink)
+    return (
+      <main>
+        <header className="back-bar">
+          <button className="back-button" onClick={() => setPicked(null)}>
+            ‹ Search
+          </button>
+          <h1 className="one-line">{picked.title}</h1>
+        </header>
+        {picked.subtitle && <p className="muted small-text">{picked.subtitle}</p>}
+        <section className="card">
+          <DrinkLinkForm
+            drink={drink}
+            food={picked.food}
+            onSaved={async (v, mg) => {
+              const foodId = await ensureFood(db, picked.food);
+              const old = await setDrinkLink(db, drink.id!, { foodId, portionLabel: v.portion.label, amount: v.amount, mg }, portionFlOz(v.portion.label, v.amount));
+              toast(`Linked ${drink.name} to ${picked.title}`, async () => {
+                await setDrinkLink(db, drink.id!, old);
+              });
+              goBack();
+            }}
+          />
+        </section>
+      </main>
+    );
 
   if (picked)
     return (
@@ -133,7 +173,12 @@ export function FoodAdd({ meal }: { meal?: Meal }) {
 
   return (
     <main>
-      <BackBar title={meal ? `Add to ${MEAL_LABEL[meal]}` : 'Add food'} />
+      <BackBar title={drink ? `Link ${drink.name}` : meal ? `Add to ${MEAL_LABEL[meal]}` : 'Add food'} />
+      {drink && (
+        <p className="muted small-text">
+          Pick the food for one serving of {drink.name}. Logging the drink then also logs this food (its caffeine stays on the caffeine log).
+        </p>
+      )}
       <input
         className="text search-input"
         type="search"
@@ -178,9 +223,11 @@ export function FoodAdd({ meal }: { meal?: Meal }) {
         <button className="button secondary" onClick={() => navigate({ name: 'customFood', id: 'new' })}>
           Create food
         </button>
-        <button className="button secondary" onClick={() => navigate({ name: 'estimate', meal })}>
-          Quick estimate
-        </button>
+        {!drink && (
+          <button className="button secondary" onClick={() => navigate({ name: 'estimate', meal })}>
+            Quick estimate
+          </button>
+        )}
       </div>
     </main>
   );
@@ -230,6 +277,34 @@ function HitList(props: { title: string; hits: UsdaHit[]; loadingId: number | nu
   );
 }
 
+/** One serving of the drink: amount × portion of the food, and the caffeine in it (D65). */
+function DrinkLinkForm({ drink, food, onSaved }: { drink: Drink; food: FoodInput; onSaved: (v: { portion: Portion; amount: number }, mg: number) => Promise<void> }) {
+  const same = drink.foodLink && (food as Food).id === drink.foodLink.foodId ? drink.foodLink : null;
+  const start = defaultPortion(food);
+  const [mg, setMg] = useState(String(same?.mg ?? drink.mg));
+  const mgValue = parseAmount(mg);
+  return (
+    <>
+      <label className="field">
+        <span className="label">mg caffeine in this serving</span>
+        <input className="text big-input" inputMode="decimal" value={mg} onChange={(e) => setMg(e.target.value)} />
+      </label>
+      {mgValue == null && <p className="error small-text">Type the caffeine in one serving (mg).</p>}
+      <p className="muted small-text">One serving of {drink.name} is:</p>
+      <AmountForm
+        food={food}
+        initial={{ portionLabel: same?.portionLabel ?? start.portion.label, amount: same?.amount ?? start.amount, meal: null, time: nowHHMM() }}
+        saveLabel="Link"
+        noMealTime
+        onSave={async (v) => {
+          if (mgValue == null) return;
+          await onSaved(v, mgValue);
+        }}
+      />
+    </>
+  );
+}
+
 function AmountFormFor({ food, meal, onSaved }: { food: FoodInput; meal: Meal | null; onSaved: (v: { portion: Portion; amount: number; meal: Meal; time: string }) => Promise<void> }) {
   const start = defaultPortion(food);
   return <AmountForm food={food} initial={{ portionLabel: start.portion.label, amount: start.amount, meal, time: nowHHMM() }} saveLabel="Add" onSave={onSaved} />;
@@ -238,12 +313,13 @@ function AmountFormFor({ food, meal, onSaved }: { food: FoodInput; meal: Meal | 
 // ---------------------------------------------------------------- edit an entry
 export function FoodEntryScreen({ id }: { id: string }) {
   const toast = useToast();
-  const [state, setState] = useState<{ log: FoodLog; food: Food | null } | null | 'missing'>(null);
+  const [state, setState] = useState<{ log: FoodLog; food: Food | null; caffeine: CaffeineEntry | null } | null | 'missing'>(null);
   useEffect(() => {
     (async () => {
       const log = await db.foodLogs.get(Number(id));
       if (!log) return setState('missing');
-      setState({ log, food: log.foodId != null ? ((await db.foods.get(log.foodId)) ?? null) : null });
+      const caffeine = log.caffeineEntryId != null ? ((await db.caffeineEntries.get(log.caffeineEntryId)) ?? null) : null;
+      setState({ log, food: log.foodId != null ? ((await db.foods.get(log.foodId)) ?? null) : null, caffeine });
     })();
   }, [id]);
   if (state === null) return <main />;
@@ -254,7 +330,7 @@ export function FoodEntryScreen({ id }: { id: string }) {
         <p className="muted">This entry no longer exists.</p>
       </main>
     );
-  const { log, food } = state;
+  const { log, food, caffeine } = state;
   const base = snapshotFood(log, food);
   const label = logLabel(log, food ? [food] : []);
   const original = food ? food.name : log.foodName;
@@ -265,13 +341,19 @@ export function FoodEntryScreen({ id }: { id: string }) {
       <p className="muted small-text">
         {amountLabel(log)} · logged {MEAL_LABEL[log.meal]}. Changes use this entry's own numbers.
       </p>
+      {caffeine && (
+        <p className="muted small-text">
+          <span className="tag linked">☕ {Math.round(caffeine.mg)} mg</span> Logged with {caffeineName(caffeine)} on the Caffeine card, which counts its caffeine.
+          Changing the amount or time here changes that log too; deleting deletes both.
+        </p>
+      )}
       <RenameField
         value={food ? food.displayName ?? '' : log.displayName ?? ''}
         placeholder={original}
         hint={food ? 'Renames this food everywhere, past entries too (their numbers stay the same).' : 'Renames this entry.'}
         onSave={async (name) => {
           await renameEntry(db, log, name);
-          setState({ log: { ...log, displayName: food ? log.displayName : name.trim() || null }, food: food ? { ...food, displayName: name.trim() || null } : null });
+          setState({ caffeine, log: { ...log, displayName: food ? log.displayName : name.trim() || null }, food: food ? { ...food, displayName: name.trim() || null } : null });
           toast(name.trim() ? `Renamed to ${name.trim()}` : 'Name reset');
         }}
       />
@@ -292,7 +374,7 @@ export function FoodEntryScreen({ id }: { id: string }) {
             className="button danger-text"
             onClick={async () => {
               const row = await deleteLog(db, log.id!);
-              if (row) toast(`Deleted ${label}`, () => restoreLog(db, row));
+              if (row) toast(`Deleted ${label}${row.caffeine ? ' and its caffeine log' : ''}`, () => restoreLog(db, row));
               goBack();
             }}
           >

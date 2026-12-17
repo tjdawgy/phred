@@ -9,6 +9,7 @@ import { colors } from '../theme';
 import { LOAD_CHART_DAYS, loadSeries, recoveryText, sportFilters, weeklyTotals, workoutDate } from '../training/training';
 import { useWorkouts } from '../training/useWorkouts';
 import { Chart, type ChartSeries } from '../ui/Chart';
+import { axisDate } from '../ui/axis';
 import { isoDate } from '../util/time';
 import { useTodayData } from '../today/useTodayData';
 import { ChevronRight } from '../ui/icons';
@@ -69,7 +70,7 @@ function LoadCard({ version }: { version: number }) {
   }, [version]);
   const today = isoDate(new Date());
   const { days, latest } = useMemo(() => loadSeries(rows ?? [], today), [rows, today]);
-  const labels = useMemo(() => days.map((d) => monthDay(d.date)), [days]);
+  const labels = useMemo(() => days.map((d) => axisDate(d.date)), [days]);
   const series = useMemo<ChartSeries[]>(
     () => [
       { label: 'Short-term', values: days.map((d) => d.short), kind: 'line', format: (v) => `${Math.round(v)}` },
@@ -132,13 +133,12 @@ function shortDate(date: string): string {
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' });
 }
 
-const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
 /** Last 8 weeks: minutes per week (bars) and training load (line, when COROS gave any); this week's count and minutes. */
 function WeeklySummary({ workouts }: { workouts: Workout[] }) {
   const weeks = useMemo(() => weeklyTotals(workouts, isoDate(new Date()), 8), [workouts]);
   const hasLoad = weeks.some((w) => w.load != null);
-  const labels = useMemo(() => weeks.map((w) => monthDay(w.weekStart)), [weeks]);
+  const labels = useMemo(() => weeks.map((w) => axisDate(w.weekStart)), [weeks]);
   const series = useMemo<ChartSeries[]>(
     () => [
       { label: 'Minutes', values: weeks.map((w) => w.minutes), kind: 'bar', format: (v) => `${Math.round(v)}` },

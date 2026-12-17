@@ -57,6 +57,7 @@ function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync
   if (p.name === 'customFood') return <CustomFoodScreen key={p.id} id={p.id} />;
   if (p.name === 'estimate') return <EstimateScreen key={p.meal ?? ''} meal={p.meal} />;
   if (p.name === 'library') return <FoodLibrary />;
+  if (p.name === 'drinkLink') return <FoodAdd key={`link-${p.id}`} linkDrinkId={Number(p.id)} />;
   if (p.name === 'labs') return <LabsScreen />;
   if (p.name === 'labMarker') return <LabMarkerScreen key={p.id} id={p.id} />;
   if (p.name === 'labPanels') return <LabPanelsScreen />;

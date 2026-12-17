@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV10, migrateToV12, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
+import { migrateToV10, migrateToV12, migrateToV13, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -206,6 +206,8 @@ export interface CaffeineEntry {
   drinkName: string; // copied at logging time (editing a drink doesn't rewrite history)
   oz: number | null; // fl oz, if known
   countsAsWater: boolean; // adds `oz` to that day's water total
+  /** The food entry logged with it from a linked drink (D65, version 13); null = none. */
+  foodLogId?: number | null;
   source: ManualSource;
 }
 
@@ -231,7 +233,20 @@ export interface Drink {
   countsAsWater: boolean;
   lastUsedAt: string; // ISO time of the latest entry ('' if never logged)
   uses: number;
+  /** Nutrition (D65, version 13): logging this drink also logs this food; null = not linked. */
+  foodLink?: DrinkFoodLink | null;
   source: ManualSource;
+}
+
+/**
+ * A drink's food (D65): `amount` × the food's portion `portionLabel` is one
+ * serving, which has `mg` caffeine. A log of X mg logs X / mg servings.
+ */
+export interface DrinkFoodLink {
+  foodId: number;
+  portionLabel: string;
+  amount: number;
+  mg: number;
 }
 
 /** Goals are stored as versions: each applies from `startDate` on. */
@@ -469,6 +484,8 @@ export interface FoodLog {
   /** How many basis units (100 g, or servings) this entry is; editing the amount scales the snapshot by it. */
   factor: number;
   nutrients: Nutrients;
+  /** The caffeine log this entry was logged with (a linked drink, D65, version 13); null = none. Its snapshot has no caffeine. */
+  caffeineEntryId?: number | null;
   source: ManualSource;
   createdAt: string;
   updatedAt: string;
@@ -617,10 +634,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   },
   // v12: nutrient goals (D58; migrateToV12 moves the food targets) and provider-approved marks (D60).
   12: { nutrientGoals: '++id, goalId, startDate, key', providerApprovals: 'key' },
+  // v13: drinks linked to foods (D65). migrateToV13 gives drinks foodLink: null and entries their partner ids (null).
+  13: { caffeineEntries: '++id, date, time, drinkId, foodLogId' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10, 12: migrateToV12 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10, 12: migrateToV12, 13: migrateToV13 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));

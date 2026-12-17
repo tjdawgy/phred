@@ -1,8 +1,10 @@
-import { useState } from 'react';
-import { db, type Drink } from '../db';
+import { useEffect, useState } from 'react';
+import { db, type Drink, type Food } from '../db';
+import { amountText, foodLabel } from '../food/food';
+import { navigate } from '../router';
 import { activeAt, bedtimeOn, isLate, usualBedtimeMinutes, HALF_LIFE_HOURS } from '../logging/caffeine';
 import { clock12 } from '../logging/day';
-import { addCaffeine, deleteCaffeine, deleteDrink, displayName, editDrink, parseAmount, updateCaffeine } from '../logging/store';
+import { deleteCaffeine, deleteDrink, displayName, editDrink, parseAmount, restoreCaffeine, setDrinkLink, updateCaffeine } from '../logging/store';
 import { caffeineDay, cutoffLabel, fmt } from '../logging/summary';
 import { useLogs, type LogsData } from '../logging/useLogs';
 import { isoWithOffset } from '../util/time';
@@ -69,13 +71,11 @@ function CaffeineScreen({ data }: { data: LogsData }) {
               unit="mg"
               name={displayName(e)}
               late={isLate(e, c.cutoff)}
+              marker={e.foodLogId != null ? '+ food' : undefined}
               onSave={(mg, time) => updateCaffeine(db, e.id!, mg, time)}
               onDelete={async () => {
-                const { mg, time, drinkName, oz, countsAsWater } = e;
-                await deleteCaffeine(db, e.id!);
-                toast(`Deleted ${displayName(e)}`, async () => {
-                  await addCaffeine(db, { mg, time, drinkName, oz, countsAsWater });
-                });
+                const removed = await deleteCaffeine(db, e.id!);
+                if (removed) toast(`Deleted ${displayName(e)}${removed.foodLog ? ' and its food entry' : ''}`, () => restoreCaffeine(db, removed));
               }}
             />
           ))}
@@ -107,14 +107,34 @@ function CaffeineScreen({ data }: { data: LogsData }) {
   );
 }
 
-/** Tap to rename, change the default mg, or delete. */
+/** The food a drink is linked to (D65): undefined while loading, null when it was deleted. */
+function useLinkedFood(drink: Drink): Food | null | undefined {
+  const [food, setFood] = useState<Food | null | undefined>(undefined);
+  const id = drink.foodLink?.foodId;
+  useEffect(() => {
+    if (id == null) return setFood(null);
+    db.foods.get(id).then((f) => setFood(f ?? null));
+  }, [id]);
+  return food;
+}
+
+/** Tap to rename, change the default mg, fl oz, "Counts toward water", link nutrition (D65), or delete. */
 function DrinkRow({ drink }: { drink: Drink }) {
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(drink.name);
   const [mg, setMg] = useState(String(drink.mg));
+  const [oz, setOz] = useState(drink.oz == null ? '' : String(drink.oz));
+  const [water, setWater] = useState(drink.countsAsWater);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const food = useLinkedFood(drink);
   const mgValue = parseAmount(mg);
+  const ozValue = oz.trim() === '' ? null : parseAmount(oz);
+  const ozOk = oz.trim() === '' || ozValue != null;
+  const link = drink.foodLink;
+  const servingText = link && food ? `${amountText(link.amount, link.portionLabel)} = ${fmt(link.mg)} mg caffeine` : null;
+  const linkText = link && food ? `Nutrition: linked to ${foodLabel(food)}` : link && food === null ? 'Nutrition: the linked food was deleted' : null;
 
   if (!editing)
     return (
@@ -124,6 +144,8 @@ function DrinkRow({ drink }: { drink: Drink }) {
           onClick={() => {
             setName(drink.name);
             setMg(String(drink.mg));
+            setOz(drink.oz == null ? '' : String(drink.oz));
+            setWater(drink.countsAsWater);
             setError(null);
             setConfirmDelete(false);
             setEditing(true);
@@ -136,6 +158,8 @@ function DrinkRow({ drink }: { drink: Drink }) {
                 .filter(Boolean)
                 .join(' · ')}
             </span>
+            {linkText && <span className="muted small-text clamp-2">{linkText}</span>}
+            {servingText && <span className="muted small-text">{servingText}</span>}
           </span>
         </button>
       </li>
@@ -148,6 +172,37 @@ function DrinkRow({ drink }: { drink: Drink }) {
         <input className="text" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <NumberField label="Default mg" value={mg} onChange={setMg} />
+      <label className="field">
+        <span className="label">fl oz (optional)</span>
+        <input className="text" inputMode="decimal" value={oz} onChange={(e) => setOz(e.target.value)} />
+      </label>
+      <label className="toggle">
+        <input type="checkbox" checked={water && ozValue != null} disabled={ozValue == null} onChange={(e) => setWater(e.target.checked)} />
+        <span>Counts toward water{ozValue == null ? ' (enter fl oz)' : ''}</span>
+      </label>
+      <div className="drink-link">
+        <span className="label">Nutrition</span>
+        <span className="small-text clamp-2">{linkText ?? 'Not linked: only caffeine is logged.'}</span>
+        {servingText && <span className="muted small-text">{servingText}</span>}
+        <div className="button-row">
+          <button className="button secondary small" onClick={() => navigate({ name: 'drinkLink', id: String(drink.id) })}>
+            {link ? 'Change' : 'Link to a food'}
+          </button>
+          {link && (
+            <button
+              className="button secondary small"
+              onClick={async () => {
+                const old = await setDrinkLink(db, drink.id!, null);
+                toast(`Unlinked ${drink.name}`, async () => {
+                  await setDrinkLink(db, drink.id!, old);
+                });
+              }}
+            >
+              Unlink
+            </button>
+          )}
+        </div>
+      </div>
       {error && <p className="error small-text">{error}</p>}
       {confirmDelete ? (
         <div className="confirm">
@@ -165,9 +220,9 @@ function DrinkRow({ drink }: { drink: Drink }) {
         <div className="button-row">
           <button
             className="button primary small"
-            disabled={mgValue == null || name.trim() === ''}
+            disabled={mgValue == null || name.trim() === '' || !ozOk}
             onClick={async () => {
-              const err = await editDrink(db, drink.id!, name, mgValue!);
+              const err = await editDrink(db, drink.id!, name, mgValue!, { oz: ozValue, countsAsWater: water });
               if (err) setError(err);
               else setEditing(false);
             }}

@@ -2218,3 +2218,16 @@ button.result > .clamp-2 {
 .zone-row .bar {
   margin: var(--space-1) 0 0;
 }
+
+/* D65: a caffeine log and its linked food entry show a small muted marker. */
+.tag.linked {
+  color: var(--c-muted);
+  border: 1px solid var(--c-border);
+  margin-left: var(--space-2);
+}
+.drink-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}

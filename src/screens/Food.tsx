@@ -342,6 +342,11 @@ function FoodEntryRow({ log, name, outside }: { log: FoodLog; name: string; outs
           <span className="muted small-text block clamp-2">
             {amountLabel(log)} · {clock12(log.at)}
             {outside && <span className="tag outside">outside window</span>}
+            {log.caffeineEntryId != null && (
+              <span className="tag linked" aria-label="Logged with a caffeine drink">
+                ☕
+              </span>
+            )}
           </span>
         </span>
         <span className="row-nums num">

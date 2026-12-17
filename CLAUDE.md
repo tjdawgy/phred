@@ -17,13 +17,13 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
 `#/food/water`, `#/today/settings`, `#/food/goals`, `#/supplements/items`,
 `#/supplements/item/new`, `#/supplements/item/<id>`, `#/food/add/lunch`, `#/food/entry/<id>`,
-`#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/health/labs`, `#/health/labs/marker/<id>`,
+`#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/food/drink/<id>/link`, `#/health/labs`, `#/health/labs/marker/<id>`,
 `#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`). Old routes (`#/`, `#/water`,
 `#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
 Screens:
@@ -116,7 +116,11 @@ Screens:
 - **Water** (`#/water`) and **Caffeine** (`#/caffeine`): today's total with
   "+ Add" and an "Edit goal" link, today's entries (tap to edit amount/time
   or delete), last 14 days as bars (total vs goal); Caffeine also lists
-  "Drinks you've used" (rename, change default mg, delete).
+  "Drinks you've used" (rename, change default mg, fl oz, "Counts toward water", Nutrition
+  link (D65): "Nutrition: linked to [food]" + "1 can (473 ml) = 200 mg caffeine", Change / Unlink, delete).
+  A caffeine log with a linked food entry shows a "+ food" tag.
+- **Link drink** (`#/food/drink/<id>/link`, D65): Add food's search (library, USDA, Create food) →
+  "mg caffeine in this serving" + the amount form without meal/time → Link (Undo).
 - **Weight** (`#/weight`, tap the Weight card): trend, scale weight, weekly rate,
   goal progress, 90-day sparkline, "+ Add", and every weigh-in (newest first;
   tap to edit weight/date or delete).
@@ -202,6 +206,12 @@ Screens:
   `Training.tsx` (Activity, Weekly summary, workouts list + sport chips), `Health.tsx` (Sleep, Heart
   cards), `TabBar.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
 - `src/today/useTodayData.ts` – loads `loadToday` data; reloads on sync, goal or check-in changes.
+- `src/ui/axis.ts` (D64) – pure: x-label thinning (`thinIndices`, `labelsThatFit`), `fitToData`,
+  `axisDate` ("Dec 11"), `numericTicks`. Used by `Chart.tsx`. Tested in `axis.test.ts`.
+- `src/logging/drinkLink.ts` (D65) – pure: linked entry values (no caffeine), servings from mg,
+  `scaleLog`, `mealAfterMove`, `portionFlOz`. The Dexie side is in `logging/store.ts` (addCaffeine,
+  updateCaffeine, deleteCaffeine/restoreCaffeine, setDrinkLink) and `food/store.ts` (updateLog,
+  deleteLog/restoreLog, ensureFood). Tested in `drinklink.test.ts`.
 - `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG.
   `src/ui/Chart.tsx` – uPlot wrapper for full charts (memoize its labels/series).
 - `src/training/training.ts` – pure: workout date/order, sport filters, training load (per workout, and
@@ -324,6 +334,11 @@ color; `scripts/make-icons.py` reads `bg` for the icon.
   small (13px) and muted grey `#8B97A4`; card titles small uppercase. Generous
   spacing (4/8/12/16/20/24/32/40 scale). Respect safe areas.
 - Status bar: black-translucent; content padded by safe-area insets.
+- Chart axes (D64, in `src/ui/Chart.tsx` for every chart): at most ~6 x labels (`MAX_X_LABELS`),
+  as many as fit the width, thinned evenly counting back from the newest (always shown), short
+  dates ("Dec 11"); the x-range is cut to the first..last slot with data (leading/trailing empty
+  slots dropped, gaps inside kept; 0 is data); time charts use round minute ticks. Right padding
+  leaves room for the last label. Checked at 375 and 430 px.
 - Sparklines (D28): thin accent line, last point highlighted, gaps for missing or
   not-worn days. Hand-drawn SVG only.
 
@@ -679,6 +694,19 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
   and lastUsedAt/uses. The Caffeine screen's "Drinks you've used" list can
   rename (also renames that drink's past entries; refuses a duplicate name),
   change the default mg, or remove a drink (entries keep their name).
+- Drinks with nutrition (D65): `drinks.foodLink` {foodId, portionLabel, amount, mg}: amount ×
+  the food's portion is one serving with `mg` caffeine. Logging the drink (Add sheet or a recent
+  chip; the sheet says "Also logs 1 can of … to Food (Lunch), without its caffeine") also logs a
+  food entry: mg / link.mg servings, meal from the time (D50), the food's lastUsedAt/useCount bumped,
+  snapshot WITHOUT `caffeine` (the caffeine log is the source of truth). `caffeineEntries.foodLogId`
+  ↔ `foodLogs.caffeineEntryId`. Edits: caffeine mg/time → the entry scales by the mg ratio and moves
+  (meal follows only if it was the old time's default), the log's fl oz scale too; the entry's
+  amount/time → the caffeine mg and fl oz scale by the factor ratio and move. Deleting either
+  deletes both; Undo puts both rows back. Food entries show a ☕ marker; the entry screen explains
+  the link. Linking sets the drink's fl oz from the portion ("(473 ml)", "fl oz") if it had none.
+  A linked food can't be deleted (counts as used) until unlinked; a missing food → caffeine only.
+  Unlinked drinks work exactly as before. "Counts toward water" is per drink in the drinks list
+  (needs fl oz, off by default) and prefills the Add sheet's toggle.
 - A drink that counts as water adds its oz to that day's water total and shows
   in the water list as "from Brewed coffee" (edited on the Caffeine screen).
 - Caffeine at bedtime (rough estimate, labelled so): bedtime = median sleep
@@ -761,6 +789,8 @@ owner asks, and update this list and its tests.
 - Food reference tables (not goals, not on the Goals page): FDA Daily Values (`DAILY_VALUES`),
   adult upper limits (`UPPER_LIMITS`, supplement-only ones marked) and vitamin D 40 IU = 1 mcg,
   all in `src/food/panel.ts`.
+- Chart axes (D64): at most 6 x labels (`MAX_X_LABELS`), ~7 px per character + 14 px gap to
+  decide how many fit, in `src/ui/axis.ts`.
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
   faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
   `src/weight/weight.ts`.
@@ -814,6 +844,9 @@ owner asks, and update this list and its tests.
   An older backup (before version 12) restores with its food targets as food goals and no marks.
   goals.csv lists every food goal version ("Food goal,Carbs ≤ 50 g per meal,2026-12-15";
   deleted versions end in "(deleted)").
+- Drink links (D65) are in every backup (`drinks.foodLink`, `caffeineEntries.foodLogId`,
+  `foodLogs.caffeineEntryId`). An older backup (before version 13) restores with nothing linked.
+  caffeine.csv has `linked_food` (the food entry's name); food_log.csv has `linked_caffeine_mg`.
 - Lab markers, panels, results and lab settings are in every backup. An older backup (before
   version 11) restores with none (default prep list). CSV: labs.csv (the import format, above).
 - Weigh-ins are in every backup. An older backup (before version 7) restores
@@ -1085,6 +1118,11 @@ Version 12 adds (migrateToV12 moves the `kind: 'food'` targets into nutrient goa
 - No index, no migration: `foods.displayName`, `foodLogs.displayName` (D61); ingredient units
   'kcal' and 'mcg DFE' (D59). Setting `food.includeSupplements` (false = off; missing = on).
 
+Version 13 adds (migrateToV13: drinks get `foodLink: null`, caffeine entries `foodLogId: null`,
+food logs `caffeineEntryId: null`) (D65):
+- `caffeineEntries` gets an index on foodLogId. `drinks.foodLink` {foodId, portionLabel, amount, mg}
+  | null; `foodLogs.caffeineEntryId` (no index).
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
@@ -1146,6 +1184,8 @@ Version 12 adds (migrateToV12 moves the `kind: 'food'` targets into nutrient goa
 - D61 Display names: foods can have a short display name used everywhere (original name kept on the detail). Long names wrap to 2 lines then "…"; numbers keep a fixed right column app-wide.
 - D62 Heart-rate zones: COROS's docs list no zones, max HR or threshold HR in queryUserInfo (only height, weight, birthday, gender), so zones come from a max HR typed in Settings: the standard 5 zones at 50/60/70/80/90% of max HR. If a real queryUserInfo reply shows COROS's zones, switch to them. Time in zones per workout from the FIT heart rate. Training's weekly Zone 2 minutes count only workouts whose FIT is loaded (D63 loads new ones during the sync), strength excluded (D23 low trust while lifting).
 - D63 Automatic FIT loading: each sync loads the FIT file of new workouts (all sports; from the last 7 days, never tried before), newest first, at most 10 a day (COROS allows 50), after the lap data. One automatic try per workout; a failure is a sync warning and the workout screen's button stays for it and for older workouts.
+- D64 Time axes show at most ~5–6 readable labels, thinned, short format; the x-range fits the data present.
+- D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)
