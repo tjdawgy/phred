@@ -228,7 +228,7 @@ describe('runSync', () => {
 
     expect(count(coros.calls, 'queryRestingHeartRate')).toBe(0);
     expect(count(coros.calls, 'queryStressLevel')).toBe(0);
-    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryRestingHeartRate', 'queryStressLevel']);
+    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryRestingHeartRate', 'queryStressLevel', 'queryUserInfo']);
     expect(coros.calls.filter((c) => c.tool === 'queryEvoLab').map((c) => c.args)).toEqual([{ section: 'recovery' }, { section: 'trainingLoad', days: 90 }]);
     expect(count(coros.calls, 'saveWeight')).toBe(0);
     expect(await getSetting(db, KEYS.tools)).toMatchObject({ tools: expect.arrayContaining([{ name: 'queryEvoLab', readOnly: true }]) });
@@ -249,7 +249,7 @@ describe('runSync', () => {
     expect(count(coros.calls, 'queryRecoveryStatus')).toBe(1);
     expect(count(coros.calls, 'queryEvoLab')).toBe(0);
     expect((await db.workouts.get('482457443641622531'))?.detailFields).toEqual({ 'Training Load': '45' });
-    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryHealthCheckTimeSeries', 'queryEvoLab', 'queryActivitySummary']);
+    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryHealthCheckTimeSeries', 'queryUserInfo', 'queryEvoLab', 'queryActivitySummary']);
   });
 
   it('a failing tools/list is only a warning (the current names are tried)', async () => {

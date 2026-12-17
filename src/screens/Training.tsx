@@ -12,6 +12,7 @@ import { Chart, type ChartSeries } from '../ui/Chart';
 import { isoDate } from '../util/time';
 import { useTodayData } from '../today/useTodayData';
 import { ChevronRight } from '../ui/icons';
+import { Zone2Card } from './HrZones';
 import { formatDuration, kmToMiles } from '../util/units';
 
 const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('en-US'));
@@ -25,6 +26,7 @@ export function Training({ s }: { s: SyncController }) {
       {data && <ActivityCard data={data} />}
       <LoadCard version={s.version} />
       {workouts && <WeeklySummary workouts={workouts} />}
+      {workouts && <Zone2Card workouts={workouts} />}
       {workouts && <WorkoutList workouts={workouts} />}
     </main>
   );

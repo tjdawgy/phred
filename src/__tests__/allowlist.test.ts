@@ -17,6 +17,7 @@ describe('COROS read-only allowlist', () => {
         'queryHealthCheckTimeSeries',
         'querySleepStages',
         'queryPersonalRecords',
+        'queryUserInfo',
         'getActivityDetail',
         'queryActivityLapData',
         'queryAvgHeartRate',

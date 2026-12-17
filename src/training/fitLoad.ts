@@ -6,7 +6,7 @@ import type { ToolContent } from '../coros/mcp';
 import type { ToolText } from '../coros/mcp';
 import { isoWithOffset } from '../util/time';
 import { decodeFit, fitFilesIn, isFit, isZip, type FitRecord, type FitSet } from './fit';
-import { elevationGainFt, timeSeries, type TimeSeries } from './fitSeries';
+import { elevationGainFt, hrSeconds, timeSeries, type TimeSeries } from './fitSeries';
 
 export interface WorkoutFit {
   at: string;
@@ -23,6 +23,8 @@ export interface WorkoutFit {
   elevation: { gainFt: number; lossFt: number } | null;
   /** FIT "set" messages (strength), for the raw-data report. Missing on files loaded before Dec 2026. */
   sets?: FitSet[];
+  /** Seconds at each heart rate (bpm → s), for time in zones. Missing on files loaded before Dec 18 2026. */
+  hrSeconds?: Record<number, number>;
   warnings: string[];
 }
 
@@ -107,6 +109,7 @@ export function fitFromBytes(bytes: Uint8Array, via: WorkoutFit['via'], log: str
     series: timeSeries(records),
     elevation: elevationGainFt(records),
     sets,
+    hrSeconds: hrSeconds(records),
     warnings,
   };
 }
@@ -189,7 +192,7 @@ export async function loadWorkoutFit(db: HealthDB, w: Workout, deps: FitDeps): P
     }
   }
 
-  log.push(fit ? 'Done: heart rate, pace and elevation are saved for this workout.' : 'No FIT data for this workout.');
+  log.push(fit ? 'Done: the FIT data is saved for this workout.' : 'No FIT data for this workout.');
   await db.workouts.update(w.labelId, { fit, fitLog: log });
   return { fit, log };
 }

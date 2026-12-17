@@ -374,6 +374,15 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
       if (r.isError) toolError(checkTool, r.text);
     }
 
+    // Account profile (queryUserInfo): kept raw only. The docs list height, weight, birthday and
+    // gender; it's kept so the real reply can be checked for heart-rate zones.
+    progress('Profile');
+    const userTool = use('queryUserInfo');
+    if (userTool) {
+      const r = await fetchRaw(userTool, {});
+      if (r.isError) toolError(userTool, r.text);
+    }
+
     progress('Recovery');
     const recTool = use('queryEvoLab', 'queryRecoveryStatus');
     const rec = recTool ? await fetchRaw(recTool, recTool === 'queryEvoLab' ? { section: 'recovery' } : {}) : null;

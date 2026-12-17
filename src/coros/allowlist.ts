@@ -18,6 +18,8 @@ export const ALLOWED_COROS_TOOLS: ReadonlySet<string> = new Set([
   'queryHealthCheckTimeSeries',
   'querySleepStages',
   'queryPersonalRecords',
+  // Approved Dec 18 2026 (read-only): the account profile, kept raw (looked at for heart-rate zones).
+  'queryUserInfo',
   // Older names. COROS dropped them from its published list on Dec 17 2026; the sync
   // calls one only while the server's own tools/list still offers it.
   'queryRestingHeartRate',
