@@ -10,7 +10,20 @@ export const KEYS = {
   tokens: 'coros.tokens',
   sync: 'coros.sync',
   parserVersion: 'coros.parserVersion',
+  tools: 'coros.tools',
 } as const;
+
+/** One tool from the server's tools/list (readOnly = its readOnlyHint, null if not given). */
+export interface CorosToolInfo {
+  name: string;
+  readOnly: boolean | null;
+}
+
+/** The server's tool list as last read (`coros.tools`). */
+export interface CorosToolList {
+  at: string;
+  tools: CorosToolInfo[];
+}
 
 /** Where to talk to COROS, found by discovery. */
 export interface CorosServer {

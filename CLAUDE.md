@@ -115,13 +115,13 @@ Screens:
 - **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
 - **Settings** (`#/settings`): link to Goals, "Check-in tags" (rename / hide), "USDA API key"
   (paste, show/hide, Test, Remove, sign-up link), COROS connection status, last sync, "Sync now",
-  Connect/Disconnect, warnings, "Backup & restore" (Back up now, Export CSV,
+  Connect/Disconnect, warnings, "COROS tools (n)" (the server's tool list), "Backup & restore" (Back up now, Export CSV,
   Restore from backup, "Last backup: …"), plus the 14-day diagnostics table
   for checking the sync. (The workouts list moved to Training.)
 - **Workout detail** (`#/workout/<labelId>`): summary (start–end; "Calories (estimate)";
   strength: "Avg HR (low trust while lifting)", D23), the strength set list, and "Raw COROS
-  data" with "Copy raw data" (this workout's querySportRecords block, getActivityDetail and
-  queryActivityLapData as text, for building the parsers). Full detail grid and lap / zone /
+  data" with "Copy raw data" (this workout's querySportRecords block, queryActivitySummary,
+  queryActivityDetail (or getActivityDetail) and queryActivityLapData as text, for building the parsers). Full detail grid and lap / zone /
   set charts come in the next step, once real raw data has been pasted.
 
 ## Stack
@@ -253,6 +253,7 @@ Screens:
 - `src/coros/tokens.ts` – settings-table helpers (tokens, sync state).
 - `src/coros/RawBox.tsx` – collapsible raw text box with Copy.
 - `src/coros/warnings.ts`, `src/coros/WarningsBox.tsx` – sync warnings grouped by type (×count), "Copy all warnings".
+- `src/coros/ToolsBox.tsx` – Settings: the server's tool list from the last sync, with Copy.
 - `src/util/display.ts` – display rules (e.g. when a night shows "—").
 - `src/util/time.ts`, `src/util/units.ts` – dates, and metric → US display conversion.
 - `coros-callback/index.html` + `src/callback.tsx` – OAuth callback page
@@ -731,10 +732,25 @@ owner asks, and update this list and its tests.
   then 30, then 7 if COROS refuses.
 - Every response is stored in `corosRaw`. COROS tool errors and unreadable
   lines become sync warnings (shown on the Settings page with the raw text);
-  network/sign-in failures stop the sync and are saved as `lastError`.
+  network/sign-in failures (`stopsSync`) stop the sync and are saved as `lastError`.
+  Any other failed call (e.g. "MCP error -32602: Unknown tool") is caught per call: a
+  warning, stored in `corosRaw` with isError, and the sync goes on (a tool that answered
+  "Unknown tool" isn't called again in that sync; days-only tools don't retry smaller windows).
+- Tool names (Dec 17 2026 COROS renamed / dropped tools, which broke the sync): each sync
+  first reads the server's tools/list (`listCorosTools`, no tool call), saves it in setting
+  `coros.tools` (shown in Settings → "COROS tools (n)" with each tool's read-only hint and
+  "Phred may call"), and calls only tools it offers. For each job the current name is
+  tried first, then the older one: activity detail queryActivityDetail → getActivityDetail;
+  recovery queryEvoLab {section: 'recovery'} → queryRecoveryStatus (saved as a recovery
+  snapshot); training load queryEvoLab {section: 'trainingLoad', days} → queryTrainingLoadAssessment
+  (kept raw only, not parsed yet). queryRestingHeartRate and queryStressLevel have no current
+  name: while the server doesn't offer them they're skipped with one warning ("COROS doesn't
+  offer this tool now; skipped") and Readiness has no resting-HR part until a replacement is
+  parsed. A tools/list failure is a warning; then the current names are tried.
 - Workouts: one row per labelId, updated on every re-sync. getActivityDetail is
   called once per workout (until it succeeds). Every workout (any sport, also ones stored
-  before) gets queryActivityLapData once, with its OWN labelId and sportType, up to
+  before) gets queryActivitySummary once (`summaryFields` / `summaryRawId`, up to
+  `LAPS_PER_SYNC` per sync, newest first; raw kept, fields as text) and queryActivityLapData once, with its OWN labelId and sportType, up to
   `LAPS_PER_SYNC` (20) per sync, newest first; the raw response is kept in `workouts.lapRaw`.
   Only strength laps are parsed so far (sportType 402, or a custom code whose name contains
   "Strength" or that reports Sets); other sports' laps wait for the next step's parsers.
@@ -831,7 +847,8 @@ Version 2 adds:
 - `settings`: key, value (key/value store). COROS keys: `coros.server`,
   `coros.client`, `coros.pending` (PKCE state + verifier), `coros.tokens`,
   `coros.sync` (lastSyncAt, lastError, backfillDone, warnings),
-  `coros.parserVersion` (parser version the stored data was parsed with).
+  `coros.parserVersion` (parser version the stored data was parsed with),
+  `coros.tools` ({at, tools: [{name, readOnly}]}, the server's tools/list).
 
 Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`):
 - `corosRaw`: ++id, tool, args, fetchedAt, rawText, isError (every response).
@@ -846,8 +863,8 @@ Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`
 - `recoverySnapshots`: ++id, syncedAt, fields, rawText, rawId.
 - `workouts`: key `labelId`: date, sportName, sportType, location, startTs,
   endTs, start, end, durationSec, distanceKm, sets, avgHr, calories,
-  listFields, isStrength, detailFields, detailRawId, lapRaw, lapRawId,
-  strength (parsed sets/totals, see above).
+  listFields, isStrength, detailFields, detailRawId, summaryFields, summaryRawId (no index,
+  no version bump), lapRaw, lapRawId, strength (parsed sets/totals, see above).
 
 Version 4 adds (manual logging, source "manual"):
 - `waterEntries`: ++id, date, time: oz.
@@ -932,7 +949,7 @@ Version 11 adds (no data to move):
 - D18 Backup = phred-backup-YYYY-MM-DD.json via share sheet → Save to Files. Includes all health data and goals, including COROS history (COROS only re-sends ~90 days). Excludes COROS tokens and all other COROS sign-in settings (sign in again after a restore), the USDA API key, and the backup reminder's own settings. Restore previews first, replaces everything in one transaction, migrates older versions, refuses newer ones. CSV export of each data type. Banner if the last backup is older than 7 days and something has been logged by hand (water, caffeine, check-in, weigh-in, supplement log, food).
 - D19 One feature per prompt, tested on the phone before the next.
 - D20 Every prompt starts with "Read CLAUDE.md first"; Claude Code updates CLAUDE.md when decisions change.
-- D21 Read-only COROS allowlist enforced in code (any other tool throws): querySleepOverview, querySleepHrv, queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryDailyHealthData, queryRecoveryStatus, queryTrainingLoadAssessment, querySportRecords, getActivityDetail, queryActivityLapData. Never write tools.
+- D21 Read-only COROS allowlist enforced in code (any other tool throws). Current names (COROS tool list, Dec 17 2026): querySleepOverview, querySleepHrv, queryDailyHealthData, querySportRecords, queryActivitySummary, queryActivityDetail, queryActivityLapData, queryEvoLab (sections overview / recovery / trainingLoad), queryHeartRateTimeSeries. Older names, kept only for as long as the server's tools/list still offers them: queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryRecoveryStatus, queryTrainingLoadAssessment, getActivityDetail. Never write tools (e.g. saveWeight, uploadActivityFile, create/update/schedule workouts and plans, uploadRouteFile, submitFeedback).
 - D22 COROS official MCP is the primary data source: browser OAuth with PKCE + dynamic registration, no server. Tokens stored on the device only. Replies are mostly human-readable text: raw text is always kept, parsed by tested parsers, unparseable items flagged, never guessed. Metric converted to US for display. COROS timezone offsets are never hardcoded (15-min units, change with DST). Apple Health is not used.
 - D23 Trust levels: high = resting HR, steady-cardio HR, sleep timing/duration; trend-only = HRV, sleep score, stages, recovery %; low = workout calories and HR during lifting. Watch calories never drive food targets. Lifting effort comes from RPE.
 - D24 Not worn = steps < 1,000 AND no sleep record. Excluded from all averages and baselines.

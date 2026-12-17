@@ -144,9 +144,11 @@ export interface Workout {
   /** Every "Key: value" from the activity list, as text. */
   listFields: Record<string, string>;
   isStrength: boolean;
-  detailFields: Record<string, string> | null; // from getActivityDetail
+  detailFields: Record<string, string> | null; // from queryActivityDetail (getActivityDetail before Dec 17 2026)
   detailRawId: number | null;
-  lapRaw: string | null; // queryActivityLapData response (strength only)
+  summaryFields?: Record<string, string> | null; // from queryActivitySummary
+  summaryRawId?: number | null;
+  lapRaw: string | null; // queryActivityLapData response (every sport)
   lapRawId: number | null;
   strength?: StrengthSummary | null; // parsed from lapRaw
 

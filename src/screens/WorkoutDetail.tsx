@@ -69,8 +69,10 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
 }
 
 /** This workout's sport-record block and its activity-detail response, from the stored raw responses. */
-async function rawParts(w: Workout): Promise<{ sportRecord: string | null; detail: string | null }> {
-  const detail = w.detailRawId != null ? ((await db.corosRaw.get(w.detailRawId))?.rawText ?? null) : null;
+async function rawParts(w: Workout): Promise<{ sportRecord: string | null; summary: string | null; detail: string | null; detailTool?: string }> {
+  const detailRow = w.detailRawId != null ? await db.corosRaw.get(w.detailRawId) : undefined;
+  const detail = detailRow?.rawText ?? null;
+  const summary = w.summaryRawId != null ? ((await db.corosRaw.get(w.summaryRawId))?.rawText ?? null) : null;
   const records = await db.corosRaw.where('tool').equals('querySportRecords').toArray();
   let sportRecord: string | null = null;
   for (const r of records.sort((a, b) => (b.id ?? 0) - (a.id ?? 0))) {
@@ -78,7 +80,7 @@ async function rawParts(w: Workout): Promise<{ sportRecord: string | null; detai
     sportRecord = sportRecordBlock(decodeText(r.rawText), w.labelId);
     if (sportRecord) break;
   }
-  return { sportRecord, detail };
+  return { sportRecord, summary, detail, detailTool: detailRow?.tool };
 }
 
 function CopyButton({ text }: { text: string | null }) {

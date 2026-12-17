@@ -6,7 +6,7 @@ import type { HealthDB } from '../db';
 import { assertAllowedTool } from './allowlist';
 import { getAccessToken } from './oauth';
 import { extractText } from './parsers';
-import { KEYS, getSetting, type CorosServer } from './tokens';
+import { KEYS, getSetting, type CorosServer, type CorosToolInfo } from './tokens';
 
 let client: Client | null = null;
 
@@ -52,6 +52,9 @@ export interface ToolText {
   isError: boolean;
 }
 
+/** A JSON-RPC error from the server about one request (e.g. "Unknown tool"): the connection is fine. */
+const isRequestError = (err: unknown) => err instanceof Error && /^MCP error -32\d{3}/.test(err.message);
+
 /** Call one allowlisted COROS tool and return its text. */
 export async function callCorosTool(db: HealthDB, tool: string, args: Record<string, unknown>): Promise<ToolText> {
   assertAllowedTool(tool);
@@ -60,7 +63,25 @@ export async function callCorosTool(db: HealthDB, tool: string, args: Record<str
     const result = await c.callTool({ name: tool, arguments: args });
     return { text: extractText(result), isError: Boolean(result.isError) };
   } catch (err) {
-    await resetConnection();
+    if (!isRequestError(err)) await resetConnection();
+    throw err;
+  }
+}
+
+/** The tools the COROS server offers right now (MCP tools/list; reading the list calls no tool). */
+export async function listCorosTools(db: HealthDB): Promise<CorosToolInfo[]> {
+  try {
+    const c = await connect(db);
+    const out: CorosToolInfo[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await c.listTools(cursor ? { cursor } : undefined);
+      for (const t of page.tools) out.push({ name: t.name, readOnly: t.annotations?.readOnlyHint ?? null });
+      cursor = page.nextCursor;
+    } while (cursor);
+    return out;
+  } catch (err) {
+    if (!isRequestError(err)) await resetConnection();
     throw err;
   }
 }
