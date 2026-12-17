@@ -2191,3 +2191,12 @@ button.result > .clamp-2 {
 .laps .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Strength: sets by exercise group ---------- */
+.set-group {
+  margin-top: var(--space-4);
+}
+.set-group-title {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

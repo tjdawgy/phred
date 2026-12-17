@@ -1,6 +1,7 @@
 // Workout detail (pure): the activity summary's fields in US units, and COROS's lap table
 // (queryActivityLapData with "columns") for any non-strength sport. Formats seen Dec 2026 (walk).
 // Known fields are converted; anything else is shown exactly as COROS sent it (never guessed).
+import type { StrengthGroup, StrengthSet } from '../db';
 import { formatDuration, kmToMiles, metersToFeet, paceKmToMile } from '../util/units';
 
 export interface DetailRow {
@@ -47,6 +48,12 @@ const SUMMARY: Record<string, Conv> = {
   'Elevation Loss': { label: 'Elevation loss', read: (v) => mapNull(num(v, 'm'), (n) => `${Math.round(metersToFeet(n))} ft`) },
   Calories: { label: 'Calories (estimate)', read: (v) => mapNull(num(v, 'kcal'), (n) => `${n.toLocaleString('en-US')} kcal`) },
   'Training Load': { label: 'Training load', read: (v) => mapNull(num(v, ''), (n) => `${n}`) },
+  // Strength (Dec 2026):
+  'Total Time': { label: 'Total time', read: (v) => (/^\d+(:\d{2}){1,2}$/.test(v.trim()) ? v.trim() : null) },
+  Sets: { label: 'Sets', read: (v) => mapNull(num(v, ''), (n) => `${n}`) },
+  'Aerobic TE': { label: 'Aerobic training effect', read: (v) => mapNull(num(v, ''), (n) => n.toFixed(1)) },
+  'Anaerobic TE': { label: 'Anaerobic training effect', read: (v) => mapNull(num(v, ''), (n) => n.toFixed(1)) },
+  'Training Focus': { label: 'Training focus', read: (v) => (v.trim() !== '' ? v.trim() : null) },
 };
 
 function mapNull<T>(v: T | null, f: (x: T) => string): string | null {
@@ -65,6 +72,8 @@ export function summaryRows(fields: Record<string, string> | null | undefined, o
   const rows: DetailRow[] = [];
   for (const [key, value] of Object.entries(fields)) {
     if (opts.skip?.has(key) || value.trim() === '') continue;
+    if (key === 'Total Time' && value.trim() === fields['Workout Time']?.trim()) continue; // same as the workout time
+    if (key === 'Sets' && opts.strength) continue; // the Sets section shows them
     const c = SUMMARY[key];
     const v = c?.read(value) ?? null;
     let label = c?.label ?? key;
@@ -172,4 +181,33 @@ export function lapHeading(c: LapColumn): string {
 export function lapPaceMinPerMile(l: Lap): number | null {
   const p = l.values.avgPace;
   return p != null && p > 0 ? paceKmToMile(p) / 60 : null;
+}
+
+// ---------------------------------------------------------------- strength
+
+/** "Set 3: 6 reps · 0:30 · avg 115 bpm · max 116 · rest 2:14" (reps 0 = the watch didn't count them). */
+export function strengthSetText(n: number, s: StrengthSet): string {
+  return `Set ${n}: ${[
+    s.reps > 0 ? `${s.reps} reps` : 'reps not counted',
+    s.seconds != null && formatDuration(s.seconds),
+    s.avgHr != null && `avg ${s.avgHr} bpm`,
+    s.maxHr != null && `max ${s.maxHr}`,
+    s.weight != null && `weight ${s.weight}`,
+    s.restAfterSec != null && `rest ${formatDuration(s.restAfterSec)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')}`;
+}
+
+/** "Legs/Hips · 4 sets · 17 reps · work 2:48 · rest 5:27" */
+export function strengthGroupText(g: StrengthGroup): string {
+  return [
+    g.exercise ?? 'Exercise',
+    `${g.sets} ${g.sets === 1 ? 'set' : 'sets'}`,
+    g.reps > 0 ? `${g.reps} reps` : 'reps not counted',
+    g.workSec != null && `work ${formatDuration(g.workSec)}`,
+    g.restSec != null && `rest ${formatDuration(g.restSec)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

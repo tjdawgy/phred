@@ -123,6 +123,21 @@ export interface StrengthSet {
   avgHr: number | null;
   maxHr: number | null;
   weight?: number; // only when entered on the watch (> 0), COROS units
+  /** The rest lap right after this set (seconds), when there is one. */
+  restAfterSec?: number | null;
+  /** 1-based exercise group (COROS's summary laps), when the lap data has them. */
+  group?: number;
+}
+
+/** One exercise group: COROS's summary lap for it (sets, reps, work time) and its Rest lap. */
+export interface StrengthGroup {
+  exercise: string | null; // body-part label, e.g. "Legs/Hips"
+  sets: number;
+  reps: number;
+  workSec: number | null;
+  restSec: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
 }
 
 export interface StrengthSummary {
@@ -131,6 +146,7 @@ export interface StrengthSummary {
   totalReps: number;
   totalRestSec: number | null;
   bodyParts: string[]; // e.g. ["Legs/Hips"]
+  groups?: StrengthGroup[];
 }
 
 /** One workout per COROS labelId. */

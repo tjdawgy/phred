@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Shared COROS response fixtures (real formats).
 
 export const HRV_TWO_SECTIONS = [
@@ -36,19 +37,7 @@ export const DAILY_HEALTH = [
   'Stress: Avg 39',
 ].join('\n');
 
-/** Real shape of queryActivityLapData for a strength workout (values illustrative). */
-export const STRENGTH_LAPS = {
-  lapGroups: [
-    {
-      laps: [
-        { lapIndex: 1, exerciseNameKey: 'Legs/Hips', sets: 0, reps: 13, time: 63, weight: 0, avgHr: 106, maxHr: 118, calories: 52000 },
-        { lapIndex: 2, exerciseNameKey: 'Legs/Hips', sets: 0, reps: 0, time: 90, weight: 0, avgHr: 98, maxHr: 110, calories: 21000 },
-        { lapIndex: 3, exerciseNameKey: 'Legs/Hips', sets: 0, reps: 12, time: 58, weight: 20, avgHr: 112, maxHr: 125, calories: 50000 },
-        { lapIndex: 4, exerciseNameKey: 'Legs/Hips', sets: 0, reps: 0, time: 85, weight: 0, avgHr: 100, maxHr: 109, calories: 20000 },
-        { lapIndex: 5, exerciseNameKey: 'Legs/Hips', sets: 0, reps: 10, time: 50, weight: 0, avgHr: 115, maxHr: 129, calories: 48000 },
-        { lapIndex: 6, exerciseNameKey: 'Legs/Hips', sets: 3, reps: 35, time: 171, weight: 0, avgHr: 111, maxHr: 129, calories: 150000 },
-        { lapIndex: 7, exerciseNameKey: 'Rest', sets: 0, reps: 0, time: 175, weight: 0, avgHr: 99, maxHr: 110, calories: 41000 },
-      ],
-    },
-  ],
-};
+/** The owner's real strength workout (Dec 14 2026, labelId 482457443641622531): queryActivityLapData. */
+export const STRENGTH_LAPS: { lapGroups: { laps: Record<string, unknown>[] }[] } = JSON.parse(
+  readFileSync(new URL('./fixtures/strength-laps-2026-12-14.json', import.meta.url), 'utf8'),
+);

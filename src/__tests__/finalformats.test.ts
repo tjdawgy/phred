@@ -75,35 +75,72 @@ describe('not worn', () => {
   });
 });
 
-describe('strength lap data', () => {
+describe('strength lap data (the real Dec 14 workout)', () => {
   const { summary, warnings } = parseStrengthLaps(JSON.stringify(STRENGTH_LAPS));
 
-  it('lists work sets (reps > 0) and skips rest and summary laps', () => {
+  it('matches COROS: 14 sets in 5 exercise groups, no warnings', () => {
     expect(warnings).toEqual([]);
-    expect(summary!.sets).toEqual([
-      { exercise: 'Legs/Hips', reps: 13, seconds: 63, avgHr: 106, maxHr: 118 },
-      { exercise: 'Legs/Hips', reps: 12, seconds: 58, avgHr: 112, maxHr: 125, weight: 20 },
-      { exercise: 'Legs/Hips', reps: 10, seconds: 50, avgHr: 115, maxHr: 129 },
+    expect(summary!.sets).toHaveLength(14); // the summary's "Sets: 14"
+    expect(summary!.totalSets).toBe(14);
+    expect(summary!.groups!.map((g) => [g.exercise, g.sets, g.reps])).toEqual([
+      ['Legs/Hips', 4, 17],
+      ['Core', 1, 4],
+      ['Legs/Hips', 1, 0],
+      ['Core', 2, 0],
+      ['Legs/Hips', 6, 21],
     ]);
+    expect(summary!.totalReps).toBe(42);
   });
 
-  it('uses the summary lap totals, the Rest lap, and body-part labels', () => {
-    expect(summary).toMatchObject({ totalSets: 3, totalReps: 35, totalRestSec: 175, bodyParts: ['Legs/Hips'] });
+  it('a work set is a lap with calories, even when the watch counted 0 reps', () => {
+    const first = summary!.sets.filter((s) => s.group === 1);
+    expect(first.map((s) => [s.reps, s.seconds, s.restAfterSec])).toEqual([
+      [7, 28.93, 72.99],
+      [6, 29.77, 133.77],
+      [0, 37.55, 115.2],
+      [4, 72.02, 5.53],
+    ]);
+    expect(first[0]).toMatchObject({ exercise: 'Legs/Hips', avgHr: 98, maxHr: 100 });
+    expect(first[0]).not.toHaveProperty('weight'); // weight 0 = not entered
+  });
+
+  it("each group's rest = its Rest lap = the sum of its rest laps", () => {
+    for (const [i, g] of summary!.groups!.entries()) {
+      const rests = summary!.sets.filter((s) => s.group === i + 1).reduce((a, s) => a + (s.restAfterSec ?? 0), 0);
+      expect(g.restSec).toBeCloseTo(rests, 2);
+    }
+    expect(summary!.totalRestSec).toBeCloseTo(327.49 + 7.54 + 35.31 + 234.18 + 1645.11, 2);
+  });
+
+  it('lap calories (1/1000 kcal) add up to the workout calories, which confirms the work/rest split', () => {
+    const laps = STRENGTH_LAPS.lapGroups[0].laps;
+    const groupKcal = laps.filter((l) => (l.sets as number) > 0 && l.exerciseNameKey !== 'Rest').reduce((a, l) => a + (l.calories as number), 0) / 1000;
+    expect(Math.round(groupKcal)).toBe(202); // "Calories: 202 kcal"
+    expect(JSON.stringify(summary)).not.toMatch(/calor/i); // not stored
   });
 
   it('works when the JSON is a string inside "text"', () => {
     const fromTool = parseStrengthLaps(extractText(asToolResult(JSON.stringify(STRENGTH_LAPS))));
-    expect(fromTool.summary?.totalReps).toBe(35);
+    expect(fromTool.summary?.totalSets).toBe(14);
   });
 
   it('counts from the sets when there is no summary or Rest lap', () => {
-    const laps = STRENGTH_LAPS.lapGroups[0].laps.slice(0, 5);
+    const laps = STRENGTH_LAPS.lapGroups[0].laps.slice(0, 8);
     const r = parseStrengthLaps(JSON.stringify({ lapGroups: [{ laps }] }));
-    expect(r.summary).toMatchObject({ totalSets: 3, totalReps: 35, totalRestSec: 175 }); // 90 + 85 between sets
+    expect(r.summary).toMatchObject({ totalSets: 4, totalReps: 17 });
+    expect(r.summary!.totalRestSec).toBeCloseTo(327.49, 2);
+    expect(r.summary!.groups).toBeUndefined();
   });
 
-  it('never uses lap calories', () => {
-    expect(JSON.stringify(summary)).not.toMatch(/calor/i);
+  it('uses reps when laps have no calories', () => {
+    const r = parseStrengthLaps(JSON.stringify({ lapGroups: [{ laps: [{ exerciseNameKey: 'Core', sets: 0, reps: 10, time: 30 }, { exerciseNameKey: 'Core', sets: 0, reps: 0, time: 60 }] }] }));
+    expect(r.summary!.sets.map((s) => [s.reps, s.restAfterSec])).toEqual([[10, 60]]);
+  });
+
+  it('warns when a group summary disagrees with the sets found', () => {
+    const laps = STRENGTH_LAPS.lapGroups[0].laps.slice(0, 9).filter((l) => l.lapIndex !== 3);
+    const r = parseStrengthLaps(JSON.stringify({ lapGroups: [{ laps }] }));
+    expect(r.warnings.map((w) => w.reason)).toEqual(["COROS's summary says 4 sets for this exercise; Phred found 3"]);
   });
 
   it('warns (and keeps the raw text) when the shape is unexpected', () => {

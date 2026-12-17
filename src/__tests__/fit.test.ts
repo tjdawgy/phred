@@ -111,6 +111,32 @@ describe('FIT decoder', () => {
   });
 });
 
+describe('FIT set messages (strength)', () => {
+  it('reads set_type, duration, reps, weight and exercise category', () => {
+    const w = new FitWriter();
+    w.define(0, 20, REC);
+    w.data(0, REC, [T0, 98, 0, 0, alt(1600)]);
+    const SET: Field[] = [
+      { num: 254, size: 2, type: UINT16 }, // message_index
+      { num: 0, size: 4, type: UINT32 }, // duration, ms
+      { num: 3, size: 2, type: UINT16 }, // repetitions
+      { num: 4, size: 2, type: UINT16 }, // weight, kg × 16
+      { num: 5, size: 1, type: UINT8 }, // set_type
+      { num: 7, size: 4, type: UINT16 }, // category: array of 2
+      { num: 8, size: 2, type: UINT16 }, // category_subtype
+    ];
+    w.define(1, 225, SET);
+    w.data(1, SET, [0, 28930, 7, 0xffff, 1, 28, 0xffff]);
+    w.data(1, SET, [1, 72990, 0xffff, 0xffff, 0, 0xffff, 0xffff]);
+    const r = decodeFit(w.file());
+    expect(r.sets).toEqual([
+      { setType: 1, durationSec: 28.93, reps: 7, weightKg: null, category: 28, subtype: null, fields: [0, 3, 4, 5, 7, 8, 254] },
+      { setType: 0, durationSec: 72.99, reps: null, weightKg: null, category: null, subtype: null, fields: [0, 3, 4, 5, 7, 8, 254] },
+    ]);
+    expect(r.records).toHaveLength(1);
+  });
+});
+
 describe('FIT charts', () => {
   const rec = (s: number, hr: number | null, speed: number | null, altM: number | null) => ({ ts: 1000 + s, hr, distanceM: null, speedMs: speed, altitudeM: altM });
 

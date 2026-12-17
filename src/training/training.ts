@@ -103,6 +103,15 @@ export function workoutRawReport(w: Workout, parts: { sportRecord: string | null
         `Record fields: ${w.fit.recordFields.map(recordFieldName).join(', ')}`,
         `Messages: ${Object.entries(w.fit.messageCounts).map(([k, v]) => `${messageName(Number(k))} ×${v}`).join(', ')}`,
         ...(w.fit.warnings.length ? [`Warnings: ${w.fit.warnings.join(' ')}`] : []),
+        ...(w.fit.sets?.length
+          ? [
+              `Set messages (FIT set_type 1 = active, 0 = rest; category = FIT exercise_category number):`,
+              ...w.fit.sets.map(
+                (x, i) =>
+                  `  ${i + 1}. type ${x.setType ?? '-'} · ${x.durationSec ?? '-'} s · reps ${x.reps ?? '-'} · weight ${x.weightKg ?? '-'} kg · category ${x.category ?? '-'} / ${x.subtype ?? '-'} · fields ${x.fields.join(',')}`,
+              ),
+            ]
+          : []),
       ].join('\n')
     : null;
   const section = (title: string, body: string | null) => `=== ${title} ===\n${body?.trim() || '(not fetched yet)'}`;

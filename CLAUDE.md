@@ -132,10 +132,15 @@ Screens:
   else the activity detail's, in US units: avg / moving pace min/mi, steps, cadence spm, elevation
   gain ft, training load…; unknown fields and unreadable values shown as sent, with a note), "Laps (n)"
   for non-strength sports (pace-per-lap bars + avg HR line when 2+ laps, then a row per lap and the
-  Total: distance · time · pace, then the other columns), the strength set list, and "Raw COROS
+  Total: distance · time · pace, then the other columns), the strength sets (totals line; per-set
+  chart: time bars + avg HR line "low trust while lifting"; then per exercise group "Legs/Hips · 4 sets ·
+  17 reps · work 2:48 · rest 5:27" and its sets "Set 1: 7 reps · 0:29 · avg 98 bpm · max 100 · rest
+  1:13", 0 reps = "reps not counted"; strength Details: training load, aerobic / anaerobic training
+  effect, training focus), and "Raw COROS
   data" with "Copy raw data" (this workout's querySportRecords block, queryActivitySummary,
   queryActivityDetail (or getActivityDetail) and queryActivityLapData as text, plus the parsed FIT
-  file's fields and load log, for building the parsers). "Heart rate, pace & elevation": "Load FIT
+  file's fields, its "set" messages (strength) and load log, for building the parsers). A strength
+  FIT loaded before set messages were read offers "Load FIT file again (to read its set details)". "Heart rate, pace & elevation": "Load FIT
   file" (on request only; COROS allows 50 FIT files a day) → uPlot lines over time (HR; pace min/mi,
   inverted, stops as gaps; elevation ft + gain/loss), or the step-by-step log of what failed (e.g. the
   download link blocked by the browser). Full detail grid and lap / zone / set charts come once real
@@ -844,8 +849,8 @@ owner asks, and update this list and its tests.
   before) gets queryActivitySummary once (`summaryFields` / `summaryRawId`, up to
   `LAPS_PER_SYNC` per sync, newest first; raw kept, fields as text) and queryActivityLapData once, with its OWN labelId and sportType, up to
   `LAPS_PER_SYNC` (20) per sync, newest first; the raw response is kept in `workouts.lapRaw`.
-  Only strength laps are parsed so far (sportType 402, or a custom code whose name contains
-  "Strength" or that reports Sets); other sports' laps wait for the next step's parsers.
+  Strength laps are parsed at sync (sportType 402, or a custom code whose name contains
+  "Strength" or that reports Sets); other sports' laps are read at display time (`parseLapTable`).
 - labelId is stored as text (it is too large for a JS number).
 - Auto-sync when the app opens or comes back to the front, if online and the
   last successful sync was over 1 hour ago. Offline: fail quietly and show
@@ -888,15 +893,23 @@ owner asks, and update this list and its tests.
   - HRV statuses: "Above normal" → Above, "Normal", "Below normal" → Below,
     "Low" (e.g. "HRV Avg: 29 ms — Low"). Any other status word is stored and
     shown as-is, without a warning. Low and Below show in red.
-  - queryActivityLapData (strength) is JSON: lapGroups[0].laps[] with
-    exerciseNameKey, sets, reps, time (seconds), weight, avgHr, maxHr. Work sets
-    = laps with reps > 0; laps with reps = 0 between them are rest; a lap with
-    sets > 0 is the summary total; exerciseNameKey "Rest" is the total rest.
-    Stored as `workouts.strength`: work sets (exercise, reps, seconds, avgHr,
-    maxHr, weight only if > 0), totalSets/totalReps (from the summary lap when
-    present, else counted), totalRestSec (Rest lap, else sum of rest laps),
-    bodyParts (exerciseNameKey labels such as "Legs/Hips"). Lap calories are
-    ignored (unclear units).
+  - queryActivityLapData (strength) is JSON (with Chinese column labels): lapGroups[0].laps[] with
+    exerciseNameKey (a body-part label), sets, reps, time (s), totalLength, weight, avgHr, maxHr,
+    calories. Real structure (Dec 14 2026 workout, checked against COROS's totals): per exercise
+    group, work and rest laps alternate (sets = 0), then the group's summary lap (sets > 0: set
+    count, reps, work time), then a "Rest" lap (sets > 0: the group's rest = the sum of its rest laps).
+    A work lap has calories > 0, a rest lap 0 (no calories → reps > 0 = work); the watch sometimes
+    counts 0 reps on a work set. Lap calories are 1/1000 kcal (the group summaries add up to the
+    workout's 202 kcal); used only for the work/rest test, never stored. Stored as `workouts.strength`:
+    work sets (exercise, reps, seconds, avgHr, maxHr, weight only if > 0, restAfterSec, group),
+    groups (exercise, sets, reps, workSec, restSec, avgHr, maxHr), totalSets / totalReps (sum of the
+    group summaries, else counted), totalRestSec (sum of Rest laps, else of rest laps), bodyParts. A
+    group summary whose set count differs from the sets found is a warning.
+  - queryActivitySummary (strength): Workout Time, Total Time, Sets, Average Heart Rate, Calories,
+    Training Load, "Aerobic TE: 2.1", "Anaerobic TE: 0.0", "Training Focus: Base".
+  - FIT (strength): records have heart_rate only; 28 "set" messages (14 work + 14 rest) and 28 laps.
+    Set messages (set_type, duration, reps, weight, exercise category) are decoded into `fit.sets`
+    and shown only in the raw report until a real file shows what COROS fills in.
   - queryActivityLapData (other sports, seen on a walk Dec 2026) is JSON with `columns`
     [{name, label}] and `lapGroups`: the first group = the watch's laps (type 2 = auto km laps), type
     -1 = one whole-workout row. Units, checked against the summary: distance cm (284520 = 2.85 km),
@@ -977,8 +990,8 @@ Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`
 - `workouts`: key `labelId`: date, sportName, sportType, location, startTs,
   endTs, start, end, durationSec, distanceKm, sets, avgHr, calories,
   listFields, isStrength, detailFields, detailRawId, summaryFields, summaryRawId (no index,
-  no version bump), lapRaw, lapRawId, strength (parsed sets/totals, see above), fit (FIT chart data:
-  via, sampleCount, first/lastTs, recordFields, messageCounts, series, elevation, warnings) and fitLog
+  no version bump), lapRaw, lapRawId, strength (parsed sets/groups/totals, see above), fit (FIT chart data:
+  via, sampleCount, first/lastTs, recordFields, messageCounts, series, elevation, sets, warnings) and fitLog
   (no index, no version bump; FIT files themselves are never stored).
 
 Version 4 adds (manual logging, source "manual"):

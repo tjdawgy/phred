@@ -5,7 +5,7 @@ import type { HealthDB, Workout } from '../db';
 import type { ToolContent } from '../coros/mcp';
 import type { ToolText } from '../coros/mcp';
 import { isoWithOffset } from '../util/time';
-import { decodeFit, fitFilesIn, isFit, isZip, type FitRecord } from './fit';
+import { decodeFit, fitFilesIn, isFit, isZip, type FitRecord, type FitSet } from './fit';
 import { elevationGainFt, timeSeries, type TimeSeries } from './fitSeries';
 
 export interface WorkoutFit {
@@ -21,6 +21,8 @@ export interface WorkoutFit {
   messageCounts: Record<number, number>;
   series: TimeSeries;
   elevation: { gainFt: number; lossFt: number } | null;
+  /** FIT "set" messages (strength), for the raw-data report. Missing on files loaded before Dec 2026. */
+  sets?: FitSet[];
   warnings: string[];
 }
 
@@ -79,12 +81,14 @@ export function fitFromBytes(bytes: Uint8Array, via: WorkoutFit['via'], log: str
     return null;
   }
   const records: FitRecord[] = [];
+  const sets: FitSet[] = [];
   const messageCounts: Record<number, number> = {};
   const fields = new Set<number>();
   const warnings: string[] = [];
   for (const f of files) {
     const r = decodeFit(f);
     records.push(...r.records);
+    sets.push(...r.sets);
     for (const [k, v] of Object.entries(r.messageCounts)) messageCounts[Number(k)] = (messageCounts[Number(k)] ?? 0) + v;
     r.recordFields.forEach((x) => fields.add(x));
     warnings.push(...r.warnings);
@@ -102,6 +106,7 @@ export function fitFromBytes(bytes: Uint8Array, via: WorkoutFit['via'], log: str
     messageCounts,
     series: timeSeries(records),
     elevation: elevationGainFt(records),
+    sets,
     warnings,
   };
 }

@@ -384,12 +384,12 @@ describe('final real formats in the sync', () => {
     const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
     expect(state.warnings.filter((w) => w.tool === 'queryDailyHealthData' || w.tool === 'queryActivityLapData')).toEqual([]);
     expect(await db.dailyMetrics.get('2026-12-14')).toMatchObject({ steps: 14591, exerciseMin: 147, stressAvg: 47, sleepHrAvg: 72 });
-    expect((await db.workouts.get('482457443641622531'))?.strength).toMatchObject({ totalSets: 3, totalReps: 35 });
+    expect((await db.workouts.get('482457443641622531'))?.strength).toMatchObject({ totalSets: 14, totalReps: 42 });
 
     // A phone parsed with the old parsers: version 2, strength not parsed yet.
     await db.workouts.update('482457443641622531', { strength: null });
     await setSetting(db, KEYS.parserVersion, 2);
     expect(await reparseIfParsersChanged(db)).toBe(true);
-    expect((await db.workouts.get('482457443641622531'))?.strength?.sets).toHaveLength(3);
+    expect((await db.workouts.get('482457443641622531'))?.strength?.sets).toHaveLength(14);
   });
 });
