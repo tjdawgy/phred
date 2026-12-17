@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { callCorosToolContent } from '../coros/mcp';
 import { loadWorkoutFit } from '../training/fitLoad';
 import { paceText } from '../training/fitSeries';
-import { TimeChart } from '../ui/Chart';
+import { Chart, TimeChart, type ChartSeries } from '../ui/Chart';
+import { colors } from '../theme';
+import { SHOWN_ABOVE, lapCell, lapHeading, lapPaceMinPerMile, parseLapTable, summaryRows, type LapTable } from '../training/detail';
 import { db, type StrengthSummary, type Workout } from '../db';
 import { RawBox } from '../coros/RawBox';
 import { whenLabel } from '../today/model';
@@ -53,6 +55,8 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
           ))}
         </dl>
       </section>
+      <DetailsCard w={w} />
+      {!w.isStrength && <LapsSection w={w} />}
       {w.isStrength && (
         <>
           <h2>Sets</h2>
@@ -71,6 +75,99 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
       </section>
       {raw && <RawBox title={`Show raw data (labelId ${w.labelId}, sportType ${w.sportType ?? '?'})`} text={raw} />}
     </main>
+  );
+}
+
+/** Every field of the activity summary (or the older activity detail), in US units; unknown ones as sent. */
+function DetailsCard({ w }: { w: Workout }) {
+  const rows = summaryRows(w.summaryFields ?? w.detailFields, { skip: SHOWN_ABOVE, strength: w.isStrength });
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <h2>Details</h2>
+      <section className="card">
+        <dl>
+          {rows.map((r) => (
+            <div className="pair" key={r.label}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {rows.some((r) => r.asSent) && <p className="muted small-text">Some values are shown exactly as COROS sent them.</p>}
+      </section>
+    </>
+  );
+}
+
+const MAIN_LAP_COLUMNS = ['distance', 'time', 'avgPace'];
+
+/** COROS's laps (the watch's auto laps): a pace-per-lap chart with avg HR, then one row per lap and the total. */
+function LapsSection({ w }: { w: Workout }) {
+  const t = useMemo(() => parseLapTable(w.lapRaw), [w.lapRaw]);
+  const labels = useMemo(() => (t ? t.laps.map((l) => String(l.index)) : []), [t]);
+  const series = useMemo<ChartSeries[]>(() => {
+    if (!t) return [];
+    const pace = t.laps.map(lapPaceMinPerMile);
+    const hr = t.laps.map((l) => l.values.avgHr ?? null);
+    return [
+      ...(pace.some((p) => p != null) ? [{ label: 'Pace', values: pace, kind: 'bar', format: paceText } as ChartSeries] : []),
+      ...(hr.some((h) => h != null) ? [{ label: 'Avg HR', values: hr, kind: 'line', axis: 'right', color: colors.muted, format: fmtBpm } as ChartSeries] : []),
+    ];
+  }, [t]);
+  if (!w.lapRaw) return null;
+  if (!t)
+    return (
+      <>
+        <h2>Laps</h2>
+        <section className="card">
+          <p className="muted small-text">Couldn't read this workout's lap data. It's kept in the raw data below.</p>
+        </section>
+      </>
+    );
+  if (t.laps.length === 0) return null;
+  return (
+    <>
+      <h2>Laps ({t.laps.length})</h2>
+      <section className="card">
+        {t.laps.length >= 2 && series.length > 0 && (
+          <>
+            <Chart labels={labels} series={series} ariaLabel="Pace and average heart rate per lap" />
+            <div className="chart-legend small-text">
+              <span>
+                <span className="legend-swatch" style={{ background: 'var(--c-accent)' }} /> pace per lap (min/mi, lower is faster)
+              </span>
+              <span>
+                <span className="legend-swatch" style={{ background: 'var(--c-muted)' }} /> avg HR
+              </span>
+            </div>
+          </>
+        )}
+        <ol className="laps">
+          {t.laps.map((l) => (
+            <LapRow key={l.index} t={t} label={`Lap ${l.index}`} values={l.values} />
+          ))}
+          {t.total && <LapRow t={t} label="Total" values={t.total.values} />}
+        </ol>
+        <p className="muted small-text">Laps as the watch recorded them.</p>
+      </section>
+    </>
+  );
+}
+
+function LapRow({ t, label, values }: { t: LapTable; label: string; values: Record<string, number> }) {
+  const cell = (name: string) => (name in values ? lapCell(name, values[name]) : null);
+  const main = MAIN_LAP_COLUMNS.map(cell).filter(Boolean);
+  const rest = t.columns
+    .filter((c) => !MAIN_LAP_COLUMNS.includes(c.name) && c.name in values)
+    .map((c) => `${lapHeading(c)} ${lapCell(c.name, values[c.name])}`);
+  return (
+    <li className={label === 'Total' ? 'lap total' : 'lap'}>
+      <div>
+        <strong>{label}</strong> {main.length > 0 && <span className="tabular">· {main.join(' · ')}</span>}
+      </div>
+      {rest.length > 0 && <div className="muted small-text">{rest.join(' · ')}</div>}
+    </li>
   );
 }
 

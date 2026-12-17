@@ -2171,3 +2171,23 @@ button.result > .clamp-2 {
   width: auto;
   max-width: 45%;
 }
+
+/* ---------- Workout laps ---------- */
+.laps {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.laps .lap {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--c-border);
+}
+.laps .lap:first-child {
+  border-top: none;
+}
+.laps .lap.total {
+  border-top-width: 2px;
+}
+.laps .tabular {
+  font-variant-numeric: tabular-nums;
+}
