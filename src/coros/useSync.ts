@@ -2,7 +2,7 @@
 // rule (on open / coming back to the front) whichever screen is showing.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from '../db';
-import { callCorosTool, listCorosTools, resetConnection } from './mcp';
+import { callCorosTool, callCorosToolContent, listCorosTools, resetConnection } from './mcp';
 import { disconnect as clearConnection, errorText, finishSignIn, getPending, startSignIn } from './oauth';
 import { parseCodeInput } from './pkce';
 import { getSyncState, isNetworkError, reparseIfParsersChanged, runSync, shouldAutoSync, type SyncState } from './sync';
@@ -52,7 +52,14 @@ export function useSync(): SyncController {
     setOffline(false);
     setProgress('Starting…');
     try {
-      await runSync(db, (tool, args) => callCorosTool(db, tool, args), { onProgress: setProgress, listTools: () => listCorosTools(db) });
+      await runSync(db, (tool, args) => callCorosTool(db, tool, args), {
+        onProgress: setProgress,
+        listTools: () => listCorosTools(db),
+        loadFit: async (w) => {
+          const { browserFetchBytes, loadWorkoutFit } = await import('../training/fitLoad');
+          return loadWorkoutFit(db, w, { call: (tool, args) => callCorosToolContent(db, tool, args), fetchBytes: browserFetchBytes });
+        },
+      });
     } catch (err) {
       if (!navigator.onLine || isNetworkError(err)) setOffline(true);
       else setError(errorText(err));

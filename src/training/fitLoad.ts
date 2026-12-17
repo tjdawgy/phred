@@ -62,6 +62,13 @@ export function embeddedFiles(content: ToolContent[]): Uint8Array[] {
   return out;
 }
 
+/** Download with the phone's browser (the workout screen and the sync use the same one). */
+export async function browserFetchBytes(url: string): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 /** "host/…/name.fit" for the log: never the full signed link. */
 export function linkLabel(url: string): string {
   try {

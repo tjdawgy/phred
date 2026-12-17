@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { callCorosToolContent } from '../coros/mcp';
-import { loadWorkoutFit } from '../training/fitLoad';
+import { browserFetchBytes, loadWorkoutFit } from '../training/fitLoad';
 import { paceText } from '../training/fitSeries';
 import { Chart, TimeChart, type ChartSeries } from '../ui/Chart';
 import { colors } from '../theme';
@@ -287,11 +287,7 @@ function FitSection({ w, onLoaded }: { w: Workout; onLoaded: () => void }) {
     try {
       const r = await loadWorkoutFit(db, w, {
         call: (tool, args) => callCorosToolContent(db, tool, args),
-        fetchBytes: async (url) => {
-          const res = await fetch(url);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return new Uint8Array(await res.arrayBuffer());
-        },
+        fetchBytes: browserFetchBytes,
       });
       setLog(r.log);
       onLoaded();
@@ -336,7 +332,7 @@ function FitSection({ w, onLoaded }: { w: Workout; onLoaded: () => void }) {
       ) : (
         <section className="card">
           <p className="muted small-text">
-            {fit ? 'The FIT file had no heart rate, pace or elevation samples.' : 'Load this workout’s FIT file from COROS to see heart rate, pace and elevation over time. Each load uses 1–2 of COROS’s 50 FIT downloads a day.'}
+            {fit ? 'The FIT file had no heart rate, pace or elevation samples.' : 'Load this workout’s FIT file from COROS to see heart rate, pace and elevation over time. New workouts load by themselves during the sync (up to 10 a day); older ones load here. Each load uses 1–2 of COROS’s 50 FIT downloads a day.'}
           </p>
           {!fit && (
             <button className="button primary" onClick={load} disabled={busy || w.sportType === null}>

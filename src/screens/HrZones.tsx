@@ -172,7 +172,7 @@ export function Zone2Card({ workouts }: { workouts: Workout[] }) {
           <p className="muted small-text">
             {now.workouts === 0
               ? 'No cardio workouts this week yet.'
-              : `From ${now.withHr} of ${now.workouts} workouts this week (a workout counts once its FIT file is loaded).`}{' '}
+              : `From ${now.withHr} of ${now.workouts} workouts this week (new workouts load their FIT file during the sync, up to 10 a day; older ones from the workout screen).`}{' '}
             Strength workouts aren’t counted. Weeks start Monday.
           </p>
         </>

@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -143,7 +143,7 @@ Screens:
   queryActivityDetail (or getActivityDetail) and queryActivityLapData as text, plus the parsed FIT
   file's fields, its "set" messages (strength) and load log, for building the parsers). A strength
   FIT loaded before set messages were read offers "Load FIT file again (to read its set details)". "Heart rate, pace & elevation": "Load FIT
-  file" (on request only; COROS allows 50 FIT files a day) → uPlot lines over time (HR; pace min/mi,
+  file" (new workouts load by themselves during the sync, D63; older ones on request; COROS allows 50 FIT files a day) → uPlot lines over time (HR; pace min/mi,
   inverted, stops as gaps; elevation ft + gain/loss), or the step-by-step log of what failed (e.g. the
   download link blocked by the browser). "Heart-rate zones" (D62, once the FIT is loaded): time and % in
   zones 5→1 and below zone 1 (strength: low trust while lifting); no max HR → link to Settings; a FIT
@@ -754,8 +754,10 @@ owner asks, and update this list and its tests.
 - FIT charts: at most 600 points (`MAX_CHART_POINTS`), slower than 0.8 m/s = stopped (no pace,
   `STOPPED_SPEED_MS`), elevation changes under 1 m ignored for gain/loss, all in `src/training/fitSeries.ts`.
 - Heart-rate zones (D62): zone 1–5 start at 50 / 60 / 70 / 80 / 90% of max HR, rounded (`ZONE_PCTS`);
-  max HR accepted 100–230 bpm; an HR sample counts the time to the next sample, at most 5 s
+  max HR accepted 100–230 bpm (Settings); an HR sample counts the time to the next sample, at most 5 s
   (`MAX_SAMPLE_GAP_SEC` in `fitSeries.ts`); the last sample counts 1 s.
+- Automatic FIT loading (D63): at most 10 a day (`FIT_AUTO_PER_DAY`), workouts from the last 7 days
+  (`FIT_AUTO_DAYS`), in `src/coros/sync.ts`.
 - Food reference tables (not goals, not on the Goals page): FDA Daily Values (`DAILY_VALUES`),
   adult upper limits (`UPPER_LIMITS`, supplement-only ones marked) and vitamin D 40 IU = 1 mcg,
   all in `src/food/panel.ts`.
@@ -862,6 +864,13 @@ owner asks, and update this list and its tests.
   `LAPS_PER_SYNC` (20) per sync, newest first; the raw response is kept in `workouts.lapRaw`.
   Strength laps are parsed at sync (sportType 402, or a custom code whose name contains
   "Strength" or that reports Sets); other sports' laps are read at display time (`parseLapTable`).
+- FIT files (D63, `fitAutoQueue` in `src/coros/sync.ts`): after the lap data, if the server offers
+  queryActivityFitFileDownloadUrls or downloadActivityFitFiles, workouts dated in the last
+  `FIT_AUTO_DAYS` (7) days with a sport type, no `fit` and no `fitAutoAt` are loaded with the same
+  `loadWorkoutFit` as the button (`SyncOptions.loadFit`, passed by `useSync`), newest first. Each try
+  sets `workouts.fitAutoAt` and counts in setting `fit.autoDay` ({date, count}); at most
+  `FIT_AUTO_PER_DAY` (10) tries a day. A try that gets no FIT data is a warning (`FIT_NOT_LOADED`, with
+  its log) and isn't retried automatically.
 - labelId is stored as text (it is too large for a JS number).
 - Auto-sync when the app opens or comes back to the front, if online and the
   last successful sync was over 1 hour ago. Offline: fail quietly and show
@@ -1005,7 +1014,7 @@ Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`
   listFields, isStrength, detailFields, detailRawId, summaryFields, summaryRawId (no index,
   no version bump), lapRaw, lapRawId, strength (parsed sets/groups/totals, see above), fit (FIT chart data:
   via, sampleCount, first/lastTs, recordFields, messageCounts, series, elevation, sets, hrSeconds, warnings) and fitLog
-  (no index, no version bump; FIT files themselves are never stored).
+  (no index, no version bump; FIT files themselves are never stored), fitAutoAt (D63, no index).
 
 Version 4 adds (manual logging, source "manual"):
 - `waterEntries`: ++id, date, time: oz.
@@ -1079,7 +1088,7 @@ Version 12 adds (migrateToV12 moves the `kind: 'food'` targets into nutrient goa
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
-- Settings keys `backup.lastAt` (ISO) and `backup.bannerDismissedOn` (date); `heart.maxHr` (bpm, D62).
+- Settings keys `backup.lastAt` (ISO) and `backup.bannerDismissedOn` (date); `heart.maxHr` (bpm, D62); `fit.autoDay` ({date, count}, D63).
 
 ## Decisions
 
@@ -1089,7 +1098,7 @@ Version 12 adds (migrateToV12 moves the `kind: 'food'` targets into nutrient goa
 - D4 React + TypeScript + Vite, Vitest tests.
 - D5 IndexedDB via Dexie, versioned schema with migrations; the schema list is shared so restore can migrate old backups. navigator.storage.persist() is requested.
 - D6 Service worker; works offline except syncing and food lookups.
-- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), the FIT download links COROS hands out (workout screen, on request), and later Open Food Facts. (The OCR files are served from our own site, D48.)
+- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), the FIT download links COROS hands out (during the sync for new workouts, D63, and on the workout screen on request), and later Open Food Facts. (The OCR files are served from our own site, D48.)
 - D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
 - D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
 - D16 Every logged or synced data record stores its source (manual, COROS, etc.). Config tables (settings, tags) and raw COROS response logs don't need one.
@@ -1135,7 +1144,8 @@ Version 12 adds (migrateToV12 moves the `kind: 'food'` targets into nutrient goa
 - D59 Full nutrient panel + supplements in totals: the Food tab shows every nutrient (macros, vitamins, minerals) with amount, unit and %DV, split food vs supplements. Taken supplement doses count (amount × per-unit ingredients). Supplement ingredients gain macro keys. Units normalized to USDA units; only exact conversions (vitamin D: 40 IU = 1 mcg). Ambiguous ones (vitamin A IU, vitamin E IU, folate vs DFE) are flagged "not converted", never guessed.
 - D60 Upper limits: nutrients with an adult upper limit show amber "Above upper limit" when the day's total (food + supplements) exceeds it, with a per-nutrient "Provider-approved" mark that silences it (records the date). Informational only.
 - D61 Display names: foods can have a short display name used everywhere (original name kept on the detail). Long names wrap to 2 lines then "…"; numbers keep a fixed right column app-wide.
-- D62 Heart-rate zones: COROS's docs list no zones, max HR or threshold HR in queryUserInfo (only height, weight, birthday, gender), so zones come from a max HR typed in Settings: the standard 5 zones at 50/60/70/80/90% of max HR. If a real queryUserInfo reply shows COROS's zones, switch to them. Time in zones per workout from the FIT heart rate (FIT files still load on request, D7). Training's weekly Zone 2 minutes count only workouts whose FIT is loaded, strength excluded (D23 low trust while lifting).
+- D62 Heart-rate zones: COROS's docs list no zones, max HR or threshold HR in queryUserInfo (only height, weight, birthday, gender), so zones come from a max HR typed in Settings: the standard 5 zones at 50/60/70/80/90% of max HR. If a real queryUserInfo reply shows COROS's zones, switch to them. Time in zones per workout from the FIT heart rate. Training's weekly Zone 2 minutes count only workouts whose FIT is loaded (D63 loads new ones during the sync), strength excluded (D23 low trust while lifting).
+- D63 Automatic FIT loading: each sync loads the FIT file of new workouts (all sports; from the last 7 days, never tried before), newest first, at most 10 a day (COROS allows 50), after the lap data. One automatic try per workout; a failure is a sync warning and the workout screen's button stays for it and for older workouts.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)
