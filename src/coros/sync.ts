@@ -17,7 +17,7 @@ import {
   stripHrvTimeSeries,
   type ParseWarning,
 } from './parsers';
-import { KEYS, getSetting, setSetting } from './tokens';
+import { KEYS, getSetting, setSetting, type CorosToolInfo, type CorosToolList } from './tokens';
 
 export type ToolCaller = (tool: string, args: Record<string, unknown>) => Promise<ToolText>;
 
@@ -45,6 +45,20 @@ export const PARSER_VERSION = 3;
 export const LAPS_PER_SYNC = 20;
 
 export const TOOL_ERROR = 'COROS returned an error';
+export const NOT_OFFERED = "COROS doesn't offer this tool now; skipped";
+
+/**
+ * Errors that stop the whole sync: no internet, or the sign-in / token is bad (every
+ * other call would fail the same way). Anything else (e.g. "MCP error -32602: Unknown
+ * tool") is about one call: it becomes a warning and the sync goes on.
+ */
+export function stopsSync(err: unknown): boolean {
+  if (isNetworkError(err)) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /not connected|sign[- ]?in|token|\b40[13]\b|unauthori[sz]ed|forbidden/i.test(msg);
+}
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message || err.name : String(err));
 
 const EMPTY_STATE: SyncState = { lastSyncAt: null, lastAttemptAt: null, lastError: null, backfillDone: false, warnings: [] };
 
@@ -199,8 +213,12 @@ export async function applyResponse(
       }
       break;
     }
-    case 'getActivityDetail':
+    case 'getActivityDetail': // the name before Dec 17 2026
+    case 'queryActivityDetail':
       await db.workouts.update(String(args.labelId), { detailFields: parseKeyValueText(text), detailRawId: rawId });
+      break;
+    case 'queryActivitySummary':
+      await db.workouts.update(String(args.labelId), { summaryFields: parseKeyValueText(text), summaryRawId: rawId });
       break;
     case 'queryActivityLapData': {
       // Every sport's lap data is kept raw; only strength laps are parsed (into sets) so far.
@@ -213,7 +231,7 @@ export async function applyResponse(
       } else await db.workouts.update(id, { lapRaw: text, lapRawId: rawId });
       break;
     }
-    // queryRecoveryStatus snapshots are saved by runSync only (re-parsing must not duplicate them).
+    // Recovery snapshots (queryEvoLab recovery / queryRecoveryStatus) are saved by runSync only (re-parsing must not duplicate them).
   }
   return { warnings, workouts };
 }
@@ -222,12 +240,15 @@ export interface SyncOptions {
   now?: Date;
   pauseMs?: number;
   onProgress?: (message: string) => void;
+  /** The server's tools/list. When given, only tools it offers are called. */
+  listTools?: () => Promise<CorosToolInfo[]>;
 }
 
 /**
  * One full sync. First sync backfills 90 days; later syncs re-read the last
  * 7 days to catch late updates. Throws on network/sign-in failure (after
- * saving the error); COROS tool errors become warnings and the sync goes on.
+ * saving the error); any other failed call (a COROS tool error, or an error
+ * thrown for one call, e.g. an unknown tool) becomes a warning and the sync goes on.
  */
 export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions = {}): Promise<SyncState> {
   const today = opts.now ?? new Date();
@@ -240,14 +261,38 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
   const attemptAt = isoWithOffset(today);
   let calls = 0;
 
+  // Tools the server offers (null = unknown: then the current names are tried).
+  let offered: Set<string> | null = null;
+  // Tools that answered "unknown tool" during this sync: not called again.
+  const gone = new Set<string>();
+  const warnedMissing = new Set<string>();
+  /** The first of these names the server offers (current name first, then older ones); null = none. */
+  const use = (...names: string[]): string | null => {
+    const name = names.find((n) => !gone.has(n) && (offered === null || offered.has(n))) ?? null;
+    if (name === null && !warnedMissing.has(names[0])) {
+      warnedMissing.add(names[0]);
+      warnings.push({ tool: names[0], reason: NOT_OFFERED, raw: names.length > 1 ? `Also tried: ${names.slice(1).join(', ')}` : '' });
+    }
+    return name;
+  };
+
   /** Call a tool (one at a time, with a pause) and keep the raw response. */
   const fetchRaw = async (tool: string, args: Record<string, unknown>) => {
     assertAllowedTool(tool);
     if (calls++ > 0 && pauseMs > 0) await sleep(pauseMs);
-    const r = await call(tool, args);
+    let r: ToolText;
+    let thrown = false;
+    try {
+      r = await call(tool, args);
+    } catch (err) {
+      if (stopsSync(err)) throw err;
+      r = { text: messageOf(err), isError: true };
+      thrown = true;
+      if (/unknown tool/i.test(r.text)) gone.add(tool);
+    }
     const text = textToStore(tool, r.text);
     const rawId = (await db.corosRaw.add({ tool, args, fetchedAt: isoWithOffset(), rawText: text, isError: r.isError })) as number;
-    return { text, isError: r.isError, rawId };
+    return { text, isError: r.isError, rawId, thrown };
   };
   const toolError = (tool: string, text: string) => warnings.push({ tool, reason: TOOL_ERROR, raw: text });
 
@@ -264,40 +309,62 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
   };
 
   /** Days-only tools: try the full window; if COROS refuses, try smaller ones. */
-  const fetchDays = async (tool: string) => {
+  const fetchDays = async (tool: string | null, extra: Record<string, unknown> = {}) => {
+    if (tool === null) return;
     const sizes = [...new Set(backfill ? [days, 30, RECENT_DAYS] : [RECENT_DAYS])];
     let last: Awaited<ReturnType<typeof fetchRaw>> | null = null;
     for (const d of sizes) {
-      last = await fetchRaw(tool, { days: d });
+      const args = { ...extra, days: d };
+      last = await fetchRaw(tool, args);
       if (!last.isError) {
-        const out = await applyResponse(db, tool, { days: d }, last.text, last.rawId, today);
+        const out = await applyResponse(db, tool, args, last.text, last.rawId, today);
         warnings.push(...out.warnings);
         return;
       }
+      if (last.thrown) break; // the call itself failed: smaller windows won't help
     }
     toolError(tool, last!.text);
   };
 
   try {
-    const chunks = dateChunks(days, 7, today);
-    for (const [i, range] of chunks.entries()) {
-      progress(`Sleep ${i + 1}/${chunks.length}`);
-      await fetchAndApply('querySleepOverview', range);
+    if (opts.listTools) {
+      progress('COROS tools');
+      try {
+        const tools = await opts.listTools();
+        offered = new Set(tools.map((t) => t.name));
+        await setSetting(db, KEYS.tools, { at: isoWithOffset(), tools } satisfies CorosToolList);
+      } catch (err) {
+        if (stopsSync(err)) throw err;
+        warnings.push({ tool: 'tools/list', reason: TOOL_ERROR, raw: messageOf(err) });
+      }
     }
+
+    const chunks = dateChunks(days, 7, today);
+    const sleepTool = use('querySleepOverview');
     for (const [i, range] of chunks.entries()) {
+      if (!sleepTool || gone.has(sleepTool)) break;
+      progress(`Sleep ${i + 1}/${chunks.length}`);
+      await fetchAndApply(sleepTool, range);
+    }
+    const hrvTool = use('querySleepHrv');
+    for (const [i, range] of chunks.entries()) {
+      if (!hrvTool || gone.has(hrvTool)) break;
       progress(`HRV ${i + 1}/${chunks.length}`); // max 7 days per call
-      await fetchAndApply('querySleepHrv', range);
+      await fetchAndApply(hrvTool, range);
     }
     progress('Resting heart rate');
-    await fetchDays('queryRestingHeartRate');
+    await fetchDays(use('queryRestingHeartRate'));
     progress('Stress');
-    await fetchDays('queryStressLevel');
+    await fetchDays(use('queryStressLevel'));
     progress('Daily summary');
-    await fetchDays('queryDailyHealthData');
+    await fetchDays(use('queryDailyHealthData'));
 
     progress('Recovery');
-    const rec = await fetchRaw('queryRecoveryStatus', {});
-    if (rec.isError) toolError('queryRecoveryStatus', rec.text);
+    const recTool = use('queryEvoLab', 'queryRecoveryStatus');
+    const rec = recTool ? await fetchRaw(recTool, recTool === 'queryEvoLab' ? { section: 'recovery' } : {}) : null;
+    if (!rec || !recTool) {
+      // not offered (already a warning)
+    } else if (rec.isError) toolError(recTool, rec.text);
     else {
       await db.recoverySnapshots.add({
         syncedAt: isoWithOffset(),
@@ -308,31 +375,56 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
       });
     }
 
+    // Training load: kept raw for now (parsed once real responses have been seen).
+    progress('Training load');
+    const loadTool = use('queryEvoLab', 'queryTrainingLoadAssessment');
+    if (loadTool === 'queryEvoLab') await fetchDays(loadTool, { section: 'trainingLoad' });
+    else if (loadTool) {
+      const r = await fetchRaw(loadTool, {});
+      if (r.isError) toolError(loadTool, r.text);
+    }
+
     // Workouts: one record per labelId, updated on every sync.
     const needDetail: Workout[] = [];
     const needLaps: Workout[] = [];
+    const needSummary: Workout[] = [];
+    const sportTool = use('querySportRecords');
     for (const [i, range] of chunks.entries()) {
+      if (!sportTool || gone.has(sportTool)) break;
       progress(`Workouts ${i + 1}/${chunks.length}`);
-      for (const w of await fetchAndApply('querySportRecords', range)) {
+      for (const w of await fetchAndApply(sportTool, range)) {
         if (w.detailFields === null) needDetail.push(w);
       }
     }
-    // Lap data for every workout still missing it (stored ones too, so older walks and
-    // runs fill in), newest first, at most LAPS_PER_SYNC per sync.
-    for (const w of (await db.workouts.toArray()).sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date)))
-      if (w.lapRaw === null && w.sportType !== null && needLaps.length < LAPS_PER_SYNC) needLaps.push(w);
+    // Summary and lap data for every workout still missing them (stored ones too, so older
+    // walks and runs fill in), newest first, at most LAPS_PER_SYNC of each per sync.
+    for (const w of (await db.workouts.toArray()).sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date))) {
+      if (w.sportType === null) continue;
+      if (w.lapRaw === null && needLaps.length < LAPS_PER_SYNC) needLaps.push(w);
+      if (w.summaryRawId == null && needSummary.length < LAPS_PER_SYNC) needSummary.push(w);
+    }
+    const detailTool = needDetail.length ? use('queryActivityDetail', 'getActivityDetail') : null;
     for (const [i, w] of needDetail.entries()) {
+      if (!detailTool || gone.has(detailTool)) break;
       progress(`Workout details ${i + 1}/${needDetail.length}`);
       if (w.sportType === null) {
-        warnings.push({ tool: 'getActivityDetail', date: w.date, reason: 'Workout has no SportType; detail skipped', raw: w.labelId });
+        warnings.push({ tool: detailTool, date: w.date, reason: 'Workout has no SportType; detail skipped', raw: w.labelId });
         continue;
       }
-      await fetchAndApply('getActivityDetail', { labelId: w.labelId, sportType: w.sportType });
+      await fetchAndApply(detailTool, { labelId: w.labelId, sportType: w.sportType });
+    }
+    const summaryTool = needSummary.length ? use('queryActivitySummary') : null;
+    for (const [i, w] of needSummary.entries()) {
+      if (!summaryTool || gone.has(summaryTool)) break;
+      progress(`Workout summaries ${i + 1}/${needSummary.length}`);
+      await fetchAndApply(summaryTool, { labelId: w.labelId, sportType: w.sportType });
     }
     // Lap data for THIS workout (its own labelId and sportType).
+    const lapTool = needLaps.length ? use('queryActivityLapData') : null;
     for (const [i, w] of needLaps.entries()) {
+      if (!lapTool || gone.has(lapTool)) break;
       progress(`Workout laps ${i + 1}/${needLaps.length}`);
-      await fetchAndApply('queryActivityLapData', { labelId: w.labelId, sportType: w.sportType });
+      await fetchAndApply(lapTool, { labelId: w.labelId, sportType: w.sportType });
     }
   } catch (err) {
     await setSetting(db, KEYS.sync, {

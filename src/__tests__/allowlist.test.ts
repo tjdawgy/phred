@@ -4,9 +4,13 @@ import { callCorosTool } from '../coros/mcp';
 import { HealthDB } from '../db';
 
 describe('COROS read-only allowlist', () => {
-  it('allows exactly the 11 read-only tools', () => {
+  it('allows exactly these read-only tools (current names + older ones)', () => {
     expect([...ALLOWED_COROS_TOOLS].sort()).toEqual(
       [
+        'queryActivitySummary',
+        'queryActivityDetail',
+        'queryEvoLab',
+        'queryHeartRateTimeSeries',
         'getActivityDetail',
         'queryActivityLapData',
         'queryAvgHeartRate',
@@ -24,7 +28,7 @@ describe('COROS read-only allowlist', () => {
   });
 
   it('throws for write tools and anything else', () => {
-    for (const name of ['createTrainingPlan', 'updateTrainingPlan', 'downloadActivityFitFiles', 'querysleepoverview', '']) {
+    for (const name of ['createTrainingPlan', 'updateTrainingPlan', 'saveWeight', 'uploadActivityFile', 'uploadRouteFile', 'scheduleWorkout', 'createScheduledWorkout', 'updateScheduledWorkout', 'createSingleWorkout', 'updateWorkoutDetails', 'submitFeedback', 'downloadActivityFitFiles', 'querysleepoverview', '']) {
       expect(() => assertAllowedTool(name)).toThrow(/not allowed/);
     }
   });

@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HealthDB } from '../db';
-import { LAPS_PER_SYNC, PARSER_VERSION, dateChunks, getSyncState, isNetworkError, reparseIfParsersChanged, reparseStored, runSync, shouldAutoSync, type ToolCaller } from '../coros/sync';
+import { ALLOWED_COROS_TOOLS } from '../coros/allowlist';
+import { LAPS_PER_SYNC, NOT_OFFERED, PARSER_VERSION, TOOL_ERROR, dateChunks, getSyncState, isNetworkError, reparseIfParsersChanged, reparseStored, runSync, shouldAutoSync, stopsSync, type ToolCaller } from '../coros/sync';
 import { KEYS, getSetting, setSetting } from '../coros/tokens';
 import { HRV_TWO_SECTIONS } from './fixtures';
 
@@ -19,11 +20,16 @@ const SPORT = (strengthCalories = 202) =>
     '   LabelId: 482457443641622531 | SportType: 402',
   ].join('\n');
 
-/** A fake COROS that records every call. */
-function fakeCoros(overrides: Partial<Record<string, (args: Record<string, unknown>) => { text: string; isError?: boolean }>> = {}) {
+/** What the real server throws for a tool it doesn't have (seen Dec 17 2026). */
+const UNKNOWN_TOOL = 'MCP error -32602: Unknown tool: invalid_tool_name';
+
+type FakeTool = (args: Record<string, unknown>) => { text: string; isError?: boolean };
+
+/** A fake COROS that records every call. An override of null removes a tool (calling it throws "Unknown tool"). */
+function fakeCoros(overrides: Partial<Record<string, FakeTool | null>> = {}) {
   const calls: { tool: string; args: Record<string, unknown> }[] = [];
   let sportText = SPORT();
-  const responses: Record<string, (args: Record<string, unknown>) => { text: string; isError?: boolean }> = {
+  const responses: Record<string, FakeTool | null> = {
     querySleepOverview: (a) =>
       a.endDate === '20261215'
         ? { text: '2026-12-15\nSleep Score: 75\nMain Sleep (asleep): 7h 41min' }
@@ -33,15 +39,18 @@ function fakeCoros(overrides: Partial<Record<string, (args: Record<string, unkno
     queryRestingHeartRate: () => ({ text: '2026-12-15: 69 bpm\n2026-12-14: No data' }),
     queryStressLevel: () => ({ text: '2026-12-15: 28 (Low)' }),
     queryDailyHealthData: () => ({ text: 'Daily Health Data — Last 7 days\n\n--- 20261215 ---\nSteps: 8,412 | Calories: 2,210 kcal | Exercise: 58 min\nStress: Avg 28' }),
-    queryRecoveryStatus: () => ({ text: 'Recovery Status\nRecovery: 85%' }),
+    queryEvoLab: (a) => (a.section === 'recovery' ? { text: 'Recovery Status\nRecovery: 85%' } : { text: `Training Load — Last ${a.days} days` }),
     querySportRecords: (a) => (a.endDate === '20261215' ? { text: sportText } : { text: '(0 records)' }),
-    getActivityDetail: (a) => ({ text: `Sport(${a.sportType}) Activity Details\nTraining Load: 45` }),
+    queryActivitySummary: (a) => ({ text: `Activity Summary\nLabelId: ${a.labelId}` }),
+    queryActivityDetail: (a) => ({ text: `Sport(${a.sportType}) Activity Details\nTraining Load: 45` }),
     queryActivityLapData: (a) => ({ text: JSON.stringify({ lapGroups: [], labelId: a.labelId }) }),
     ...overrides,
   };
   const call: ToolCaller = async (tool, args) => {
     calls.push({ tool, args });
-    const r = responses[tool](args);
+    const fn = responses[tool];
+    if (!fn) throw new Error(UNKNOWN_TOOL);
+    const r = fn(args);
     return { text: r.text, isError: r.isError ?? false };
   };
   return { call, calls, setSport: (t: string) => (sportText = t) };
@@ -93,7 +102,7 @@ describe('runSync', () => {
     const coros = fakeCoros();
     await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
 
-    expect(coros.calls.filter((c) => c.tool === 'getActivityDetail').map((c) => c.args)).toEqual([
+    expect(coros.calls.filter((c) => c.tool === 'queryActivityDetail').map((c) => c.args)).toEqual([
       { labelId: '900000000000000001', sportType: 900 },
       { labelId: '482457443641622531', sportType: 402 },
     ]);
@@ -138,7 +147,8 @@ describe('runSync', () => {
     expect(count(coros.calls, 'querySleepHrv')).toBe(1);
     expect(coros.calls.find((c) => c.tool === 'querySleepHrv')!.args).toEqual({ startDate: '20261209', endDate: '20261215' });
     expect(coros.calls.find((c) => c.tool === 'queryRestingHeartRate')!.args).toEqual({ days: 7 });
-    expect(count(coros.calls, 'getActivityDetail')).toBe(0);
+    expect(count(coros.calls, 'queryActivityDetail')).toBe(0);
+    expect(count(coros.calls, 'queryActivitySummary')).toBe(0);
     expect(count(coros.calls, 'queryActivityLapData')).toBe(0);
     expect(await db.workouts.count()).toBe(2);
     expect(await db.sleepNights.count()).toBe(1);
@@ -157,9 +167,9 @@ describe('runSync', () => {
   });
 
   it('keeps going after a tool error and reports it as a warning', async () => {
-    const coros = fakeCoros({ queryRecoveryStatus: () => ({ text: 'temporarily unavailable', isError: true }) });
+    const coros = fakeCoros({ queryEvoLab: () => ({ text: 'temporarily unavailable', isError: true }) });
     const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
-    expect(state.warnings).toContainEqual({ tool: 'queryRecoveryStatus', reason: 'COROS returned an error', raw: 'temporarily unavailable' });
+    expect(state.warnings).toContainEqual({ tool: 'queryEvoLab', reason: 'COROS returned an error', raw: 'temporarily unavailable' });
     expect(await db.workouts.count()).toBe(2);
   });
 
@@ -178,9 +188,75 @@ describe('runSync', () => {
     const coros = fakeCoros();
     await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
     const used = new Set(coros.calls.map((c) => c.tool));
-    for (const t of used) {
-      expect(['querySleepOverview', 'querySleepHrv', 'queryRestingHeartRate', 'queryStressLevel', 'queryDailyHealthData', 'queryRecoveryStatus', 'querySportRecords', 'getActivityDetail', 'queryActivityLapData']).toContain(t);
-    }
+    for (const t of used) expect(ALLOWED_COROS_TOOLS.has(t)).toBe(true);
+  });
+
+  it('one tool answering "Unknown tool" never stops the sync: it becomes a warning and everything else is saved', async () => {
+    const coros = fakeCoros({ queryRestingHeartRate: null, queryActivityDetail: null });
+    const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
+
+    expect(state.lastError).toBeNull();
+    expect(state.lastSyncAt).not.toBeNull();
+    expect(state.warnings).toContainEqual({ tool: 'queryRestingHeartRate', reason: TOOL_ERROR, raw: UNKNOWN_TOOL });
+    expect(count(coros.calls, 'queryRestingHeartRate')).toBe(1); // no smaller-window retries
+    expect(count(coros.calls, 'queryActivityDetail')).toBe(1); // not tried again for the second workout
+    // Everything after it still ran.
+    expect(await db.dailyMetrics.get('2026-12-15')).toMatchObject({ steps: 8412, stress: 28, hrvAvg: 27 });
+    expect(await db.recoverySnapshots.count()).toBe(1);
+    expect(await db.workouts.count()).toBe(2);
+    expect(count(coros.calls, 'queryActivitySummary')).toBe(2);
+    expect(count(coros.calls, 'queryActivityLapData')).toBe(2);
+    expect((await db.corosRaw.where('tool').equals('queryRestingHeartRate').first())?.isError).toBe(true);
+  });
+
+  it('still stops on a sign-in failure (every call would fail the same way)', async () => {
+    const call: ToolCaller = async () => {
+      throw new Error('Token refresh failed: invalid_grant');
+    };
+    await expect(runSync(db, call, { now: TODAY, pauseMs: 0 })).rejects.toThrow('Token refresh failed');
+    expect((await getSyncState(db)).lastError).toBe('Token refresh failed: invalid_grant');
+    expect(stopsSync(new Error(UNKNOWN_TOOL))).toBe(false);
+    expect(stopsSync(new Error('Error POSTing to endpoint (HTTP 401): ')) ).toBe(true);
+    expect(stopsSync(new TypeError('Load failed'))).toBe(true);
+  });
+
+  it('calls only what tools/list offers, and saves the list', async () => {
+    const coros = fakeCoros({ queryRestingHeartRate: null, queryStressLevel: null });
+    const offered = ['querySleepOverview', 'querySleepHrv', 'queryDailyHealthData', 'querySportRecords', 'queryActivitySummary', 'queryActivityDetail', 'queryActivityLapData', 'queryEvoLab', 'saveWeight'];
+    const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0, listTools: async () => offered.map((name) => ({ name, readOnly: name === 'saveWeight' ? false : true })) });
+
+    expect(count(coros.calls, 'queryRestingHeartRate')).toBe(0);
+    expect(count(coros.calls, 'queryStressLevel')).toBe(0);
+    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryRestingHeartRate', 'queryStressLevel']);
+    expect(coros.calls.filter((c) => c.tool === 'queryEvoLab').map((c) => c.args)).toEqual([{ section: 'recovery' }, { section: 'trainingLoad', days: 90 }]);
+    expect(count(coros.calls, 'saveWeight')).toBe(0);
+    expect(await getSetting(db, KEYS.tools)).toMatchObject({ tools: expect.arrayContaining([{ name: 'queryEvoLab', readOnly: true }]) });
+    expect(state.lastError).toBeNull();
+  });
+
+  it('uses the older names while the server still offers only those', async () => {
+    const coros = fakeCoros({
+      queryActivityDetail: null,
+      queryActivitySummary: null,
+      queryEvoLab: null,
+      getActivityDetail: (a) => ({ text: `Sport(${a.sportType}) Activity Details\nTraining Load: 45` }),
+      queryRecoveryStatus: () => ({ text: 'Recovery Status\nRecovery: 85%' }),
+    });
+    const old = ['querySleepOverview', 'querySleepHrv', 'queryRestingHeartRate', 'queryStressLevel', 'queryDailyHealthData', 'queryRecoveryStatus', 'querySportRecords', 'getActivityDetail', 'queryActivityLapData'];
+    const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0, listTools: async () => old.map((name) => ({ name, readOnly: null })) });
+    expect(count(coros.calls, 'getActivityDetail')).toBe(2);
+    expect(count(coros.calls, 'queryRecoveryStatus')).toBe(1);
+    expect(count(coros.calls, 'queryEvoLab')).toBe(0);
+    expect((await db.workouts.get('482457443641622531'))?.detailFields).toEqual({ 'Training Load': '45' });
+    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryEvoLab', 'queryActivitySummary']);
+  });
+
+  it('a failing tools/list is only a warning (the current names are tried)', async () => {
+    const coros = fakeCoros();
+    const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0, listTools: async () => { throw new Error('MCP error -32601: Method not found'); } });
+    expect(state.warnings).toContainEqual({ tool: 'tools/list', reason: TOOL_ERROR, raw: 'MCP error -32601: Method not found' });
+    expect(count(coros.calls, 'queryActivityDetail')).toBe(2);
+    expect(state.lastError).toBeNull();
   });
 });
 

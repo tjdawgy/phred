@@ -173,7 +173,7 @@ describe('raw data report', () => {
     const text = workoutRawReport(w, { sportRecord: sportRecordBlock(SPORT, w.labelId), detail: null });
     expect(text).toContain('Walk · 2026-12-15 · labelId 482457443641622600 · sportType 900');
     expect(text).toContain('=== querySportRecords (this workout) ===\n1. Walk — 2026-12-15');
-    expect(text).toContain('=== getActivityDetail ===\n(not fetched yet)');
+    expect(text).toContain('=== queryActivityDetail ===\n(not fetched yet)');
     expect(text).toContain('=== queryActivityLapData ===\n{"lapGroups":[]}');
   });
 });

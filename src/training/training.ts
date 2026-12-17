@@ -95,12 +95,13 @@ export function sportRecordBlock(text: string, labelId: string): string | null {
  * field inventory: its sport-record block, the activity detail and the lap data.
  * Holds no sign-in data.
  */
-export function workoutRawReport(w: Workout, parts: { sportRecord: string | null; detail: string | null }): string {
+export function workoutRawReport(w: Workout, parts: { sportRecord: string | null; summary?: string | null; detail: string | null; detailTool?: string }): string {
   const section = (title: string, body: string | null) => `=== ${title} ===\n${body?.trim() || '(not fetched yet)'}`;
   return [
     `Phred workout raw data · ${w.sportName} · ${workoutDate(w)} · labelId ${w.labelId} · sportType ${w.sportType ?? '?'}`,
     section('querySportRecords (this workout)', parts.sportRecord),
-    section('getActivityDetail', parts.detail),
+    section('queryActivitySummary', parts.summary ?? null),
+    section(parts.detailTool ?? 'queryActivityDetail', parts.detail),
     section('queryActivityLapData', w.lapRaw),
   ].join('\n\n');
 }
