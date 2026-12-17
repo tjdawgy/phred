@@ -115,7 +115,7 @@ Screens:
 - **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
 - **Settings** (`#/settings`): link to Goals, "Check-in tags" (rename / hide), "USDA API key"
   (paste, show/hide, Test, Remove, sign-up link), COROS connection status, last sync, "Sync now",
-  Connect/Disconnect, warnings, "COROS tools (n)" (the server's tool list), "Backup & restore" (Back up now, Export CSV,
+  Connect/Disconnect, warnings, "COROS tools (n)" (the server's tool list), "Latest raw COROS replies", "Backup & restore" (Back up now, Export CSV,
   Restore from backup, "Last backup: …"), plus the 14-day diagnostics table
   for checking the sync. (The workouts list moved to Training.)
 - **Workout detail** (`#/workout/<labelId>`): summary (start–end; "Calories (estimate)";
@@ -253,7 +253,9 @@ Screens:
 - `src/coros/tokens.ts` – settings-table helpers (tokens, sync state).
 - `src/coros/RawBox.tsx` – collapsible raw text box with Copy.
 - `src/coros/warnings.ts`, `src/coros/WarningsBox.tsx` – sync warnings grouped by type (×count), "Copy all warnings".
-- `src/coros/ToolsBox.tsx` – Settings: the server's tool list from the last sync, with Copy.
+- `src/coros/ToolsBox.tsx` – Settings: the server's tool list from the last sync, and "Latest raw COROS
+  replies" (`latestRawReport` in `rawReport.ts`: newest good reply per daily/account tool, EvoLab per
+  section; per-workout tools left out), each with Copy. Tested in `rawReport.test.ts`.
 - `src/util/display.ts` – display rules (e.g. when a night shows "—").
 - `src/util/time.ts`, `src/util/units.ts` – dates, and metric → US display conversion.
 - `coros-callback/index.html` + `src/callback.tsx` – OAuth callback page

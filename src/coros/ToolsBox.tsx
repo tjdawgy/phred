@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { ALLOWED_COROS_TOOLS } from './allowlist';
+import { latestRawReport } from './rawReport';
 import { RawBox } from './RawBox';
 import { KEYS, getSetting, type CorosToolList } from './tokens';
 
@@ -21,4 +22,14 @@ export function ToolsBox({ version }: { version: number }) {
   }, [version]);
   if (!list) return null;
   return <RawBox title={`COROS tools (${list.tools.length})`} text={toolListText(list)} />;
+}
+
+/** Settings: the newest raw reply of each daily / account tool, with Copy. */
+export function LatestRawBox({ version }: { version: number }) {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    db.corosRaw.toArray().then((rows) => setText(rows.length ? latestRawReport(rows) : null));
+  }, [version]);
+  if (!text) return null;
+  return <RawBox title="Latest raw COROS replies (daily data, EvoLab…)" text={text} />;
 }
