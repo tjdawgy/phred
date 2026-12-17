@@ -17,7 +17,18 @@ import {
 import { PhotoInput } from '../labels/PhotoInput';
 import { LabelReader } from './LabelReader';
 
-export function IngredientsSection({ drafts, onChange, itemUnit }: { drafts: IngredientDraft[]; onChange: (d: IngredientDraft[]) => void; itemUnit: string }) {
+export function IngredientsSection({
+  drafts,
+  onChange,
+  itemUnit,
+  onScanBarcode,
+}: {
+  drafts: IngredientDraft[];
+  onChange: (d: IngredientDraft[]) => void;
+  itemUnit: string;
+  /** Opens the barcode lookup (D67), next to Scan label. */
+  onScanBarcode?: () => void;
+}) {
   const [reader, setReader] = useState<null | { start: 'scan'; file: File } | { start: 'paste'; text: string | null }>(null);
   const update = (i: number, patch: Partial<IngredientDraft>) => onChange(drafts.map((d, j) => (j === i ? { ...d, ...patch } : d)));
   const per = itemUnit.trim() || 'unit';
@@ -30,6 +41,7 @@ export function IngredientsSection({ drafts, onChange, itemUnit }: { drafts: Ing
         <LabelButtons
           onPhoto={(file) => setReader({ start: 'scan', file })}
           onPaste={(text) => setReader({ start: 'paste', text })}
+          onScanBarcode={onScanBarcode}
         />
         {drafts.length > 0 && (
           <ol className="ingredient-rows">
@@ -69,9 +81,14 @@ export function IngredientsSection({ drafts, onChange, itemUnit }: { drafts: Ing
 }
 
 /** "Scan label" (camera) and "Paste from label" (clipboard, read in the tap itself). */
-function LabelButtons({ onPhoto, onPaste }: { onPhoto: (f: File) => void; onPaste: (text: string | null) => void }) {
+function LabelButtons({ onPhoto, onPaste, onScanBarcode }: { onPhoto: (f: File) => void; onPaste: (text: string | null) => void; onScanBarcode?: () => void }) {
   return (
     <div className="button-row label-buttons">
+      {onScanBarcode && (
+        <button className="button primary small" onClick={onScanBarcode}>
+          Scan barcode
+        </button>
+      )}
       <PhotoButton onPhoto={onPhoto} />
       <button
         className="button secondary small"

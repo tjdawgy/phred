@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -73,12 +73,22 @@ Screens:
   stopped; each with its label (strength, or the ingredients), 7- and 30-day adherence,
   the boron warning; "+ Add item".
 - **Item editor** (`#/supplements/item/<id|new>`, also the item's detail): boron warning
-  at the top, fields (Strength optional), Ingredients (rows, "Scan label", "Paste from
-  label" → the label reader sheet), doses, weekday picker, as-needed, taper editor,
+  at the top, a "Scan barcode" card on a new item (D67), fields (Strength optional; "Barcode
+  0 31604 02616 5 · Remove" once one is set), Ingredients (rows, "Scan barcode", "Scan label",
+  "Paste from label" → the label reader sheet), doses, weekday picker, as-needed, taper editor,
   on hand + "+ Refill", Stop (date, confirm) / Resume, Delete item.
 - **Label reader** (bottom sheet from the item editor): photo → crop → "Read label"
-  (on-device OCR), or pasted text → "Check the label" review → "Add to ingredients"
+  (on-device OCR), or pasted text, or a barcode result ("From NIH DSLD: Brand · Product" /
+  "From your items: …") → "Check the label" review → "Add to ingredients"
   (into the editor; Save stores it).
+- **Barcode scanner** (D66, full screen over everything): live rear camera, target box, "Light
+  on/off" when the phone offers a torch, reads by itself and closes, "Type barcode" fallback (also
+  shown when the camera is refused). Supplements' lookup (D67, `BarcodeLookup`): "Looking up" →
+  "Already in your items" (Open it / Use its ingredients / Look up on NIH instead; "already on this
+  item") → or DSLD: one product → review, several → "Which product?" (name · brand, net contents,
+  serving, entered date, off market) → review; "Not found" ("Not in NIH's database. Try Scan label or
+  Paste from label." + Scan label / Paste from label / Scan again); offline or error → message, Try
+  again + the same fallbacks.
 - **Training** (tab): Activity, Training load (COROS EvoLab: short-term, long-term, ratio, COROS's
   word, "As of" when not today; 28-day lines of short- and long-term; "Recovery 97% · Fresh · full in 8h
   (COROS estimate, trend only)" from the latest recovery snapshot; hidden until either exists), Weekly (this week's count and minutes; uPlot bars of minutes
@@ -170,6 +180,15 @@ Screens:
   them in dev). They are NOT precached; the service worker caches them on first use
   (CacheFirst, cache `phred-ocr`). Tesseract's own IndexedDB cache is off
   (`cacheMethod: 'none'`), so there is one copy. Never point any path at a CDN.
+- Barcodes (D66): zxing-wasm (npm `zxing-wasm`, MIT; ZXing-C++ in WebAssembly), reader build only,
+  loaded on demand (`src/barcode/engine.ts`). Its `zxing_reader.wasm` is imported with `?url`, so it is
+  a hashed asset of our own build and precached by the service worker (`wasm` is in `globPatterns`,
+  ~1 MB), so scanning works offline. The library's default CDN `locateFile` is always overridden;
+  never point it at a CDN. iOS Safari has no BarcodeDetector, so it isn't used.
+- Supplement label data (D67): NIH DSLD (`https://api.ods.od.nih.gov/dsld/v9`, no key, CORS `*`,
+  checked Dec 17 2026), called straight from the phone. Lookup by UPC: `search-filter?q="0 31604 02616
+  5"&size=10` (the UPC as printed, quoted), then `q=031604026165`; the search is free text, so every hit
+  is opened (`label/<id>`) and kept only if its `upcSku` normalizes to the scanned code.
 - Food data (D49): USDA FoodData Central, called straight from the phone
   (`https://api.nal.usda.gov/fdc/v1`, CORS `*`, checked Dec 2026) with the key from
   Settings as `api_key`. No proxy, no DEMO_KEY in the app.
@@ -263,6 +282,14 @@ Screens:
   (crop, OCR progress, paste, review sheet).
 - `src/supplements/ingredients.ts` – the fixed nutrient list (keys, names, aliases),
   `matchNutrient`, boron warning, label text, drafts, merge. Tested in `ingredients.test.ts`.
+- `src/barcode/` (D66, reusable for Food v2): `barcode.ts` (pure: check digits, UPC-E expansion,
+  `normalizeBarcode` → one canonical code, `formatBarcode`), `engine.ts` (the `BarcodeEngine` interface,
+  the self-hosted zxing-wasm engine, `createZxingEngine(overrides)` for tests), `BarcodeScanner.tsx` (the
+  full-screen scanner). Tested in `barcode.test.ts` (including the real wasm on barcodes drawn from the spec).
+- `src/supplements/dsld.ts` (D67): pure DSLD mapper (`mapDsldLabel`, `dsldRowKey`, `dsldUnit`), the
+  search (`searchDsld`, fetch injectable), `lookupBarcode` (library first, then DSLD).
+  `src/screens/BarcodeLookup.tsx` – the flow from the item editor. Tested in `dsld.test.ts` with
+  recorded DSLD replies in `src/__tests__/fixtures/dsld/`.
 - `src/labels/` (reused for food labels later): `parseLabel.ts` (the pure label parser),
   `ocr.ts` (the `OcrEngine` interface — image in → text + line confidences out — and the
   Tesseract.js engine, loaded on demand), `image.ts` (crop math, grayscale + contrast
@@ -482,6 +509,41 @@ The decision is D47 (see Decisions). Details:
 - Label text (`itemLabel`): the strength if set, else the ingredients ("D3 5,000 IU ·
   K2 100 mcg"; CFU as "10 billion CFU").
 - Taken doses count in Food's totals (D59); upper limits D60.
+
+## Barcode scanning and supplement lookup (D66, D67)
+
+The decisions are D66 and D67 (see Decisions). Details:
+- Codes (`normalizeBarcode`): spaces/dashes ignored. Canonical form (stored in
+  `supplementItems.barcode`): UPC-A as 12 digits; UPC-E expanded to UPC-A; an EAN-13 starting with 0
+  (and a GTIN-14 starting with 00) = that UPC-A; other EAN-13s 13 digits; EAN-8 8 digits. 11 digits =
+  UPC-A without its check digit (computed); 6/7 digits = UPC-E without check (number system 0 when
+  missing). Typed 8 digits starting with 0/1 whose UPC-E check digit fits = UPC-E, else EAN-8 (the
+  scanner says which). Wrong check digit → "The last digit (check digit) doesn't match"; a GTIN-14 not
+  starting with 0 = a carton code (refused). Shown as printed: "0 31604 02616 5".
+- Scanner: `getUserMedia` (rear camera, ideal 1920×1080), decodes the middle 90% × 50% of the frame
+  every 150 ms, scaled to ≤ 1280 px wide; formats UPC-A, UPC-E, EAN-13, EAN-8; try harder + rotate.
+  Torch via `applyConstraints({advanced: [{torch}]})` only when `getCapabilities().torch`.
+- Lookup (`lookupBarcode`): supplement items with that barcode (index, no network, works offline) →
+  DSLD (see Stack) → not found. Offline (`navigator.onLine` false) and no item: a message, no call.
+- DSLD mapping (`mapDsldLabel`): product name (`fullName`), brand, serving (`servingSizes[0].minQuantity`
+  + unit: "Capsule(s)" → "capsules"; the item's Unit = its last word singular, "capsule"), every row of
+  `ingredientRows` and their `nestedRows`. A row's amount = the quantity for serving size 1, scaled to the
+  label serving (quantity × serving count ÷ its servingSizeQuantity); the review divides per unit (same as
+  the label parser). Units: mg, mcg, mcg DFE, g ("Gram(s)"), kcal ("Calorie(s)"), IU, CFU (×10⁹ / ×10⁶ for
+  "Billion/Million CFU"); "mcg RAE" → mcg and "mg NE" / "mg AT" → mg (food's own units for those),
+  noted "mcg RAE on the label". IU is never converted here. Matching: the name before any "(" must START
+  with a listed nutrient (D47 aliases, macro keys included: "Boron Glycinate" yes, "Trans Fat" not Fat), not
+  contain "from" ("Calories from Fat"), not repeat its parent row's nutrient, and blends and botanicals are
+  never matched ("Aquamin F (Proprietary Blend) with Calcium" is not calcium); a vitamin/mineral/fatty-acid
+  row whose name doesn't match may match by its DSLD group. Plain "Vitamin K" with MK-7/menaquinone forms →
+  K2. Not recognized (never guessed): unmatched rows ("Inositol 100 mg", "Aquamin F 60 mg (Proprietary
+  Blend)"), rows with no amount ("EPA (no amount on the label)", unit NP), comparator amounts ("Total Fat less
+  than 1 g"), unknown units. Zero amounts are left out. A note "On the label: X" when the label's name isn't
+  one of the nutrient's names/aliases. Boron warning as everywhere.
+- Several DSLD labels for one UPC (e.g. a 2018 and a 2021 entry): "Which product?", on-market first, newest first.
+- "Add to ingredients" from a barcode result fills Name, Brand and Unit only if they're blank, and sets the
+  barcode; the fallbacks (Scan label / Paste) also keep the barcode. Save stores it. "Use its ingredients" (a
+  library hit) copies that item's per-unit rows into the review (serving 1).
 
 ## Label reading (D48)
 
@@ -838,7 +900,7 @@ owner asks, and update this list and its tests.
 - Supplement items, schedule versions and logs are in every backup. An older
   backup (before version 8) restores with none. CSVs: supplements.csv (name, brand,
   kind, strength, ingredients, unit, start/stop date, on hand, refill alert days, the schedule in
-  effect today in words, notes) and supplement_log.csv (date, item, dose label,
+  effect today in words, notes, barcode) and supplement_log.csv (date, item, dose label,
   status, time "YYYY-MM-DD HH:mm"; missed doses have no row).
 - Foods and food logs are in every backup. An older backup (before version 10) restores
   with none, plus the food and eating-window goals' first versions. CSVs: food_log.csv
@@ -1129,6 +1191,10 @@ food logs `caffeineEntryId: null`) (D65):
 - `caffeineEntries` gets an index on foodLogId. `drinks.foodLink` {foodId, portionLabel, amount, mg,
   portion? (added later, no version bump)} | null; `foodLogs.caffeineEntryId` (no index).
 
+Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
+- `supplementItems` gets an index on barcode (`'++id, name, barcode'`); `barcode` = the canonical code
+  (src/barcode/barcode.ts) | null. In every backup; an older backup restores with null.
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
@@ -1141,8 +1207,8 @@ food logs `caffeineEntryId: null`) (D65):
 - D3 Built with Claude Code cloud sessions. Each prompt: branch → PR → Claude Code squash-merges itself if tests and build pass → confirms deploy. Never merge on failure.
 - D4 React + TypeScript + Vite, Vitest tests.
 - D5 IndexedDB via Dexie, versioned schema with migrations; the schema list is shared so restore can migrate old backups. navigator.storage.persist() is requested.
-- D6 Service worker; works offline except syncing and food lookups.
-- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), the FIT download links COROS hands out (during the sync for new workouts, D63, and on the workout screen on request), and later Open Food Facts. (The OCR files are served from our own site, D48.)
+- D6 Service worker; works offline except syncing, food lookups and NIH DSLD barcode lookups (a saved item's barcode is found offline).
+- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), NIH DSLD (supplement labels by barcode, D67), the FIT download links COROS hands out (during the sync for new workouts, D63, and on the workout screen on request), and later Open Food Facts. (The OCR files and the barcode decoder are served from our own site, D48, D66.)
 - D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
 - D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
 - D16 Every logged or synced data record stores its source (manual, COROS, etc.). Config tables (settings, tags) and raw COROS response logs don't need one.
@@ -1191,6 +1257,8 @@ food logs `caffeineEntryId: null`) (D65):
 - D62 Heart-rate zones: COROS's docs list no zones, max HR or threshold HR in queryUserInfo (only height, weight, birthday, gender), so zones come from a max HR typed in Settings: the standard 5 zones at 50/60/70/80/90% of max HR. If a real queryUserInfo reply shows COROS's zones, switch to them. Time in zones per workout from the FIT heart rate. Training's weekly Zone 2 minutes count only workouts whose FIT is loaded (D63 loads new ones during the sync), strength excluded (D23 low trust while lifting).
 - D63 Automatic FIT loading: each sync loads the FIT file of new workouts (all sports; from the last 7 days, never tried before), newest first, at most 10 a day (COROS allows 50), after the lap data. One automatic try per workout; a failure is a sync warning and the workout screen's button stays for it and for older workouts.
 - D64 Time axes show at most ~5–6 readable labels, thinned, short format; the x-range fits the data present.
+- D66 Barcode scanner: in-app live camera scanner, bundled and self-hosted library (zxing-wasm; iOS Safari has no BarcodeDetector), UPC-A/UPC-E/EAN-13/EAN-8. Built reusable so Food v2 can use it. Barcodes stored on supplement items so a rescan hits the library first (works offline).
+- D67 (supplements part) Supplement barcode lookup: supplement items by barcode, then NIH DSLD (no key). Not found → the existing Scan label / Paste from label. Every result goes through the review screen before saving.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
@@ -1219,6 +1287,8 @@ food logs `caffeineEntryId: null`) (D65):
 - `navigator.clipboard.readText()` must be called directly inside the tap handler.
 - The camera opens from a real `<input type="file" capture="environment">` inside a
   `<label>` (`PhotoInput`), so the tap itself opens it.
+- The live barcode scanner uses `getUserMedia` (works in home-screen apps on iOS 13.4+; iOS may ask for
+  camera permission again after the app is relaunched). The `<video>` needs `playsInline` and `muted`.
 - The tab bar is fixed at the bottom (height `layout.tabBar` in `src/theme.ts`,
   `--tab-bar-h`) plus the home-indicator safe area; every `main` pads its bottom
   by both so content never sits under it. The toast sits just above it; bottom

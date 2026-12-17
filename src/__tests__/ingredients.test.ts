@@ -201,7 +201,7 @@ describe('backup and CSV', () => {
     const lines = supplementsCsv(items, [], '2026-12-16').replace(/^﻿/, '').trimEnd().split('\r\n');
     expect(lines[0].split(',')[4]).toBe('ingredients');
     expect(lines[1]).toContain('"Vitamin D 5000 IU; Vitamin K2 100 mcg; Ashwagandha, KSM-66 600 mg"');
-    expect(lines[2]).toBe('Plain,,Supplement,,,softgel,2026-12-01,,,7,No doses,');
+    expect(lines[2]).toBe('Plain,,Supplement,,,softgel,2026-12-01,,,7,No doses,,');
     expect(ingredientsCsvText([makeIngredient(null, 'Fiber blend', 2, 'other')] as Ingredient[])).toBe('Fiber blend 2');
   });
 });

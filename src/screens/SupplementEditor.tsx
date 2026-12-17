@@ -29,7 +29,9 @@ import {
 import { BORON_WARNING, hasBoron, ingredientsFromDrafts, ingredientsLine, toIngredientDraft, type IngredientDraft } from '../supplements/ingredients';
 import { useToast } from '../ui/Toast';
 import { isoDate } from '../util/time';
+import { formatBarcode } from '../barcode/barcode';
 import { BackBar } from './BackBar';
+import { BarcodeLookup } from './BarcodeLookup';
 import { IngredientsSection } from './IngredientsSection';
 import { positive } from './logParts';
 import { TaperStatusCard } from './Supplements';
@@ -77,6 +79,8 @@ export function SupplementEditor({ id }: { id: string }) {
   const [alertDays, setAlertDays] = useState(String(DEFAULT_REFILL_ALERT_DAYS));
   const [notes, setNotes] = useState('');
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([]);
+  const [barcode, setBarcode] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [doses, setDoses] = useState<DoseDraft[]>([blankDose()]);
   const [taper, setTaper] = useState<TaperDraft | null>(null);
   const [effectiveFrom, setEffectiveFrom] = useState(today);
@@ -102,6 +106,7 @@ export function SupplementEditor({ id }: { id: string }) {
           setAlertDays(String(it.refillAlertDays));
           setNotes(it.notes);
           setIngredients((it.ingredients ?? []).map(toIngredientDraft));
+          setBarcode(it.barcode ?? null);
           const s = latestSchedule(all, it.id!);
           setSaved(s);
           setDoses(s ? s.doses.map(toDraft) : []);
@@ -171,6 +176,7 @@ export function SupplementEditor({ id }: { id: string }) {
       notes: notes.trim(),
       ingredients: ingredientList!,
       taperAsked: item?.taperAsked ?? null,
+      barcode,
     };
     const from = isNew ? maxDate(startDate, today) : effectiveFrom;
     try {
@@ -189,6 +195,15 @@ export function SupplementEditor({ id }: { id: string }) {
       <BackBar title={isNew ? 'Add item' : item!.name} />
 
       {hasBoron(ingredientList ?? ingredients) && <p className="card small boron-warning">{BORON_WARNING}</p>}
+
+      {isNew && (
+        <section className="card small">
+          <p className="muted small-text">Scan the bottle's barcode to fill in the name and ingredients from NIH's label database.</p>
+          <button className="button primary" onClick={() => setScanning(true)}>
+            Scan barcode
+          </button>
+        </section>
+      )}
 
       {item && item.stopDate != null && (
         <section className="card small">
@@ -236,12 +251,39 @@ export function SupplementEditor({ id }: { id: string }) {
         <Field label="Start date">
           <input className="text" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </Field>
+        {barcode && (
+          <p className="barcode-line small-text">
+            <span className="muted">Barcode {formatBarcode(barcode)}</span>
+            <button className="text-link" onClick={() => setBarcode(null)}>
+              Remove
+            </button>
+          </p>
+        )}
         <Field label="Notes">
           <textarea className="text" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
       </section>
 
-      <IngredientsSection drafts={ingredients} onChange={setIngredients} itemUnit={unit} />
+      <IngredientsSection drafts={ingredients} onChange={setIngredients} itemUnit={unit} onScanBarcode={() => setScanning(true)} />
+      {scanning && (
+        <BarcodeLookup
+          existing={ingredients}
+          unitWord={unit.trim()}
+          itemId={item?.id}
+          onClose={() => setScanning(false)}
+          onAdd={(next, found) => {
+            setIngredients(next);
+            setBarcode(found.barcode.code);
+            // The product fills only fields still blank.
+            if (found.product) {
+              if (!name.trim()) setName(found.product.name);
+              if (!brand.trim()) setBrand(found.product.brand);
+              if (!unit.trim()) setUnit(found.product.unitWord);
+            }
+            setScanning(false);
+          }}
+        />
+      )}
 
       <h2>Doses</h2>
       {doses.map((d, i) => (

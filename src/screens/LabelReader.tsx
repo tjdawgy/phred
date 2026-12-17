@@ -39,8 +39,17 @@ type Step =
 
 const fmtAmount = (n: number) => String(Math.round(n * 1000) / 1000);
 
+/**
+ * How the reader opens: a photo, pasted text, or rows already read elsewhere
+ * (a DSLD label, or a saved item's ingredients: D67), shown with their source.
+ */
+export type ReaderStart =
+  | { start: 'scan'; file: File }
+  | { start: 'paste'; text: string | null }
+  | { start: 'parsed'; parsed: ParsedLabel; source: string; product: string; others?: { name: string; amount: number; unit: IngredientUnit }[] };
+
 export function LabelReader(props: {
-  start: { start: 'scan'; file: File } | { start: 'paste'; text: string | null };
+  start: ReaderStart;
   existing: IngredientDraft[];
   unitWord: string;
   onClose: () => void;
@@ -48,7 +57,13 @@ export function LabelReader(props: {
   engine?: OcrEngine;
 }) {
   const engine = props.engine ?? tesseractEngine;
-  const [step, setStep] = useState<Step>(props.start.start === 'paste' ? { kind: 'paste', text: props.start.text ?? '' } : { kind: 'reading', progress: { status: 'Opening photo…', progress: null } });
+  const [step, setStep] = useState<Step>(
+    props.start.start === 'paste'
+      ? { kind: 'paste', text: props.start.text ?? '' }
+      : props.start.start === 'parsed'
+        ? { kind: 'review' }
+        : { kind: 'reading', progress: { status: 'Opening photo…', progress: null } },
+  );
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [unrecognized, setUnrecognized] = useState<string[]>([]);
   const [servingWord, setServingWord] = useState<string | null>(null);
@@ -72,13 +87,25 @@ export function LabelReader(props: {
     if (started.current) return;
     started.current = true;
     if (props.start.start === 'scan') openPhoto(props.start.file);
-    else if (props.start.text) addText(props.start.text.split(/\r\n|\r|\n/).map((text) => ({ text })));
+    else if (props.start.start === 'parsed') {
+      addParsed(props.start.parsed);
+      const others = props.start.others ?? [];
+      if (others.length)
+        setRows((rs) => [
+          ...rs,
+          ...others.map((o) => ({ id: newIngredientId(), key: null, name: o.name, amount: fmtAmount(o.amount), unit: o.unit, include: true, labelAmount: null, edited: true, note: '', low: false })),
+        ]);
+    } else if (props.start.text) addText(props.start.text.split(/\r\n|\r|\n/).map((text) => ({ text })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** Parses new text and appends its rows (edits to earlier rows are kept). */
   function addText(lines: TextLine[]) {
-    const parsed: ParsedLabel = parseLabel(lines);
+    addParsed(parseLabel(lines));
+  }
+
+  /** Appends proposed rows (from the parser or a DSLD label). */
+  function addParsed(parsed: ParsedLabel) {
     const n = parsed.serving?.count ?? (Number(servingN) > 0 ? Number(servingN) : 1);
     if (parsed.serving && servingWord == null) {
       setServingWord(parsed.serving.word);
@@ -200,6 +227,14 @@ export function LabelReader(props: {
 
       {step.kind === 'review' && (
         <>
+          {props.start.start === 'parsed' && (
+            <>
+              <p className="source-line small-text">
+                From {props.start.source}: <strong>{props.start.product}</strong>
+              </p>
+              <p className="muted small-text">Make sure this is your product. If not, close this and use Scan label or Paste from label.</p>
+            </>
+          )}
           <div className="serving-row">
             <span className="small-text">
               {servingWord ? (

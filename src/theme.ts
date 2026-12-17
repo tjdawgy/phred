@@ -19,6 +19,8 @@ export const colors = {
   moderate: '#E2B562', // amber
   low: '#E8866E', // coral (used for errors too)
   shadow: 'rgba(0, 0, 0, 0.4)', // toast shadow
+  camera: '#000000', // behind the live camera preview (barcode scanner)
+  cameraDim: 'rgba(0, 0, 0, 0.55)', // outside the scanner's target box
 } as const;
 
 export type Status = 'good' | 'moderate' | 'low';
