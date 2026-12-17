@@ -1,0 +1,115 @@
+// Training (pure): workout order and dates, sport filters, weekly totals, the Today
+// Workouts tile, and the raw-data report a workout's "Copy raw data" button copies.
+import type { Workout } from '../db';
+import { daysBetween, weekdayOnOrBefore } from '../logging/day';
+import { isoDate } from '../util/time';
+
+/** Local date the workout started (its start time if known, else its COROS date). */
+export const workoutDate = (w: Pick<Workout, 'startTs' | 'date'>) => (w.startTs != null ? isoDate(new Date(w.startTs * 1000)) : w.date);
+
+/** Newest first: by start time, then date. */
+export const newestFirst = (a: Workout, b: Workout) =>
+  workoutDate(b).localeCompare(workoutDate(a)) || (b.startTs ?? 0) - (a.startTs ?? 0) || b.labelId.localeCompare(a.labelId);
+
+export interface SportFilter {
+  sport: string;
+  count: number;
+}
+
+/** One chip per sport name, most workouts first. */
+export function sportFilters(workouts: Workout[]): SportFilter[] {
+  const counts = new Map<string, number>();
+  for (const w of workouts) counts.set(w.sportName, (counts.get(w.sportName) ?? 0) + 1);
+  return [...counts.entries()].map(([sport, count]) => ({ sport, count })).sort((a, b) => b.count - a.count || a.sport.localeCompare(b.sport));
+}
+
+/** Training load from the activity detail ("Training Load: 45"), if COROS gave one. */
+export function trainingLoadOf(w: Pick<Workout, 'detailFields'>): number | null {
+  const t = w.detailFields?.['Training Load'];
+  if (t == null) return null;
+  const m = t.trim().match(/^(\d+(?:\.\d+)?)\b/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Weeks start on Monday. */
+export const WEEK_START_DAY = 1;
+export const weekOf = (date: string) => weekdayOnOrBefore(date, WEEK_START_DAY);
+
+export interface WeekTotal {
+  weekStart: string; // the Monday, YYYY-MM-DD
+  count: number;
+  minutes: number;
+  /** Sum of training loads, or null when no workout that week has one. */
+  load: number | null;
+}
+
+/** The last `weeks` weeks (oldest first), ending with the week of `today`. */
+export function weeklyTotals(workouts: Workout[], today: string, weeks = 8): WeekTotal[] {
+  const thisWeek = weekOf(today);
+  const out: WeekTotal[] = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const [y, m, d] = thisWeek.split('-').map(Number);
+    out.push({ weekStart: new Date(Date.UTC(y, m - 1, d - 7 * i)).toISOString().slice(0, 10), count: 0, minutes: 0, load: null });
+  }
+  const byWeek = new Map(out.map((w) => [w.weekStart, w]));
+  for (const w of workouts) {
+    const wk = byWeek.get(weekOf(workoutDate(w)));
+    if (!wk) continue;
+    wk.count++;
+    wk.minutes += (w.durationSec ?? 0) / 60;
+    const load = trainingLoadOf(w);
+    if (load != null) wk.load = (wk.load ?? 0) + load;
+  }
+  for (const w of out) w.minutes = Math.round(w.minutes);
+  return out;
+}
+
+export type WorkoutsTile =
+  | { kind: 'today'; workouts: Workout[] } // oldest first
+  | { kind: 'last'; workout: Workout; daysSince: number }
+  | { kind: 'none' };
+
+/**
+ * Today's Workouts tile: every workout today, else the last one with the
+ * number of calendar days since it (yesterday = 1; DST-safe), else none.
+ */
+export function workoutsTile(workouts: Workout[], now = new Date()): WorkoutsTile {
+  const today = isoDate(now);
+  const todays = workouts.filter((w) => workoutDate(w) === today).sort((a, b) => -newestFirst(a, b));
+  if (todays.length) return { kind: 'today', workouts: todays };
+  const past = workouts.filter((w) => workoutDate(w) < today).sort(newestFirst);
+  if (!past.length) return { kind: 'none' };
+  return { kind: 'last', workout: past[0], daysSince: daysBetween(workoutDate(past[0]), today) };
+}
+
+export const daysSinceText = (n: number) => (n === 1 ? '1 day since' : `${n} days since`);
+
+/** This workout's own block from a querySportRecords response ("2. Strength — …" up to the next record). */
+export function sportRecordBlock(text: string, labelId: string): string | null {
+  const blocks = text.split(/\n(?=\s*\d+\.\s)/);
+  return blocks.find((b) => b.includes(labelId))?.trim() ?? null;
+}
+
+/**
+ * Everything COROS sent for one workout, as text to paste back to Claude for the
+ * field inventory: its sport-record block, the activity detail and the lap data.
+ * Holds no sign-in data.
+ */
+export function workoutRawReport(w: Workout, parts: { sportRecord: string | null; detail: string | null }): string {
+  const section = (title: string, body: string | null) => `=== ${title} ===\n${body?.trim() || '(not fetched yet)'}`;
+  return [
+    `Phred workout raw data · ${w.sportName} · ${workoutDate(w)} · labelId ${w.labelId} · sportType ${w.sportType ?? '?'}`,
+    section('querySportRecords (this workout)', parts.sportRecord),
+    section('getActivityDetail', parts.detail),
+    section('queryActivityLapData', w.lapRaw),
+  ].join('\n\n');
+}
+
+/** "Today", "Yesterday", or "Tue, Dec 15" for a YYYY-MM-DD date. */
+export function workoutDayLabel(date: string, today: string): string {
+  const diff = daysBetween(date, today);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}

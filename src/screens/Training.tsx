@@ -1,10 +1,15 @@
-// Training tab (D46): Activity, Last workout, and the recent workouts list
-// (moved from Settings; each opens the workout detail with its strength set list).
-import { useEffect, useState } from 'react';
+// Training tab (D46): Activity, the weekly summary (last 8 weeks), and every workout
+// (newest first, filter chips by sport); each opens the workout detail.
+import { useMemo, useState } from 'react';
 import { db, type Workout } from '../db';
 import type { SyncController } from '../coros/useSync';
 import { navigate } from '../router';
-import { whenLabel, type TodayData } from '../today/model';
+import { type TodayData } from '../today/model';
+import { colors } from '../theme';
+import { sportFilters, weeklyTotals, workoutDate } from '../training/training';
+import { useWorkouts } from '../training/useWorkouts';
+import { Chart, type ChartSeries } from '../ui/Chart';
+import { isoDate } from '../util/time';
 import { useTodayData } from '../today/useTodayData';
 import { ChevronRight } from '../ui/icons';
 import { formatDuration, kmToMiles } from '../util/units';
@@ -13,12 +18,13 @@ const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleStr
 
 export function Training({ s }: { s: SyncController }) {
   const data = useTodayData(s.version);
+  const workouts = useWorkouts(db, s.version);
   return (
     <main className="tab-page">
       <h1>Training</h1>
       {data && <ActivityCard data={data} />}
-      {data && <WorkoutCard data={data} />}
-      <WorkoutList version={s.version} />
+      {workouts && <WeeklySummary workouts={workouts} />}
+      {workouts && <WorkoutList workouts={workouts} />}
     </main>
   );
 }
@@ -57,6 +63,7 @@ export function workoutFacts(w: Workout): string {
   return [
     w.durationSec != null && formatDuration(w.durationSec),
     w.avgHr != null && `${w.avgHr} bpm avg`,
+    w.calories != null && `${w.calories} kcal (estimate)`,
     w.distanceKm != null && w.distanceKm > 0 && `${kmToMiles(w.distanceKm).toFixed(2)} mi`,
     w.isStrength && sets != null && `${sets} sets`,
     w.isStrength && reps != null && `${reps} reps`,
@@ -65,72 +72,77 @@ export function workoutFacts(w: Workout): string {
     .join(' · ');
 }
 
-export function WorkoutCard({ data }: { data: TodayData }) {
-  const w = data.lastWorkout;
-  if (!w) {
-    return (
-      <section className="card">
-        <h2 className="card-title">Last workout</h2>
-        <p className="muted empty">No workouts yet</p>
-      </section>
-    );
-  }
-  return (
-    <section className="card">
-      <button className="card-button" onClick={() => navigate({ name: 'workout', id: w.labelId })}>
-        <h2 className="card-title">Last workout</h2>
-        <div className="workout-row">
-          <div>
-            <div className="workout-name">{w.sportName}</div>
-            <div className="muted">{whenLabel(w)}</div>
-            <div className="facts">{workoutFacts(w)}</div>
-          </div>
-          <span className="chevron">
-            <ChevronRight />
-          </span>
-        </div>
-      </button>
-    </section>
-  );
-}
-
 function shortDate(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' });
 }
 
-/** The last 10 workouts (moved from Settings). */
-function WorkoutList({ version }: { version: number }) {
-  const [workouts, setWorkouts] = useState<Workout[] | null>(null);
-  useEffect(() => {
-    db.workouts.toArray().then((all) => {
-      all.sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date));
-      setWorkouts(all.slice(0, 10));
-    });
-  }, [version]);
-  if (!workouts) return null;
+const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+
+/** Last 8 weeks: minutes per week (bars) and training load (line, when COROS gave any); this week's count and minutes. */
+function WeeklySummary({ workouts }: { workouts: Workout[] }) {
+  const weeks = useMemo(() => weeklyTotals(workouts, isoDate(new Date()), 8), [workouts]);
+  const hasLoad = weeks.some((w) => w.load != null);
+  const labels = useMemo(() => weeks.map((w) => monthDay(w.weekStart)), [weeks]);
+  const series = useMemo<ChartSeries[]>(
+    () => [
+      { label: 'Minutes', values: weeks.map((w) => w.minutes), kind: 'bar', format: (v) => `${Math.round(v)}` },
+      ...(hasLoad ? [{ label: 'Training load', values: weeks.map((w) => w.load), kind: 'line', axis: 'right', color: colors.moderate, format: (v: number) => `${Math.round(v)}` } as ChartSeries] : []),
+    ],
+    [weeks, hasLoad],
+  );
+  const now = weeks[weeks.length - 1];
+  return (
+    <section className="card">
+      <h2 className="card-title">Weekly</h2>
+      <div className="grid2">
+        <Stat label="This week" value={String(now.count)} unit={now.count === 1 ? 'workout' : 'workouts'} />
+        <Stat label="Minutes" value={String(now.minutes)} unit="min" />
+      </div>
+      <Chart labels={labels} series={series} ariaLabel="Workout minutes per week, last 8 weeks" />
+      <div className="chart-legend small-text">
+        <span>
+          <span className="legend-swatch" style={{ background: 'var(--c-accent)' }} /> minutes per week (weeks start Monday)
+        </span>
+        {hasLoad && (
+          <span>
+            <span className="legend-swatch" style={{ background: 'var(--c-moderate)' }} /> training load
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Every workout, newest first, with a chip per sport. */
+function WorkoutList({ workouts }: { workouts: Workout[] }) {
+  const [sport, setSport] = useState<string | null>(null);
+  const filters = sportFilters(workouts);
+  const shown = sport ? workouts.filter((w) => w.sportName === sport) : workouts;
   return (
     <>
-      <h2>Last 10 workouts</h2>
+      <h2>Workouts ({shown.length})</h2>
+      {filters.length > 1 && (
+        <div className="chips sport-chips">
+          <button className={`chip${sport == null ? ' on' : ''}`} onClick={() => setSport(null)}>
+            All
+          </button>
+          {filters.map((f) => (
+            <button key={f.sport} className={`chip${sport === f.sport ? ' on' : ''}`} onClick={() => setSport(sport === f.sport ? null : f.sport)}>
+              {f.sport} <span className="chip-count">{f.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {workouts.length === 0 && <p className="muted">No workouts yet.</p>}
-      {workouts.map((w) => (
+      {shown.map((w) => (
         <section className="card small" key={w.labelId}>
           <button className="workout" onClick={() => navigate({ name: 'workout', id: w.labelId })}>
             <span>
               <strong>
-                {w.sportName} · {shortDate(w.date)}
+                {w.sportName} · {shortDate(workoutDate(w))}
               </strong>
-              <span className="muted block">
-                {[
-                  w.durationSec != null && formatDuration(w.durationSec),
-                  w.avgHr != null && `${w.avgHr} bpm avg`,
-                  w.calories != null && `${w.calories} kcal`,
-                  w.distanceKm != null && `${kmToMiles(w.distanceKm).toFixed(2)} mi`,
-                  w.isStrength && w.strength && `${w.strength.totalSets} sets`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
+              <span className="muted block">{workoutFacts(w)}</span>
             </span>
             <span className="chevron">
               <ChevronRight />

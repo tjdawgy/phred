@@ -4,11 +4,18 @@ import { RawBox } from '../coros/RawBox';
 import { whenLabel } from '../today/model';
 import { formatDuration, kmToMiles } from '../util/units';
 import { BackBar } from './BackBar';
+import { sportRecordBlock, workoutRawReport } from '../training/training';
+import { decodeText } from '../coros/parsers';
 
 export function WorkoutDetail({ id, version }: { id: string; version: number }) {
   const [w, setW] = useState<Workout | null | undefined>(undefined);
+  const [raw, setRaw] = useState<string | null>(null);
   useEffect(() => {
-    db.workouts.get(id).then((x) => setW(x ?? null));
+    (async () => {
+      const x = (await db.workouts.get(id)) ?? null;
+      setW(x);
+      if (x) setRaw(workoutRawReport(x, await rawParts(x)));
+    })();
   }, [id, version]);
 
   if (w === undefined) return <main />;
@@ -21,11 +28,11 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
     );
 
   const facts: [string, string][] = [
-    ['When', whenLabel(w)],
+    ['When', whenLabel(w) + (w.endTs != null ? `–${new Date(w.endTs * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : '')],
     ...(w.durationSec != null ? [['Duration', formatDuration(w.durationSec)] as [string, string]] : []),
-    ...(w.avgHr != null ? [['Avg HR', `${w.avgHr} bpm`] as [string, string]] : []),
+    ...(w.avgHr != null ? [[w.isStrength ? 'Avg HR (low trust while lifting)' : 'Avg HR', `${w.avgHr} bpm`] as [string, string]] : []),
     ...(w.distanceKm != null && w.distanceKm > 0 ? [['Distance', `${kmToMiles(w.distanceKm).toFixed(2)} mi`] as [string, string]] : []),
-    ...(w.calories != null ? [['Calories', `${w.calories} kcal`] as [string, string]] : []),
+    ...(w.calories != null ? [['Calories (estimate)', `${w.calories} kcal`] as [string, string]] : []),
   ];
 
   return (
@@ -47,10 +54,49 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
           <section className="card">
             {w.strength ? <StrengthSets s={w.strength} /> : <p className="muted">No set data yet. It's fetched on the next sync.</p>}
           </section>
-          {w.lapRaw !== null && <RawBox title={`Raw lap data (labelId ${w.labelId}, sportType ${w.sportType})`} text={w.lapRaw} />}
         </>
       )}
+      <h2>Raw COROS data</h2>
+      <section className="card">
+        <p className="muted small-text">
+          Everything COROS sent for this workout (no sign-in data). Copy it and paste it to Claude to build the full workout screen.
+        </p>
+        <CopyButton text={raw} />
+      </section>
+      {raw && <RawBox title={`Show raw data (labelId ${w.labelId}, sportType ${w.sportType ?? '?'})`} text={raw} />}
     </main>
+  );
+}
+
+/** This workout's sport-record block and its activity-detail response, from the stored raw responses. */
+async function rawParts(w: Workout): Promise<{ sportRecord: string | null; detail: string | null }> {
+  const detail = w.detailRawId != null ? ((await db.corosRaw.get(w.detailRawId))?.rawText ?? null) : null;
+  const records = await db.corosRaw.where('tool').equals('querySportRecords').toArray();
+  let sportRecord: string | null = null;
+  for (const r of records.sort((a, b) => (b.id ?? 0) - (a.id ?? 0))) {
+    if (r.isError || !r.rawText.includes(w.labelId)) continue;
+    sportRecord = sportRecordBlock(decodeText(r.rawText), w.labelId);
+    if (sportRecord) break;
+  }
+  return { sportRecord, detail };
+}
+
+function CopyButton({ text }: { text: string | null }) {
+  const [msg, setMsg] = useState('');
+  return (
+    <button
+      className="button primary"
+      disabled={!text}
+      onClick={() => {
+        navigator.clipboard.writeText(text!).then(
+          () => setMsg('Copied'),
+          () => setMsg("Couldn't copy: open “Show raw data” below and select the text"),
+        );
+        setTimeout(() => setMsg(''), 3000);
+      }}
+    >
+      {msg || 'Copy raw data'}
+    </button>
   );
 }
 
