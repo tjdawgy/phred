@@ -11,6 +11,7 @@ import { LogCards } from './LogCards';
 import { WeightTile } from './Weight';
 import { SupplementsTile } from './Supplements';
 import { FoodTile } from './Food';
+import { LabsPrepCard } from './Labs';
 import { BackupBanner } from './BackupSection';
 import { greeting, longDate, whenLabel, type TodayData } from '../today/model';
 import { useTodayData } from '../today/useTodayData';
@@ -66,6 +67,7 @@ function Cards({ data, version }: { data: TodayData; version: number }) {
         <LogCards version={version} tiles />
       </div>
       <CheckinPrompts version={version} />
+      <LabsPrepCard version={version} />
       <SupplementsTile version={version} />
       <FoodTile version={version} />
       <div className="tile-grid">

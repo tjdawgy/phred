@@ -1,12 +1,13 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
+import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
 import { ingredientsCsvText } from '../supplements/ingredients';
 import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } from '../supplements/supplements';
 import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
-import { WEEKDAYS } from '../goals';
+import { describeGoal } from '../goalText';
+import { LAB_CSV_HEADER } from '../labs/import';
+import { byMarkerOrder } from '../labs/labs';
 import { hhmmOf } from '../logging/day';
 import { displayName, waterFromDrink } from '../logging/store';
-import { hoursMinutes } from '../readiness';
 import { hasSleep, isNotWorn } from '../util/display';
 import { isoDate } from '../util/time';
 import { kmToMiles } from '../util/units';
@@ -47,6 +48,9 @@ export interface CsvSource {
   supplementLogs?: SupplementLog[];
   foods?: Food[];
   foodLogs?: FoodLog[];
+  labMarkers?: LabMarker[];
+  labPanels?: LabPanel[];
+  labResults?: LabResult[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -118,29 +122,11 @@ export function workoutsCsv(workouts: Workout[]): string {
 
 /** One row per goal version, in words. */
 export function goalsCsv(targets: Target[]): string {
-  const describe = (t: Target): [string, string] => {
-    if (t.kind === 'water') {
-      const base =
-        t.mode === 'fixed'
-          ? `${t.fixedOz} fl oz a day`
-          : `Ramp: ${t.startOz} fl oz from the week of ${t.rampStart}, +${t.stepOz} fl oz each ${WEEKDAYS[t.stepDay]}, up to ${t.goalOz} fl oz`;
-      return ['Water', `${base}; +${t.activeBonusOz} fl oz on days with ${t.activeMinutes}+ exercise min`];
-    }
-    if (t.kind === 'caffeine') return ['Caffeine', `${t.capMg} mg a day; late at or after ${t.cutoff}`];
-    if (t.kind === 'weight')
-      return [
-        'Weight',
-        `Start ${t.startLb != null ? `${t.startLb} lb` : `first weigh-in on or after ${t.fromDate}`}; target ${t.targetLb != null ? `${t.targetLb} lb` : 'start × 0.95'}`,
-      ];
-    if (t.kind === 'food') return ['Food', `Carbs ≤ ${t.mealCarbsG} g per meal and ≤ ${t.dayCarbsG} g per day; fiber ${t.fiberG} g a day`];
-    if (t.kind === 'eatingWindow') return ['Eating window', t.enabled ? `On: ${t.start}–${t.end}` : 'Off'];
-    return ['Sleep', `${hoursMinutes(t.targetMin)} asleep (${t.targetMin} min)`];
-  };
   return toCsv(
     ['goal', 'value', 'start_date'],
     [...targets]
       .sort((a, b) => a.kind.localeCompare(b.kind) || a.startDate.localeCompare(b.startDate))
-      .map((t) => [...describe(t), t.startDate]),
+      .map((t) => [...describeGoal(t), t.startDate]),
   );
 }
 
@@ -284,6 +270,40 @@ export function foodLibraryCsv(foods: Food[]): string {
   );
 }
 
+const numCell = (n: number | null) => (n == null ? null : String(n));
+
+/**
+ * One row per lab result, in the import format (D54), so an export can be
+ * pasted back in: oldest panel first, markers in their order.
+ */
+export function labsCsv(markers: LabMarker[], panels: LabPanel[], results: LabResult[]): string {
+  const byMarker = new Map(markers.map((m) => [m.id!, m]));
+  const byPanel = new Map(panels.map((p) => [p.id!, p]));
+  const rows = results
+    .filter((r) => byMarker.has(r.markerId) && byPanel.has(r.panelId))
+    .map((r) => ({ r, m: byMarker.get(r.markerId)!, p: byPanel.get(r.panelId)! }))
+    .sort((a, b) => a.p.date.localeCompare(b.p.date) || a.p.lab.localeCompare(b.p.lab) || (a.p.id ?? 0) - (b.p.id ?? 0) || byMarkerOrder(a.m, b.m));
+  return toCsv(
+    [...LAB_CSV_HEADER],
+    rows.map(({ r, m, p }) => [
+      p.date,
+      p.lab,
+      p.orderedBy,
+      p.fasting == null ? null : p.fasting,
+      m.category,
+      m.name,
+      r.valueText || numCell(r.value),
+      r.unit,
+      numCell(r.refLow),
+      numCell(r.refHigh),
+      r.refText,
+      numCell(r.optimalLow),
+      numCell(r.optimalHigh),
+      m.tracked,
+    ]),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -303,6 +323,7 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'supplement_log.csv', text: supplementLogCsv(s.supplementLogs ?? [], s.supplementItems ?? [], s.supplementSchedules ?? []) },
     { name: 'food_log.csv', text: foodLogCsv(s.foodLogs ?? []) },
     { name: 'food_library.csv', text: foodLibraryCsv(s.foods ?? []) },
+    { name: 'labs.csv', text: labsCsv(s.labMarkers ?? [], s.labPanels ?? [], s.labResults ?? []) },
   ];
 }
 
