@@ -140,7 +140,8 @@ describe('backup and restore', () => {
     expect(byTable.waterEntries).toMatchObject({ label: 'Water entries', count: 1, from: '2026-12-15', to: '2026-12-15' });
     expect(byTable.caffeineEntries.count).toBe(1);
     expect(byTable.drinks).toMatchObject({ count: 1, from: null });
-    expect(byTable.targets.count).toBe(6); // water, caffeine, sleep, weight, food, eating window
+    expect(byTable.targets.count).toBe(5); // water, caffeine, sleep, weight, eating window
+    expect(byTable.nutrientGoals.count).toBe(3); // Plan v1's carbs per meal, carbs per day, fiber (D58)
     expect(byTable.corosRaw).toMatchObject({ count: 1, from: '2026-10-01' });
   });
 });
@@ -348,7 +349,13 @@ describe('food in backups and CSV (D49, D50)', () => {
     expect(await db.foods.count()).toBe(0);
     expect(await db.foodLogs.count()).toBe(0);
     const goals = await loadGoals(db);
-    expect(goals.food[0]).toMatchObject({ mealCarbsG: 50, dayCarbsG: 150, fiberG: 35 });
+    // The food targets added by the v10 upgrade became nutrient goals in v12 (D58).
+    expect(goals.nutrients.map((g) => [g.key, g.period, g.type, g.min, g.max])).toEqual([
+      ['carbs', 'meal', 'max', null, 50],
+      ['carbs', 'day', 'max', null, 150],
+      ['fiber', 'day', 'min', 35, null],
+    ]);
+    expect(await db.targets.where('kind').equals('food').count()).toBe(0);
     expect(goals.eatingWindow[0].enabled).toBe(false);
   });
 
@@ -362,14 +369,14 @@ describe('food in backups and CSV (D49, D50)', () => {
   it('food_log.csv and food_library.csv', async () => {
     const db = await withFood();
     const lines = (csv: string) => csv.replace(/^﻿/, '').trimEnd().split('\r\n');
-    expect(lines(foodLogCsv(await db.foodLogs.toArray()))).toEqual([
-      'date,time,meal,food,amount,portion,grams,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg',
-      '2026-12-16,12:30,lunch,Crunchy Granola Bars,1.5,1 serving (42 g),63,285,4.5,43.5,3,16.5,16.5,10.5,1.5,210',
-      '2026-12-16,19:05,dinner,"Burrito, ""big""",1,serving,,850,,90,,,,,,',
+    expect(lines(foodLogCsv(await db.foodLogs.toArray(), await db.foods.toArray()))).toEqual([
+      'date,time,meal,food,display_name,amount,portion,grams,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg',
+      '2026-12-16,12:30,lunch,Crunchy Granola Bars,Crunchy Granola Bars,1.5,1 serving (42 g),63,285,4.5,43.5,3,16.5,16.5,10.5,1.5,210',
+      '2026-12-16,19:05,dinner,"Burrito, ""big""","Burrito, ""big""",1,serving,,850,,90,,,,,,',
     ]);
     expect(lines(foodLibraryCsv(await db.foods.toArray()))).toEqual([
-      'name,brand,kind,usda_fdc_id,usda_data_type,basis,serving_grams,portions,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg,uses,last_used,hidden',
-      'Crunchy Granola Bars,Nature Valley,usda,2560775,Branded,per serving,42,1 serving (42 g) = 42 g; g,190,3,29,2,11,11,7,1,140,1,2026-12-16 12:30,no',
+      'name,display_name,brand,kind,usda_fdc_id,usda_data_type,basis,serving_grams,portions,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg,uses,last_used,hidden',
+      'Crunchy Granola Bars,Crunchy Granola Bars,Nature Valley,usda,2560775,Branded,per serving,42,1 serving (42 g) = 42 g; g,190,3,29,2,11,11,7,1,140,1,2026-12-16 12:30,no',
     ]);
     const files = allCsvFiles({ water: [], caffeine: [], sleep: [], daily: [], workouts: [], targets: [] });
     expect(files.map((f) => f.name)).toEqual(expect.arrayContaining(['food_log.csv', 'food_library.csv']));

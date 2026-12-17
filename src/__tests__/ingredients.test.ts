@@ -47,7 +47,7 @@ describe('nutrient list', () => {
     const keys = NUTRIENTS.map((n) => n.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toContain('vitamin_d');
-    expect(NUTRIENTS).toHaveLength(31);
+    expect(NUTRIENTS).toHaveLength(41); // 31 vitamins, minerals and others + 10 macro keys (D59)
   });
 
   it('aliases match to keys', () => {

@@ -1,8 +1,9 @@
 // Food math (pure): meal defaults, portion scaling, entry snapshots, meal and
 // day totals vs the food targets, the eating window, fasting hours, library
 // search and delete rules. Tested in food.test.ts.
-import type { EatingWindowTarget, Food, FoodLog, FoodTarget, Meal, Nutrients, Portion } from '../db';
+import type { EatingWindowTarget, Food, FoodLog, Meal, Nutrients, NutrientGoal, Portion } from '../db';
 import { goalOn, type Goals } from '../goals';
+import { goalsOn, goalStatus, type GoalStatus } from './nutrientGoals';
 import { daysBetween } from '../logging/day';
 import { scaleNutrients, sumNutrients } from './nutrients';
 
@@ -108,29 +109,61 @@ export type LimitStatus = 'ok' | 'over';
 /** Over a limit is amber (never coral). Exactly at the limit is fine. */
 export const limitStatus = (value: number, limit: number): LimitStatus => (value > limit ? 'over' : 'ok');
 
-export interface FoodDay {
-  date: string;
-  target: FoodTarget;
-  totals: Nutrients;
-  carbs: number;
-  fiber: number;
-  carbStatus: LimitStatus;
-  meals: Record<Meal, { logs: FoodLog[]; carbs: number; status: LimitStatus }>;
+/** One nutrient goal against a total (D58). `value` null = no entry has that nutrient. */
+export interface GoalProgress {
+  goal: NutrientGoal;
+  value: number | null;
+  status: GoalStatus;
 }
 
-/** One day's meals and totals against the food targets in effect that day. */
-export function foodDay(date: string, allLogs: FoodLog[], goals: Goals): FoodDay {
-  const target = goalOn(goals, 'food', date);
+export const progressOf = (goals: NutrientGoal[], totals: Nutrients): GoalProgress[] =>
+  goals.map((goal) => {
+    const value = totals[goal.key] ?? null;
+    return { goal, value, status: goalStatus(goal, value ?? 0) };
+  });
+
+export interface FoodDay {
+  date: string;
+  /** Food only. */
+  totals: Nutrients;
+  /** The per-day goals in effect that day, against `dayTotals` (food, plus supplements when included). */
+  dayGoals: GoalProgress[];
+  meals: Record<Meal, { logs: FoodLog[]; totals: Nutrients; goals: GoalProgress[] }>;
+}
+
+/**
+ * One day's meals and totals against the nutrient goals in effect that day.
+ * Meal goals count each meal's food; day goals count `dayTotals` (default: the food totals).
+ */
+export function foodDay(date: string, allLogs: FoodLog[], goals: Goals, dayTotals?: Nutrients): FoodDay {
   const logs = allLogs.filter((l) => l.date === date);
   const t = totals(logs);
+  const mealGoals = goalsOn(goals.nutrients, date, 'meal');
   const meals = {} as FoodDay['meals'];
   for (const m of MEALS) {
     const ml = mealLogs(logs, m);
-    const carbs = totals(ml).carbs ?? 0;
-    meals[m] = { logs: ml, carbs, status: limitStatus(carbs, target.mealCarbsG) };
+    const mt = totals(ml);
+    meals[m] = { logs: ml, totals: mt, goals: progressOf(mealGoals, mt) };
   }
-  const carbs = t.carbs ?? 0;
-  return { date, target, totals: t, carbs, fiber: t.fiber ?? 0, carbStatus: limitStatus(carbs, target.dayCarbsG), meals };
+  return { date, totals: t, dayGoals: progressOf(goalsOn(goals.nutrients, date, 'day'), dayTotals ?? t), meals };
+}
+
+/** Whether any goal in the list is over its max (amber). */
+export const anyOver = (list: GoalProgress[]) => list.some((p) => p.status === 'over');
+
+// ---- display names (D61)
+/** A food's name as shown everywhere: its display name, else its name. */
+export const foodLabel = (f: Pick<Food, 'name' | 'displayName'>) => f.displayName?.trim() || f.name;
+
+/**
+ * An entry's name as shown: its library food's display name (so renaming a
+ * food renames its past entries' labels; their numbers never change), else
+ * the entry's own rename, else the name copied when it was logged.
+ */
+export function logLabel(log: Pick<FoodLog, 'foodId' | 'foodName' | 'displayName'>, foods: Map<number, Pick<Food, 'name' | 'displayName'>> | Pick<Food, 'id' | 'name' | 'displayName'>[]): string {
+  const map = Array.isArray(foods) ? new Map(foods.map((f) => [f.id!, f])) : foods;
+  const food = log.foodId != null ? map.get(log.foodId) : undefined;
+  return food?.displayName?.trim() || log.displayName?.trim() || log.foodName;
 }
 
 // ---- eating window (D52)
@@ -212,10 +245,10 @@ export function searchLibrary(foods: Food[], query: string, max = 20): Food[] {
   return foods
     .filter((f) => !f.hidden)
     .filter((f) => {
-      const text = norm(`${f.name} ${f.brand ?? ''}`);
+      const text = norm(`${f.displayName ?? ''} ${f.name} ${f.brand ?? ''}`);
       return words.every((w) => text.includes(w));
     })
-    .sort((a, b) => Number(norm(b.name).startsWith(words[0])) - Number(norm(a.name).startsWith(words[0])) || b.useCount - a.useCount || b.lastUsedAt.localeCompare(a.lastUsedAt))
+    .sort((a, b) => Number(norm(foodLabel(b)).startsWith(words[0])) - Number(norm(foodLabel(a)).startsWith(words[0])) || b.useCount - a.useCount || b.lastUsedAt.localeCompare(a.lastUsedAt))
     .slice(0, max);
 }
 

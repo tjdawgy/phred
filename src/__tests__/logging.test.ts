@@ -38,7 +38,7 @@ const caf = (time: string, mg: number, extra: Partial<CaffeineEntry> = {}): Caff
   source: 'manual',
   ...extra,
 });
-const NO_GOALS: Goals = { water: [], caffeine: [], sleep: [], weight: [], food: [], eatingWindow: [] };
+const NO_GOALS: Goals = { water: [], caffeine: [], sleep: [], weight: [], eatingWindow: [], nutrients: [] };
 const RAMP: WaterTarget = { ...INITIAL_GOALS.water, startDate: '2026-12-15' };
 
 describe('water goal', () => {
@@ -86,7 +86,7 @@ describe('goal versions by date', () => {
       { kind: 'sleep', id: 4, startDate: '2027-01-05', targetMin: 480, source: 'manual' },
     ],
     weight: [],
-    food: [],
+    nutrients: [],
     eatingWindow: [],
   };
   it('each date uses the version in effect that day', () => {
@@ -241,7 +241,8 @@ describe('stored logs', () => {
     expect(goals.water[0]).toMatchObject({ mode: 'ramp', startOz: 75, stepOz: 10, stepDay: 1, goalOz: 95 });
     expect(goals.sleep[0].targetMin).toBe(450);
     await loadGoals(db);
-    expect(await db.targets.count()).toBe(6); // water, caffeine, sleep, weight, food, eating window
+    expect(await db.targets.count()).toBe(5); // water, caffeine, sleep, weight, eating window
+    expect(await db.nutrientGoals.count()).toBe(3); // the starting food goals (D58)
   });
 
   it('drink-name prefill comes from the last time it was logged', async () => {

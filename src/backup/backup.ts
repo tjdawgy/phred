@@ -158,6 +158,8 @@ const LABELS: Record<string, [label: string, dateField: string | null]> = {
   caffeineEntries: ['Caffeine entries', 'date'],
   drinks: ['Drinks', null],
   targets: ['Goals (all versions)', 'startDate'],
+  nutrientGoals: ['Food goals (all versions)', 'startDate'],
+  providerApprovals: ['Provider-approved upper limits', 'since'],
   checkins: ['Check-ins', 'date'],
   weights: ['Weigh-ins', 'date'],
   supplementItems: ['Supplements & meds', null],

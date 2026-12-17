@@ -119,7 +119,7 @@ function MarkerRow({ m, d }: { m: LabMarker; d: LabsData }) {
   return (
     <button className="lab-row" onClick={() => navigate({ name: 'labMarker', id: String(m.id) })}>
       <span className="lab-row-main">
-        <span className="lab-name one-line">
+        <span className="lab-name clamp-2">
           {m.tracked && <span className="star on">★</span>}
           {m.name}
         </span>

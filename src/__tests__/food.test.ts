@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
-import { HealthDB, STORES, type EatingWindowTarget, type Food, type FoodLog, type FoodTarget } from '../db';
+import { HealthDB, STORES, type EatingWindowTarget, type Food, type FoodLog, type FoodTarget, type NutrientGoal } from '../db';
+import { migrateFoodTargets } from '../food/nutrientGoals';
 import {
   amountText,
   canDeleteFood,
@@ -24,6 +25,7 @@ import {
   windowStatus,
   durationText,
   windowRangeText,
+  type GoalProgress,
 } from '../food/food';
 import { fmtNutrient, scaleNutrients, sumNutrients } from '../food/nutrients';
 import { searchFoods } from '../food/search';
@@ -257,9 +259,14 @@ const log = (date: string, hhmm: string, meal: FoodLog['meal'], carbs: number, e
   ...extra,
 });
 
-const foodGoal = (startDate: string, v: Partial<FoodTarget> = {}): FoodTarget => ({ ...INITIAL_GOALS.food, startDate, ...v });
+/** A food target version as nutrient goal rows (how migrateToV12 moves it). */
+let nextId = 1;
+const foodGoal = (startDate: string, v: Partial<FoodTarget> = {}): NutrientGoal[] =>
+  migrateFoodTargets([{ ...INITIAL_GOALS.food, startDate, ...v }]).map((g) => ({ ...g, id: nextId++, source: 'manual' as const, createdAt: '' }));
 const windowGoal = (startDate: string, v: Partial<EatingWindowTarget> = {}): EatingWindowTarget => ({ ...INITIAL_GOALS.eatingWindow, startDate, ...v });
-const goals = (food: FoodTarget[], eatingWindow: EatingWindowTarget[] = []): Goals => ({ water: [], caffeine: [], sleep: [], weight: [], food, eatingWindow });
+const goals = (food: NutrientGoal[][], eatingWindow: EatingWindowTarget[] = []): Goals => ({ water: [], caffeine: [], sleep: [], weight: [], eatingWindow, nutrients: food.flat() });
+const statusOf = (list: GoalProgress[], key: string) => list.find((p) => p.goal.key === key)?.status;
+const goalMax = (list: GoalProgress[], key: string) => list.find((p) => p.goal.key === key)?.goal.max;
 
 describe('meal and day totals vs the food targets (D51)', () => {
   it('first-run targets: carbs ≤ 50 g per meal, ≤ 150 g per day, fiber 35 g', () => {
@@ -270,13 +277,15 @@ describe('meal and day totals vs the food targets (D51)', () => {
   it('meal carbs over the limit are amber; exactly at the limit is fine', () => {
     const logs = [log('2026-12-16', '08:00', 'breakfast', 30), log('2026-12-16', '09:00', 'breakfast', 20), log('2026-12-16', '12:30', 'lunch', 51), log('2026-12-15', '12:30', 'lunch', 99)];
     const d = foodDay('2026-12-16', logs, goals([foodGoal('2026-12-15')]));
-    expect(d.meals.breakfast).toMatchObject({ carbs: 50, status: 'ok' });
-    expect(d.meals.lunch).toMatchObject({ carbs: 51, status: 'over' });
-    expect(d.meals.dinner).toMatchObject({ carbs: 0, status: 'ok', logs: [] });
-    expect(d.carbs).toBe(101);
-    expect(d.fiber).toBe(15);
+    expect([d.meals.breakfast.totals.carbs, statusOf(d.meals.breakfast.goals, 'carbs')]).toEqual([50, 'ok']);
+    expect([d.meals.lunch.totals.carbs, statusOf(d.meals.lunch.goals, 'carbs')]).toEqual([51, 'over']);
+    expect(d.meals.dinner.logs).toEqual([]);
+    expect(d.meals.dinner.goals[0]).toMatchObject({ value: null, status: 'ok' });
+    expect(d.totals.carbs).toBe(101);
+    expect(d.totals.fiber).toBe(15);
     expect(d.totals.energy_kcal).toBe(300);
-    expect(d.carbStatus).toBe('ok');
+    expect(statusOf(d.dayGoals, 'carbs')).toBe('ok');
+    expect(statusOf(d.dayGoals, 'fiber')).toBe('under'); // 15 of 35 g: neutral, never amber
     expect(limitStatus(150, 150)).toBe('ok');
     expect(limitStatus(150.1, 150)).toBe('over');
   });
@@ -286,8 +295,8 @@ describe('meal and day totals vs the food targets (D51)', () => {
     const logs = [log('2026-12-19', '12:00', 'lunch', 45), log('2026-12-19', '18:00', 'dinner', 80), log('2026-12-20', '12:00', 'lunch', 45), log('2026-12-20', '18:00', 'dinner', 80)];
     const before = foodDay('2026-12-19', logs, g);
     const after = foodDay('2026-12-20', logs, g);
-    expect([before.meals.lunch.status, before.carbStatus, before.target.dayCarbsG]).toEqual(['ok', 'ok', 150]);
-    expect([after.meals.lunch.status, after.carbStatus, after.target.dayCarbsG]).toEqual(['over', 'over', 120]);
+    expect([statusOf(before.meals.lunch.goals, 'carbs'), statusOf(before.dayGoals, 'carbs'), goalMax(before.dayGoals, 'carbs')]).toEqual(['ok', 'ok', 150]);
+    expect([statusOf(after.meals.lunch.goals, 'carbs'), statusOf(after.dayGoals, 'carbs'), goalMax(after.dayGoals, 'carbs')]).toEqual(['over', 'over', 120]);
   });
 });
 
@@ -505,7 +514,7 @@ describe('logging and the library (Dexie)', () => {
 });
 
 describe('database version 10', () => {
-  it('an existing (version 9) database gets empty food tables and the food and eating-window goals', async () => {
+  it('an existing (version 9) database gets empty food tables, the food goals (as nutrient goals since v12) and the eating window', async () => {
     const name = `v9-${Math.random()}`;
     const old = new Dexie(name);
     for (let v = 1; v <= 9; v++) old.version(v).stores(STORES[v]);
@@ -517,8 +526,8 @@ describe('database version 10', () => {
     expect(await db.foods.count()).toBe(0);
     expect(await db.foodLogs.count()).toBe(0);
     const goals = await loadGoals(db);
-    expect(goals.food).toHaveLength(1);
-    expect(goals.food[0]).toMatchObject({ mealCarbsG: 50, dayCarbsG: 150, fiberG: 35, startDate: '2026-12-15' });
+    expect(goals.nutrients).toHaveLength(3);
+    expect(goals.nutrients.every((g) => g.startDate === '2026-12-15')).toBe(true);
     expect(goals.eatingWindow[0]).toMatchObject({ enabled: false, start: '10:30', end: '18:30' });
     expect(goals.caffeine).toHaveLength(1);
   });

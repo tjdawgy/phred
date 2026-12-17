@@ -2,7 +2,8 @@
 // The numbers below are ONLY the first-run starting values; everything reads
 // the stored goal in effect on a date, and every goal is edited on the Goals page.
 import { useEffect, useState } from 'react';
-import type { CaffeineTarget, EatingWindowTarget, FoodTarget, HealthDB, SleepTarget, Target, WaterTarget, WeightTarget } from './db';
+import type { CaffeineTarget, EatingWindowTarget, FoodTarget, HealthDB, NutrientGoal, SleepTarget, Target, WaterTarget, WeightTarget } from './db';
+import { fromFoodTarget } from './food/nutrientGoals';
 import { daysBetween, weekdayOnOrBefore } from './logging/day';
 import { isoDate } from './util/time';
 
@@ -12,7 +13,6 @@ export type NewGoalAny =
   | NewGoal<CaffeineTarget>
   | NewGoal<SleepTarget>
   | NewGoal<WeightTarget>
-  | NewGoal<FoodTarget>
   | NewGoal<EatingWindowTarget>;
 
 export const INITIAL_GOALS: {
@@ -40,7 +40,9 @@ export const INITIAL_GOALS: {
   sleep: { kind: 'sleep', targetMin: 450, source: 'manual' },
   // Start = first weigh-in on or after this date; target = start × 0.95 (D40).
   weight: { kind: 'weight', fromDate: '2026-12-15', startLb: null, targetLb: null, source: 'manual' },
-  // Carb limits per meal and per day, fiber goal (D51).
+  // Plan v1's carb limits per meal and per day and fiber goal (D51). Since D58 these
+  // are only the starting nutrient goals (see INITIAL_NUTRIENT_GOALS); this entry is
+  // also what migrateToV10 adds to older data (moved by migrateToV12).
   food: { kind: 'food', mealCarbsG: 50, dayCarbsG: 150, fiberG: 35, source: 'manual' },
   // Off until turned on; these times are what it starts with (D52).
   eatingWindow: { kind: 'eatingWindow', enabled: false, start: '10:30', end: '18:30', source: 'manual' },
@@ -48,13 +50,15 @@ export const INITIAL_GOALS: {
 /** Start date for the first versions (the water ramp's first week). */
 export const INITIAL_GOALS_DATE = '2026-12-15';
 
-export type GoalKind = Target['kind'];
+/** The starting nutrient goals (D58): carbs ≤ 50 g per meal, ≤ 150 g per day, fiber ≥ 35 g per day. Deletable. */
+export const INITIAL_NUTRIENT_GOALS = fromFoodTarget({ ...INITIAL_GOALS.food, startDate: INITIAL_GOALS_DATE });
+
+export type GoalKind = Exclude<Target['kind'], 'food'>;
 type ByKind = {
   water: WaterTarget;
   caffeine: CaffeineTarget;
   sleep: SleepTarget;
   weight: WeightTarget;
-  food: FoodTarget;
   eatingWindow: EatingWindowTarget;
 };
 
@@ -64,8 +68,9 @@ export interface Goals {
   caffeine: CaffeineTarget[];
   sleep: SleepTarget[];
   weight: WeightTarget[];
-  food: FoodTarget[];
   eatingWindow: EatingWindowTarget[];
+  /** Nutrient goals (D58), every version of every goal. */
+  nutrients: NutrientGoal[];
 }
 
 /**
@@ -77,7 +82,7 @@ export function goalOn<K extends GoalKind>(goals: Goals, kind: K, date: string):
   versions.sort((a, b) => a.startDate.localeCompare(b.startDate) || (a.id ?? 0) - (b.id ?? 0));
   let found = versions[0];
   for (const v of versions) if (v.startDate <= date) found = v;
-  return found ?? ({ ...INITIAL_GOALS[kind], startDate: INITIAL_GOALS_DATE } as ByKind[K]);
+  return found ?? ({ ...INITIAL_GOALS[kind], startDate: INITIAL_GOALS_DATE } as unknown as ByKind[K]);
 }
 
 export interface WaterGoal {
@@ -103,28 +108,36 @@ export function waterGoal(t: Omit<WaterTarget, 'id'>, date: string, exerciseMin:
   return { baseOz, bonusOz, totalOz: baseOz + bonusOz };
 }
 
-export const GOAL_KINDS = ['water', 'caffeine', 'sleep', 'weight', 'food', 'eatingWindow'] as const;
+export const GOAL_KINDS = ['water', 'caffeine', 'sleep', 'weight', 'eatingWindow'] as const;
 
-/** Adds a first version of any goal that has none (fresh install). Idempotent. */
+/**
+ * Adds a first version of any goal that has none (fresh install), and the
+ * starting nutrient goals when there are no nutrient goal rows at all (deleting
+ * a goal keeps an "ended" row, so they never come back). Idempotent.
+ */
 export async function ensureGoals(db: HealthDB): Promise<void> {
-  await db.transaction('rw', db.targets, async () => {
+  await db.transaction('rw', db.targets, db.nutrientGoals, async () => {
     for (const kind of GOAL_KINDS) {
       if ((await db.targets.where('kind').equals(kind).count()) === 0)
         await db.targets.add({ ...INITIAL_GOALS[kind], startDate: INITIAL_GOALS_DATE } as Target);
+    }
+    if ((await db.nutrientGoals.count()) === 0) {
+      const createdAt = new Date().toISOString();
+      for (const g of INITIAL_NUTRIENT_GOALS) await db.nutrientGoals.add({ ...g, source: 'manual', createdAt });
     }
   });
 }
 
 export async function loadGoals(db: HealthDB): Promise<Goals> {
   await ensureGoals(db);
-  const all = await db.targets.toArray();
+  const [all, nutrients] = await Promise.all([db.targets.toArray(), db.nutrientGoals.toArray()]);
   return {
     water: all.filter((t): t is WaterTarget => t.kind === 'water'),
     caffeine: all.filter((t): t is CaffeineTarget => t.kind === 'caffeine'),
     sleep: all.filter((t): t is SleepTarget => t.kind === 'sleep'),
     weight: all.filter((t): t is WeightTarget => t.kind === 'weight'),
-    food: all.filter((t): t is FoodTarget => t.kind === 'food'),
     eatingWindow: all.filter((t): t is EatingWindowTarget => t.kind === 'eatingWindow'),
+    nutrients,
   };
 }
 

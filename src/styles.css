@@ -2013,3 +2013,161 @@ textarea.text.lab-paste {
 .fit-log li + li {
   margin-top: var(--space-1);
 }
+
+/* ---------- List rows (D61): text wraps to 2 lines then "…"; numbers keep a fixed right column ---------- */
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+button.list-row {
+  min-height: 48px;
+  padding: var(--space-2) 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row-nums {
+  flex: 0 0 auto;
+  width: 6.5em;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.row-nums.wide {
+  width: 8.5em;
+}
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.amber {
+  color: var(--c-moderate);
+}
+
+/* ---------- Food: goals, supplements, all nutrients (D58–D60) ---------- */
+.supp-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.text-link.amber-note {
+  display: block;
+  color: var(--c-moderate);
+  min-height: 36px;
+}
+.button.all-nutrients {
+  margin-top: var(--space-3);
+}
+.nutrient-panel {
+  margin-top: var(--space-2);
+}
+.panel-section {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.parts.nutrient-rows li {
+  display: block;
+  padding: 0;
+}
+.parts.nutrient-rows li.list-row {
+  display: flex;
+  padding: var(--space-2) 0;
+}
+.nutrient-detail {
+  padding: 0 0 var(--space-3);
+}
+.nutrient-detail p {
+  margin: var(--space-1) 0;
+}
+.meal-goals {
+  text-align: right;
+  min-width: 0;
+}
+.macro-bar-head {
+  min-width: 0;
+}
+.goal-list > li + li {
+  border-top: 1px solid var(--c-border);
+}
+.goal-list {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+/* Overlap fix (D61): every row's text column can shrink and wrap; numbers, chips and chevrons don't. */
+button.workout > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.lab-row-side,
+.lab-row-spark {
+  flex: none;
+}
+.entry.lab-entry .entry-amount {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry.lab-entry .row-nums {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry.lab-entry > :last-child {
+  flex: none;
+}
+.back-bar h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.rename {
+  margin: var(--space-2) 0 var(--space-3);
+}
+button.result > .clamp-2 {
+  display: -webkit-box;
+}
+.goal-editor {
+  padding-top: var(--space-2);
+}
+.picker-list {
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: var(--space-3);
+}
+.list-row.picked {
+  margin-bottom: var(--space-3);
+}
+.entry.lab-entry .row-nums.wide {
+  width: auto;
+  max-width: 45%;
+}

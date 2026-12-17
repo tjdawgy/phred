@@ -1,13 +1,14 @@
 // Goals: every target in one place. Saving makes a new version starting today,
 // so past days keep the goal they had.
 import { useEffect, useState, type ReactNode } from 'react';
-import { db, type CaffeineTarget, type EatingWindowTarget, type FoodTarget, type SleepTarget, type WaterTarget, type WeightTarget } from '../db';
+import { db, type CaffeineTarget, type EatingWindowTarget, type SleepTarget, type WaterTarget, type WeightTarget } from '../db';
 import { goalOn, saveGoal, useGoals, waterGoal, WEEKDAYS, type Goals as GoalsData } from '../goals';
 import { parseAmount } from '../logging/store';
 import { cutoffLabel, fmt } from '../logging/summary';
 import { hoursMinutes } from '../readiness';
 import { isoDate } from '../util/time';
 import { BackBar } from './BackBar';
+import { FoodGoals } from './FoodGoals';
 import { NumberField } from './logParts';
 import { listWeights, WEIGHTS_EVENT } from '../weight/store';
 import { DEFAULT_TARGET_FACTOR, parseWeight, resolveWeightGoal, type WeighIn } from '../weight/weight';
@@ -35,7 +36,7 @@ export function Goals() {
       <CaffeineGoal goals={goals} today={today} />
       <SleepGoal goals={goals} today={today} />
       <WeightGoal goals={goals} today={today} />
-      <FoodGoal goals={goals} today={today} />
+      <FoodGoals goals={goals} today={today} />
       <EatingWindowGoal goals={goals} today={today} />
     </main>
   );
@@ -277,38 +278,6 @@ function WeightGoal({ goals, today }: { goals: GoalsData; today: string }) {
         <NumberField label="Start weight (lb)" value={start} onChange={setStart} />
         <NumberField label="Target (lb)" value={target} onChange={setTarget} />
       </div>
-    </GoalCard>
-  );
-}
-
-function FoodGoal({ goals, today }: { goals: GoalsData; today: string }) {
-  const g: FoodTarget = goalOn(goals, 'food', today);
-  const [meal, setMeal] = useState(String(g.mealCarbsG));
-  const [day, setDay] = useState(String(g.dayCarbsG));
-  const [fiber, setFiber] = useState(String(g.fiberG));
-  useEffect(() => {
-    setMeal(String(g.mealCarbsG));
-    setDay(String(g.dayCarbsG));
-    setFiber(String(g.fiberG));
-  }, [g.id, g.mealCarbsG, g.dayCarbsG, g.fiberG]);
-  const n = { meal: parseAmount(meal), day: parseAmount(day), fiber: parseAmount(fiber) };
-  return (
-    <GoalCard
-      title="Food"
-      current={`Carbs ≤ ${fmt(g.dayCarbsG)} g · fiber ${fmt(g.fiberG)} g`}
-      since={g.startDate}
-      valid={n.meal != null && n.day != null && n.fiber != null}
-      onSave={() => saveGoal(db, { kind: 'food', mealCarbsG: n.meal!, dayCarbsG: n.day!, fiberG: n.fiber!, source: 'manual' })}
-    >
-      <p className="muted small-text">
-        Carbs over a limit turn amber (≤ {fmt(g.mealCarbsG)} g per meal, ≤ {fmt(g.dayCarbsG)} g per day). Fiber is a goal to reach. Calories, protein and fat
-        are shown without targets.
-      </p>
-      <div className="field-row">
-        <NumberField label="Carbs per meal ≤ (g)" value={meal} onChange={setMeal} />
-        <NumberField label="Carbs per day ≤ (g)" value={day} onChange={setDay} />
-      </div>
-      <NumberField label="Fiber per day (g)" value={fiber} onChange={setFiber} />
     </GoalCard>
   );
 }

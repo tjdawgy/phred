@@ -138,8 +138,8 @@ function WorkoutList({ workouts }: { workouts: Workout[] }) {
       {shown.map((w) => (
         <section className="card small" key={w.labelId}>
           <button className="workout" onClick={() => navigate({ name: 'workout', id: w.labelId })}>
-            <span>
-              <strong>
+            <span className="row-text">
+              <strong className="clamp-2">
                 {w.sportName} · {shortDate(workoutDate(w))}
               </strong>
               <span className="muted block">{workoutFacts(w)}</span>

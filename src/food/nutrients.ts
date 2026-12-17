@@ -61,8 +61,8 @@ const MICRO_UNITS: Record<string, FoodUnit> = {
   caffeine: 'mg',
 };
 
-/** The D47 keys as food nutrients (same names as the supplement list). */
-export const MICROS: FoodNutrient[] = NUTRIENTS.map((n) => ({ key: n.key, name: n.name, unit: MICRO_UNITS[n.key] }));
+/** The D47 keys as food nutrients (same names as the supplement list; its macro keys are in MACROS). */
+export const MICROS: FoodNutrient[] = NUTRIENTS.filter((n) => MICRO_UNITS[n.key]).map((n) => ({ key: n.key, name: n.name, unit: MICRO_UNITS[n.key] }));
 
 export const FOOD_NUTRIENTS: FoodNutrient[] = [...MACROS, ...MICROS];
 const BY_KEY = new Map(FOOD_NUTRIENTS.map((n) => [n.key, n]));

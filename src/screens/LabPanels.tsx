@@ -33,7 +33,7 @@ export function LabPanelsScreen() {
         return (
           <section className="card small" key={p.id}>
             <button className="workout" onClick={() => navigate({ name: 'labPanel', id: String(p.id) })}>
-              <span>
+              <span className="row-text">
                 <strong>{longDay(p.date)}</strong>
                 <span className="muted block">
                   {[p.lab, `${rs.length} result${rs.length === 1 ? '' : 's'}`, outside ? `${outside} outside range` : null].filter(Boolean).join(' · ')}
@@ -175,8 +175,8 @@ export function LabPanelScreen({ id }: { id: string }) {
             return (
               <li key={r.id}>
                 <button className="entry lab-entry" onClick={() => setSheet({ result: r })}>
-                  <span className="entry-time one-line">{m.name}</span>
-                  <span className="entry-amount">
+                  <span className="row-text clamp-2">{m.name}</span>
+                  <span className="row-nums wide">
                     {valueLabel(r)} <span className="unit">{r.unit}</span>
                   </span>
                   <StatusChip s={resultStatus(r)} />
