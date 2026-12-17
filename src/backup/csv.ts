@@ -66,10 +66,14 @@ export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string
   );
 }
 
-export function caffeineCsv(caffeine: CaffeineEntry[]): string {
+/** `linked_food` (D65): the food entry logged with this drink, by the name it was logged with (blank = none). */
+export function caffeineCsv(caffeine: CaffeineEntry[], foodLogs: FoodLog[] = []): string {
+  const logs = new Map(foodLogs.map((l) => [l.id!, l]));
   return toCsv(
-    ['date', 'time', 'drink', 'mg', 'fl_oz', 'counts_as_water'],
-    [...caffeine].sort(byTime).map((c) => [c.date, hhmmOf(c.time), displayName(c), c.mg, c.oz, c.countsAsWater]),
+    ['date', 'time', 'drink', 'mg', 'fl_oz', 'counts_as_water', 'linked_food'],
+    [...caffeine]
+      .sort(byTime)
+      .map((c) => [c.date, hhmmOf(c.time), displayName(c), c.mg, c.oz, c.countsAsWater, (c.foodLogId != null ? logs.get(c.foodLogId)?.foodName : null) ?? '']),
   );
 }
 
@@ -218,10 +222,11 @@ const n0 = (v: number | undefined) => (v == null ? null : Math.round(v));
  * One row per food entry (the entry's own nutrient snapshot), oldest first. Blank = not known for that food.
  * `food` = the name when it was logged; `display_name` = the name shown in the app (D61).
  */
-export function foodLogCsv(logs: FoodLog[], foods: Food[] = []): string {
+export function foodLogCsv(logs: FoodLog[], foods: Food[] = [], caffeine: CaffeineEntry[] = []): string {
   const byId = new Map(foods.map((f) => [f.id!, f]));
+  const caf = new Map(caffeine.map((c) => [c.id!, c]));
   return toCsv(
-    ['date', 'time', 'meal', 'food', 'display_name', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg'],
+    ['date', 'time', 'meal', 'food', 'display_name', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg', 'linked_caffeine_mg'],
     [...logs]
       .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
       .map((l) => {
@@ -244,6 +249,7 @@ export function foodLogCsv(logs: FoodLog[], foods: Food[] = []): string {
           n1(n.fat),
           n1(n.sat_fat),
           n0(n.sodium),
+          l.caffeineEntryId != null ? (caf.get(l.caffeineEntryId)?.mg ?? null) : null,
         ];
       }),
   );
@@ -326,7 +332,7 @@ export interface CsvFile {
 export function allCsvFiles(s: CsvSource): CsvFile[] {
   return [
     { name: 'water.csv', text: waterCsv(s.water, s.caffeine) },
-    { name: 'caffeine.csv', text: caffeineCsv(s.caffeine) },
+    { name: 'caffeine.csv', text: caffeineCsv(s.caffeine, s.foodLogs ?? []) },
     { name: 'sleep.csv', text: sleepCsv(s.sleep) },
     { name: 'daily.csv', text: dailyCsv(s.daily, s.sleep) },
     { name: 'workouts.csv', text: workoutsCsv(s.workouts) },
@@ -335,7 +341,7 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'weight.csv', text: weightCsv(s.weights ?? []) },
     { name: 'supplements.csv', text: supplementsCsv(s.supplementItems ?? [], s.supplementSchedules ?? []) },
     { name: 'supplement_log.csv', text: supplementLogCsv(s.supplementLogs ?? [], s.supplementItems ?? [], s.supplementSchedules ?? []) },
-    { name: 'food_log.csv', text: foodLogCsv(s.foodLogs ?? [], s.foods ?? []) },
+    { name: 'food_log.csv', text: foodLogCsv(s.foodLogs ?? [], s.foods ?? [], s.caffeine) },
     { name: 'food_library.csv', text: foodLibraryCsv(s.foods ?? []) },
     { name: 'labs.csv', text: labsCsv(s.labMarkers ?? [], s.labPanels ?? [], s.labResults ?? []) },
   ];

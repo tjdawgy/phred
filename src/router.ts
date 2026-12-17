@@ -41,6 +41,7 @@ export type Page =
   | { name: 'customFood'; id: string } // 'new' or the food's id
   | { name: 'estimate'; meal?: Meal }
   | { name: 'library' }
+  | { name: 'drinkLink'; id: string } // link a drink (its id) to a food (D65)
   | { name: 'labs' }
   | { name: 'labMarker'; id: string }
   | { name: 'labPanels' }
@@ -71,6 +72,7 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   customFood: 'food',
   estimate: 'food',
   library: 'food',
+  drinkLink: 'food',
   labs: 'health',
   labMarker: 'health',
   labPanels: 'health',
@@ -95,6 +97,7 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   customFood: 'My food',
   estimate: 'Quick estimate',
   library: 'Food library',
+  drinkLink: 'Link drink',
   labs: 'Labs',
   labMarker: 'Marker',
   labPanels: 'Panels',
@@ -124,6 +127,8 @@ function parsePage(path: string): Page | null {
     return { name: fa[1] === 'add' ? 'foodAdd' : 'estimate', ...(fa[2] ? { meal: fa[2] as Meal } : {}) };
   const fe = path.match(/^entry\/(\d+)$/);
   if (fe) return { name: 'foodEntry', id: fe[1] };
+  const dl = path.match(/^drink\/(\d+)\/link$/);
+  if (dl) return { name: 'drinkLink', id: dl[1] };
   const cf = path.match(/^custom\/(new|\d+)$/);
   if (cf) return { name: 'customFood', id: cf[1] };
   const it = path.match(/^item\/(new|\d+)$/);
@@ -156,6 +161,7 @@ function pagePath(p: Page): string {
   if (p.name === 'estimate') return `estimate${p.meal ? `/${p.meal}` : ''}`;
   if (p.name === 'foodEntry') return `entry/${p.id}`;
   if (p.name === 'customFood') return `custom/${p.id}`;
+  if (p.name === 'drinkLink') return `drink/${p.id}/link`;
   if (p.name === 'labs') return 'labs';
   if (p.name === 'labPanels') return 'labs/panels';
   if (p.name === 'labImport') return 'labs/import';

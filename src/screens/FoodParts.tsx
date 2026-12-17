@@ -81,6 +81,8 @@ export function AmountForm(props: {
   food: Scalable;
   initial: { portionLabel: string; amount: number; meal: Meal | null; time: string };
   saveLabel: string;
+  /** Hide the meal and time (linking a drink to a food, D65). */
+  noMealTime?: boolean;
   onSave: (v: AmountValues) => Promise<void> | void;
   children?: ReactNode; // e.g. a Delete button
 }) {
@@ -134,6 +136,8 @@ export function AmountForm(props: {
       ) : (
         <p className="muted small-text">Type an amount above zero.</p>
       )}
+      {!props.noMealTime && (
+        <>
       <span className="label">Meal</span>
       <MealPicker
         meal={meal}
@@ -154,6 +158,8 @@ export function AmountForm(props: {
           }}
         />
       </label>
+        </>
+      )}
       <button type="submit" className="button primary" disabled={!v || !validTime || busy}>
         {props.saveLabel}
       </button>

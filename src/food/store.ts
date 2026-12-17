@@ -1,7 +1,7 @@
 // Reading and writing foods and food logs (Dexie). The library builds itself
 // from what's logged (D32, D49): saving an entry adds its food automatically.
 import { useEffect, useState } from 'react';
-import type { Food, FoodLog, HealthDB, Meal, Nutrients, Portion, ProviderApproval, SupplementItem, SupplementLog } from '../db';
+import type { CaffeineEntry, Food, FoodLog, HealthDB, Meal, Nutrients, Portion, ProviderApproval, SupplementItem, SupplementLog } from '../db';
 import { SUPPLEMENTS_EVENT } from '../supplements/store';
 import { GOALS_EVENT, loadGoals, type Goals } from '../goals';
 import { dayOf } from '../logging/day';
@@ -149,25 +149,88 @@ export async function logEstimate(
   return { logId, foodId: null, createdFood: false };
 }
 
-/** Saves an edited entry (amount, portion, meal, time; the caller rescales the snapshot). */
+const LOGS_EVENT = 'phred:logs-changed'; // the water/caffeine screens (a linked drink's caffeine log changes too)
+const notifyBoth = () => {
+  notify();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(LOGS_EVENT));
+};
+
+/**
+ * Saves an edited entry (amount, portion, meal, time; the caller rescales the snapshot).
+ * An entry logged with a linked drink (D65) keeps its caffeine log in step: mg and fl oz
+ * scale with the entry's factor, and it moves to the same time. Caffeine stays out of the snapshot.
+ */
 export async function updateLog(db: HealthDB, id: number, changes: Partial<Omit<FoodLog, 'id'>>, now = new Date()): Promise<void> {
   const patch = { ...changes, updatedAt: isoWithOffset(now) };
   if (changes.at) patch.date = dayOf(changes.at);
-  await db.foodLogs.update(id, patch);
-  notify();
+  let linked = false;
+  await db.transaction('rw', db.foodLogs, db.caffeineEntries, async () => {
+    const log = await db.foodLogs.get(id);
+    const e = log?.caffeineEntryId != null ? await db.caffeineEntries.get(log.caffeineEntryId) : undefined;
+    if (log && e) {
+      linked = true;
+      if (patch.nutrients) {
+        patch.nutrients = { ...patch.nutrients };
+        delete patch.nutrients.caffeine;
+      }
+      const ratio = changes.factor != null && log.factor > 0 ? changes.factor / log.factor : 1;
+      const time = changes.at ?? e.time;
+      await db.caffeineEntries.update(e.id!, {
+        mg: Math.round(e.mg * ratio * 10) / 10,
+        oz: e.oz == null ? null : Math.round(e.oz * ratio * 10) / 10,
+        time,
+        date: dayOf(time),
+      });
+    }
+    await db.foodLogs.update(id, patch);
+  });
+  if (linked) notifyBoth();
+  else notify();
 }
 
-export async function deleteLog(db: HealthDB, id: number): Promise<FoodLog | undefined> {
-  const row = await db.foodLogs.get(id);
-  await db.foodLogs.delete(id);
-  notify();
-  return row;
+/** What a delete removed: the entry and its linked caffeine log (D65), for Undo. */
+export interface DeletedLog {
+  log: FoodLog;
+  caffeine?: CaffeineEntry;
 }
 
-/** Undo of a delete: puts the same row back. */
-export async function restoreLog(db: HealthDB, row: FoodLog): Promise<void> {
-  await db.foodLogs.put(row);
+/** Deletes an entry and the caffeine log it was logged with (D65). Returns both for Undo. */
+export async function deleteLog(db: HealthDB, id: number): Promise<DeletedLog | undefined> {
+  const out = await db.transaction('rw', db.foodLogs, db.caffeineEntries, async () => {
+    const log = await db.foodLogs.get(id);
+    if (!log) return undefined;
+    const caffeine = log.caffeineEntryId != null ? await db.caffeineEntries.get(log.caffeineEntryId) : undefined;
+    await db.foodLogs.delete(id);
+    if (caffeine) await db.caffeineEntries.delete(caffeine.id!);
+    return caffeine ? { log, caffeine } : { log };
+  });
+  if (out?.caffeine) notifyBoth();
+  else notify();
+  return out;
+}
+
+/** Undo of a delete: puts the same rows back. */
+export async function restoreLog(db: HealthDB, d: DeletedLog): Promise<void> {
+  await db.transaction('rw', db.foodLogs, db.caffeineEntries, async () => {
+    await db.foodLogs.put(d.log);
+    if (d.caffeine) await db.caffeineEntries.put(d.caffeine);
+  });
+  if (d.caffeine) notifyBoth();
+  else notify();
+}
+
+/** A food's library id: the stored one, the library copy of a USDA food (by fdcId), or a new row (D65: linking a drink). */
+export async function ensureFood(db: HealthDB, input: FoodInput, now = new Date()): Promise<number> {
+  const id = await db.transaction('rw', db.foods, async () => {
+    if (isStored(input) && (await db.foods.get(input.id))) return input.id;
+    if (!isStored(input) && input.fdcId != null) {
+      const f = await db.foods.where('fdcId').equals(input.fdcId).first();
+      if (f) return f.id!;
+    }
+    return (await db.foods.add(newFoodRow(isStored(input) ? stripId(input) : input, isoWithOffset(now)))) as number;
+  });
   notify();
+  return id;
 }
 
 // ---- library
@@ -188,8 +251,9 @@ export class FoodInUseError extends Error {}
 
 /** Deletes a food no log uses (else FoodInUseError: hide it instead). Returns the row for Undo. */
 export async function deleteFood(db: HealthDB, id: number): Promise<Food | undefined> {
-  const row = await db.transaction('rw', db.foods, db.foodLogs, async () => {
+  const row = await db.transaction('rw', db.foods, db.foodLogs, db.drinks, async () => {
     if ((await db.foodLogs.where('foodId').equals(id).count()) > 0) throw new FoodInUseError('This food is used in your log. Hide it instead.');
+    if ((await db.drinks.filter((d) => d.foodLink?.foodId === id).count()) > 0) throw new FoodInUseError('A drink is linked to this food. Unlink it on the Caffeine screen first, or hide it.');
     const r = await db.foods.get(id);
     await db.foods.delete(id);
     return r;
@@ -254,10 +318,11 @@ export async function restoreApproval(db: HealthDB, row: ProviderApproval): Prom
   notify();
 }
 
-/** Ids of foods used by at least one log. */
+/** Ids of foods used by at least one log, or linked to a drink (D65). */
 export async function usedFoodIds(db: HealthDB): Promise<Set<number>> {
   const ids = (await db.foodLogs.orderBy('foodId').uniqueKeys()) as number[];
-  return new Set(ids.filter((x) => typeof x === 'number'));
+  const linked = (await db.drinks.toArray()).map((d) => d.foodLink?.foodId);
+  return new Set([...ids, ...linked].filter((x): x is number => typeof x === 'number'));
 }
 
 // ---- loading

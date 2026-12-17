@@ -126,3 +126,25 @@ export async function migrateToV12(tx: Transaction): Promise<void> {
   }
   await targets.where('kind').equals('food').delete();
 }
+
+/** v12 → v13 (D65): drinks can link to a food; caffeine and food entries can point at each other. Nothing is linked yet. */
+export async function migrateToV13(tx: Transaction): Promise<void> {
+  await tx
+    .table('drinks')
+    .toCollection()
+    .modify((d: Record<string, unknown>) => {
+      if (d.foodLink === undefined) d.foodLink = null;
+    });
+  await tx
+    .table('caffeineEntries')
+    .toCollection()
+    .modify((c: Record<string, unknown>) => {
+      if (c.foodLogId === undefined) c.foodLogId = null;
+    });
+  await tx
+    .table('foodLogs')
+    .toCollection()
+    .modify((l: Record<string, unknown>) => {
+      if (l.caffeineEntryId === undefined) l.caffeineEntryId = null;
+    });
+}

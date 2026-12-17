@@ -29,6 +29,8 @@ export function EntryRow(props: {
   unit: string;
   name?: string;
   late?: boolean;
+  /** A small muted marker after the name (e.g. "+ food" for a linked drink, D65). */
+  marker?: string;
   onSave: (amount: number, time: string) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
@@ -55,6 +57,7 @@ export function EntryRow(props: {
           <span className="entry-name">
             {props.name}
             {props.late && <span className="tag late">Late</span>}
+            {props.marker && <span className="tag linked">{props.marker}</span>}
           </span>
         </button>
       </li>
