@@ -5,7 +5,8 @@
 //     checkin/morning[/YYYY-MM-DD], checkin/night[/YYYY-MM-DD], workout/ID,
 //     items (supplements & meds list), item/new, item/ID (item editor),
 //     add[/<meal>] (Add food), entry/ID (edit a food entry), custom/new, custom/ID
-//     (create / edit your own food), estimate[/<meal>] (Quick estimate), library
+//     (create / edit your own food), estimate[/<meal>] (Quick estimate), library,
+//     labs, labs/marker/ID, labs/panels, labs/panel/new|ID, labs/import, labs/next
 // A sub-page opens in the tab you're in (Goals from Water stays in Food).
 // Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
 // their home tab (see HOME_TAB) and the address is rewritten.
@@ -39,7 +40,13 @@ export type Page =
   | { name: 'foodEntry'; id: string }
   | { name: 'customFood'; id: string } // 'new' or the food's id
   | { name: 'estimate'; meal?: Meal }
-  | { name: 'library' };
+  | { name: 'library' }
+  | { name: 'labs' }
+  | { name: 'labMarker'; id: string }
+  | { name: 'labPanels' }
+  | { name: 'labPanel'; id: string } // 'new' or the panel's id
+  | { name: 'labImport' }
+  | { name: 'labNext' };
 
 /** A tab, and the sub-page open in it (none = the tab's top page). */
 export interface Route {
@@ -64,6 +71,12 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   customFood: 'food',
   estimate: 'food',
   library: 'food',
+  labs: 'health',
+  labMarker: 'health',
+  labPanels: 'health',
+  labPanel: 'health',
+  labImport: 'health',
+  labNext: 'health',
 };
 
 const PAGE_TITLE: Record<Page['name'], string> = {
@@ -82,6 +95,12 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   customFood: 'My food',
   estimate: 'Quick estimate',
   library: 'Food library',
+  labs: 'Labs',
+  labMarker: 'Marker',
+  labPanels: 'Panels',
+  labPanel: 'Panel',
+  labImport: 'Import results',
+  labNext: 'Next labs',
 };
 
 const MEAL_NAMES = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -92,6 +111,14 @@ function parsePage(path: string): Page | null {
   if (path === 'settings' || path === 'water' || path === 'caffeine' || path === 'goals' || path === 'weight' || path === 'checkins' || path === 'items')
     return { name: path };
   if (path === 'library') return { name: 'library' };
+  if (path === 'labs') return { name: 'labs' };
+  if (path === 'labs/panels') return { name: 'labPanels' };
+  if (path === 'labs/import') return { name: 'labImport' };
+  if (path === 'labs/next') return { name: 'labNext' };
+  const lm = path.match(/^labs\/marker\/(\d+)$/);
+  if (lm) return { name: 'labMarker', id: lm[1] };
+  const lp = path.match(/^labs\/panel\/(new|\d+)$/);
+  if (lp) return { name: 'labPanel', id: lp[1] };
   const fa = path.match(/^(add|estimate)(?:\/(\w+))?$/);
   if (fa && (!fa[2] || MEAL_NAMES.includes(fa[2])))
     return { name: fa[1] === 'add' ? 'foodAdd' : 'estimate', ...(fa[2] ? { meal: fa[2] as Meal } : {}) };
@@ -129,6 +156,12 @@ function pagePath(p: Page): string {
   if (p.name === 'estimate') return `estimate${p.meal ? `/${p.meal}` : ''}`;
   if (p.name === 'foodEntry') return `entry/${p.id}`;
   if (p.name === 'customFood') return `custom/${p.id}`;
+  if (p.name === 'labs') return 'labs';
+  if (p.name === 'labPanels') return 'labs/panels';
+  if (p.name === 'labImport') return 'labs/import';
+  if (p.name === 'labNext') return 'labs/next';
+  if (p.name === 'labMarker') return `labs/marker/${p.id}`;
+  if (p.name === 'labPanel') return `labs/panel/${p.id}`;
   if (p.name === 'checkin') return `checkin/${p.kind}${p.date ? `/${p.date}` : ''}`;
   return p.name;
 }
@@ -155,6 +188,12 @@ function push(r: Route) {
 /** Open a sub-page in the current tab (or the given one). Adds a history entry. */
 export function navigate(page: Page, tab: Tab = currentRoute().tab) {
   push({ tab, page });
+}
+
+/** Show another sub-page in place of this one (no new history entry), e.g. a saved "new" form. */
+export function replacePage(page: Page) {
+  history.replaceState(history.state, '', hrefFor({ tab: currentRoute().tab, page }));
+  fire();
 }
 
 /** Go to a tab's top page. */

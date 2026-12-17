@@ -16,20 +16,22 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
 `#/food/water`, `#/today/settings`, `#/food/goals`, `#/supplements/items`,
 `#/supplements/item/new`, `#/supplements/item/<id>`, `#/food/add/lunch`, `#/food/entry/<id>`,
-`#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`). Old routes (`#/`, `#/water`,
+`#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/health/labs`, `#/health/labs/marker/<id>`,
+`#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`). Old routes (`#/`, `#/water`,
 `#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
 Screens:
 - **Today** (tab, `#/today`): greeting + date, gear → Settings, "Synced 5m ago",
   the backup reminder banner (see Backup & restore), Readiness, the Water and Caffeine
   tiles side by side (amount / goal, bar, "+ Add"), a check-in prompt
   card while one is due (otherwise a slim status row, e.g. "Morning ✓ · Night opens
-  6 PM", → Check-ins), a full-width Supplements tile ("4 of 9 taken" + the next
+  6 PM", → Check-ins), the Labs prep card (from 14 days before the next draw through the draw day:
+  the draw date and the prep items due now, by lead time, with checkboxes), a full-width Supplements tile ("4 of 9 taken" + the next
   group due; hidden until an item exists), a full-width Food tile ("1,420 kcal" ·
   "88 g carbs · 21 g fiber", carbs amber when over the day limit), then a 2-column
   grid of four small tiles (no lone half-width tile): Sleep (asleep + score), Weight
@@ -72,7 +74,28 @@ Screens:
   (into the editor; Save stores it).
 - **Training** (tab): Activity, Last workout, the last 10 workouts (→ workout detail).
 - **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
-  one-line summaries of today's done check-ins, and the "Check-ins" row (→ list).
+  one-line summaries of today's done check-ins, the "Check-ins" row (→ list), and the Labs
+  row ("Last panel Nov 25, 2026 · 5 outside range · next ~May 25"; "~" = the default date) → Labs.
+- **Labs** (`#/health/labs`): Next labs card (date, days away, Edit date / "Use the default",
+  Prep checklist), "Import results" and "Panels (n)", then "Tracked" markers, then every marker
+  by category (collapsible `<details>`, "Other" last). Row: name, latest value + unit, status
+  chip, change arrow + delta, sparkline across panels (2+ numeric results).
+- **Marker** (`#/health/labs/marker/<id>`): big latest value, status chip, change since the last
+  test, "discuss with your provider" note when outside range, the range band, reference /
+  optimal text, sparkline, every result (tap → edit / delete sheet), ★ Track / Tracked,
+  "Changed between draws" (per pair of panels that have this marker), Edit marker (name,
+  category, unit), Delete marker (only with no results).
+- **Panels** (`#/health/labs/panels`) → **Panel** (`#/health/labs/panel/new|<id>`): details
+  (date, lab, ordered by, fasting Yes/No/Not noted, notes; Edit details), results (tap to edit),
+  "+ Add result" (sheet: marker from the list or "New marker…" with name + category, value as
+  printed, unit, ref low/high, printed reference, optimal low/high, live status; a new draw of
+  a marker prefills its last ranges; replacing a marker already on the panel asks first),
+  "Delete panel" (in-page confirm, Undo).
+- **Import results** (`#/health/labs/import`): "Paste from clipboard" (fallback: paste box) →
+  preview (panels, results, new markers, replacements, unreadable rows with reasons) → Import
+  (Undo toast). A collapsible "Import format" shows the header.
+- **Next labs** (`#/health/labs/next`): the Next labs card, the prep checklist by lead time
+  (check off for this draw date), "Edit list" (text, lead time, remove, "+ Add item").
 - **Check-ins** (`#/checkins`, also from Today's status row): "Morning check-in" / "Night check-in" buttons and
   the last 14 days (Morning and Night per date; tap to edit, or "Add").
 - **Check-in** (`#/checkin/morning` or `#/checkin/night`, optional `/YYYY-MM-DD`;
@@ -189,6 +212,15 @@ Screens:
 - `src/screens/Food.tsx` (Food tab, Today's Food tile), `FoodScreens.tsx` (Add food, entry,
   My food, Quick estimate, Food library), `FoodParts.tsx` (amount form, meal picker,
   nutrient preview), `UsdaKeySection.tsx` (Settings).
+- `src/labs/` (D53–D56): `labs.ts` (pure: marker keys, value and printed-range parsing,
+  reference/optimal ranges, status, change since last, changes between draws, next draw,
+  prep timing, default prep items, category grouping), `import.ts` (pure: CSV reader, the
+  import-format parser with bad-row reasons, the import plan), `store.ts` (Dexie: import in one
+  transaction + Undo, panels, results, markers, lab settings, `useLabs`). Tested in `labs.test.ts`.
+- `src/screens/Labs.tsx` (Health's Labs row, Labs screen, Next labs page, Today's Labs prep card),
+  `LabMarker.tsx`, `LabPanels.tsx` (list + panel), `LabImport.tsx`, `LabParts.tsx` (dates,
+  status chip, range band, result sheet). `src/goalText.ts` – a goal version in words
+  (goals.csv and "Changed between draws").
 - `src/screens/Weight.tsx` – Today's Weight tile, Health's Weight card, the Weight screen, the
   add/edit sheet, the weight sparkline (trend line + scale dots).
 - `src/backup/csv.ts` – the CSV exports. `src/backup/share.ts` – iOS share
@@ -448,6 +480,51 @@ The decisions are D49–D52 (see Decisions). Details:
   recipes and saved meals, favorites, plant-diversity count, food + supplement nutrient
   totals, upper-limit alerts, olive oil and dairy tracking, logging food on past days.
 
+## Labs (D53–D56)
+
+The decisions are D53–D56 (see Decisions). Details:
+- Import format (CSV, header required, any column order, extra columns ignored, quoted fields
+  with commas / line breaks / "" allowed):
+  `date,lab,ordered_by,fasting,category,marker,value,unit,ref_low,ref_high,ref_text,optimal_low,optimal_high,tracked`.
+  date YYYY-MM-DD (a real date); fasting and tracked yes/no/blank; value = a number ("1,234"
+  ok), a comparator number ("<0.5", "≥ 60" → value + comparator '<'/'>'), or text ("Negative",
+  value null); ranges blank or numbers. Bad rows (bad date, no marker, no value, a range that
+  isn't a number, low above high, unreadable yes/no, the same marker twice for one panel) are
+  listed with the reason and skipped. A one-sided printed reference fills an empty bound
+  ("<100" → ref_high 100).
+- Panels = rows with the same date + lab (lab compared trimmed, any case); an existing panel
+  is reused (its blank ordered-by / fasting filled). Markers match by key (`markerKey`: name
+  lowercased, non-letters/digits → "_", e.g. "LDL-C" → `ldl_c`) or exact name; new names create
+  markers with the row's category, unit and tracked. Existing markers are not changed. A
+  result for the same panel + marker replaces the old one (listed in the preview). Import = one
+  transaction; Undo deletes what it added and puts back what it replaced.
+- labs.csv (CSV export) is exactly this format (one row per result, oldest panel first), so it
+  re-imports to the same data.
+- Reference range (`referenceRange`): both bounds stored → inclusive. Otherwise the printed text
+  decides a one-sided bound: "<100" exclusive, "≤1.0" / "<=1.0" inclusive, ">39" exclusive,
+  "≥" / ">=" inclusive; "3.5-5.0" both inclusive. A lone stored bound with no usable text is
+  inclusive. Optimal bounds are inclusive.
+- Status (`resultStatus`): "Outside range" (amber chip; marker screen adds "Outside the
+  reference range: discuss with your provider.") if outside the reference; "Outside optimal"
+  (muted chip) if inside it but outside optimal; else "In range" (green text). No number or
+  no range → "No range"; a text value equal (any case) to the printed reference is In range.
+  Comparator values: "<c" = anything under c; In range only if every possible value is, else
+  outside on the side it could cross (e.g. "<20" with 10–50 → below). Shown with "≈".
+- Change since last test: the latest numeric result − the previous panel's numeric result for
+  that marker (panels without it are skipped), "↑ 12" / "↓ 0.4" / "→ 0" ("≈" with comparators).
+- Changed between draws (`changesBetweenDraws`): between each pair of panels that have the
+  marker, supplement items with startDate / stopDate in [earlier draw, later draw) ("Started
+  Magnesium", "Stopped Fish oil") and goal versions starting in that window (not a goal's first
+  version), in words (`describeGoal`).
+- Next draw: `labSettings.nextDrawDate`, else the latest panel + 6 months (month end clamps:
+  Aug 31 → Feb 28). Prep items `{id, text, leadTime '2w'|'72h'|'24h'|'morning', doneFor}`;
+  checked = doneFor equals the current draw date (a new date starts unchecked). Lead times are
+  14 / 3 / 1 / 0 calendar days before the draw (DST-safe); an item applies from its lead time
+  until the draw (cumulative). Today's card shows 0–14 days before the draw. The default list
+  (the provider's sheet, `DEFAULT_PREP_ITEMS`) is used until the list is saved.
+- Out of scope: PDF/photo extraction of lab reports, charts beyond sparklines and the range
+  band, doctor-visit PDF, any interpretation text beyond "discuss with your provider".
+
 ## Weight (D38, D39, D40)
 
 The decisions are D38, D39 and D40 (see Decisions). Details:
@@ -562,6 +639,9 @@ owner asks, and update this list and its tests.
   `src/labels/parseLabel.ts`); OCR image scaling 1800–3200 px long side, contrast
   stretch at 1% (`src/labels/image.ts`).
 - Food: meal-time defaults (11 AM / 3 PM / 9 PM) in `mealForTime`, `src/food/food.ts`.
+- Labs: next draw default = latest panel + 6 months (`NEXT_DRAW_MONTHS`), the Today prep card
+  from 14 days out (`PREP_CARD_DAYS`), lead times 14/3/1/0 days (`LEAD_DAYS`), all in
+  `src/labs/labs.ts`.
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
   faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
   `src/weight/weight.ts`.
@@ -611,11 +691,13 @@ owner asks, and update this list and its tests.
   added sugars, fat, sat fat, sodium; blank = unknown) and food_library.csv (name, brand,
   kind, USDA id and data type, basis, serving grams, portions, main nutrients per basis,
   uses, last used, hidden).
+- Lab markers, panels, results and lab settings are in every backup. An older backup (before
+  version 11) restores with none (default prep list). CSV: labs.csv (the import format, above).
 - Weigh-ins are in every backup. An older backup (before version 7) restores
   with no weigh-ins and the weight goal's first version (defaults).
 - Reminder: Settings shows "Last backup: Never / Today / Yesterday / N days ago".
   Today shows a dismissible banner "Back up your Phred data" when the last backup
-  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in, a weigh-in, a supplement log or a food entry;
+  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in, a weigh-in, a supplement log, a food entry or a lab panel;
   ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
 ## COROS sync (D21, D22, D24, D25)
@@ -801,6 +883,15 @@ Version 10 adds (migration in `src/migrations.ts` adds the food and eating-windo
 - `targets` can hold `kind: 'food'` and `kind: 'eatingWindow'` versions.
 - Settings key `usda.apiKey` (never backed up).
 
+Version 11 adds (no data to move):
+- `labMarkers`: ++id, &key, category: name, unit, tracked, sortOrder, createdAt, updatedAt.
+- `labPanels`: ++id, date: lab, orderedBy, fasting (bool|null), notes, source ('import' |
+  'manual'), createdAt, updatedAt.
+- `labResults`: ++id, &[panelId+markerId], panelId, markerId: value|null, valueText,
+  comparator ('<' | '>' | null), unit, refLow|null, refHigh|null, refText, optimalLow|null,
+  optimalHigh|null, source, createdAt, updatedAt.
+- `labSettings`: key `id` (one row, 'main'): nextDrawDate|null, prepItems[], updatedAt.
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
@@ -852,7 +943,11 @@ Version 10 adds (migration in `src/migrations.ts` adds the food and eating-windo
 - D50 Food logs: date, time, meal (Breakfast / Lunch / Dinner / Snack, defaulted from the time, editable), food, amount + portion, grams when known, and a nutrient snapshot (editing a library food never rewrites past days). Edit/delete with Undo.
 - D51 Food targets (versioned goals): carbs ≤50 g per meal and ≤150 g per day, fiber 35 g, all editable. Calories, protein, fat, saturated fat, sugars, added sugars, sodium shown without targets. Over a limit = amber, never coral.
 - D52 Eating window (optional, off by default): versioned goal with on/off dates and times (default 10:30 AM–6:30 PM when turned on). Shows open/closed and time left, flags entries outside it, and overnight fasting hours (last entry → first entry).
-- D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, later labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
+- D53 Labs data: panels (draw date, lab, ordered by, fasting, notes) and results (marker, value, unit, reference range as low/high plus the printed text like "<100", optional functional "optimal" range). The marker list builds itself from what's entered (D32); markers can be starred as tracked.
+- D54 Labs entry = paste/import text: lab PDFs are turned into import text (CSV) in the planning project, pasted into Phred → preview → import (same pattern as restore). Manual add/edit also available. PDF auto-extraction stays parked.
+- D55 Labs display: grouped by category; each marker shows latest value, status vs reference (outside = amber, "discuss with your provider"; outside optimal only = muted note), change since last test, and a sparkline across panels. Marker detail lists every result and what changed between draws (supplements started/stopped, goal changes). No separate plan-version documents.
+- D56 Next labs + prep: next draw date (default latest panel + 6 months, editable). Editable prep checklist with lead times (2 weeks, 72 h, 24 h, morning of). Shown on Today from 14 days out.
+- D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)
 

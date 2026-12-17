@@ -1,5 +1,5 @@
 // Health tab (D46): Sleep (full card with sparkline), Heart, Weight (→ Weight screen),
-// today's check-in summaries and the Check-ins row (→ the 14-day list).
+// today's check-in summaries and the Check-ins row (→ the 14-day list), and the Labs row (→ Labs).
 import type { SyncController } from '../coros/useSync';
 import { hoursMinutes, usualRhr } from '../readiness';
 import { asleepHours, clockTime, series, type TodayData } from '../today/model';
@@ -7,6 +7,7 @@ import { useTodayData } from '../today/useTodayData';
 import { Sparkline } from '../ui/Sparkline';
 import { hasSleep, isLowHrv, isNotWorn } from '../util/display';
 import { CheckinSummaries } from './Checkins';
+import { LabsRow } from './Labs';
 import { WeightCard } from './Weight';
 
 export function Health({ s }: { s: SyncController }) {
@@ -18,6 +19,7 @@ export function Health({ s }: { s: SyncController }) {
       {data && <HeartCard data={data} usual={usualRhr(data.days.slice(1))} />}
       <WeightCard version={s.version} />
       <CheckinSummaries version={s.version} />
+      <LabsRow version={s.version} />
     </main>
   );
 }

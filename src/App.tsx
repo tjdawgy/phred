@@ -7,6 +7,10 @@ import { Food } from './screens/Food';
 import { CustomFoodScreen, EstimateScreen, FoodAdd, FoodEntryScreen, FoodLibrary } from './screens/FoodScreens';
 import { Goals } from './screens/Goals';
 import { Health } from './screens/Health';
+import { LabImportScreen } from './screens/LabImport';
+import { LabMarkerScreen } from './screens/LabMarker';
+import { LabPanelScreen, LabPanelsScreen } from './screens/LabPanels';
+import { LabsScreen, NextLabsScreen } from './screens/Labs';
 import { Settings } from './screens/Settings';
 import { Supplements } from './screens/Supplements';
 import { SupplementEditor } from './screens/SupplementEditor';
@@ -53,5 +57,11 @@ function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync
   if (p.name === 'customFood') return <CustomFoodScreen key={p.id} id={p.id} />;
   if (p.name === 'estimate') return <EstimateScreen key={p.meal ?? ''} meal={p.meal} />;
   if (p.name === 'library') return <FoodLibrary />;
+  if (p.name === 'labs') return <LabsScreen />;
+  if (p.name === 'labMarker') return <LabMarkerScreen key={p.id} id={p.id} />;
+  if (p.name === 'labPanels') return <LabPanelsScreen />;
+  if (p.name === 'labPanel') return <LabPanelScreen key={p.id} id={p.id} />;
+  if (p.name === 'labImport') return <LabImportScreen />;
+  if (p.name === 'labNext') return <NextLabsScreen />;
   return <WorkoutDetail id={p.id} version={sync.version} />;
 }

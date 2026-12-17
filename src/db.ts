@@ -434,6 +434,70 @@ export interface FoodLog {
   updatedAt: string;
 }
 
+// ---- Version 11: labs (D53–D56). The marker list builds itself from what's entered.
+export interface LabMarker {
+  id?: number;
+  key: string; // slug of the name (unique), e.g. "ldl_c"
+  name: string;
+  category: string; // e.g. "Lipids" ('' = Other)
+  unit: string; // the usual unit (each result keeps its own)
+  tracked: boolean; // starred: shown first on the Labs screen
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One blood draw. Rows with the same date + lab form one panel. */
+export interface LabPanel {
+  id?: number;
+  date: string; // draw date YYYY-MM-DD
+  lab: string;
+  orderedBy: string;
+  fasting: boolean | null;
+  notes: string;
+  source: 'import' | ManualSource;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One marker in one panel (unique on panelId + markerId). */
+export interface LabResult {
+  id?: number;
+  panelId: number;
+  markerId: number;
+  value: number | null; // null for text results ("Negative")
+  valueText: string; // as printed, e.g. "<0.5", "Negative", "5.2"
+  comparator: '<' | '>' | null; // "<0.5" → value 0.5, comparator '<'
+  unit: string;
+  refLow: number | null;
+  refHigh: number | null;
+  refText: string; // as printed, e.g. "<100", "3.5-5.0"
+  optimalLow: number | null;
+  optimalHigh: number | null;
+  source: 'import' | ManualSource;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PrepLeadTime = '2w' | '72h' | '24h' | 'morning';
+
+export interface PrepItem {
+  id: string;
+  text: string;
+  leadTime: PrepLeadTime;
+  /** The draw date it was checked off for (checks reset when the date changes). */
+  doneFor: string | null;
+}
+
+/** Next labs (D56): one row, id 'main'. Missing = the defaults. */
+export interface LabSettings {
+  id: string;
+  /** null = latest panel + 6 months. */
+  nextDrawDate: string | null;
+  prepItems: PrepItem[];
+  updatedAt: string;
+}
+
 /**
  * The schema of each version (only what changed). Never edit a shipped version:
  * add a new one. Backups use this to rebuild an older database and migrate it.
@@ -473,6 +537,13 @@ export const STORES: Record<number, Record<string, string | null>> = {
   9: { supplementItems: '++id, name' },
   // v10: food library and food logs (D49, D50). migrateToV10 adds the food and eating-window goals.
   10: { foods: '++id, name, fdcId, lastUsedAt', foodLogs: '++id, date, at, foodId' },
+  // v11: labs (D53–D56). New empty tables, nothing to move.
+  11: {
+    labMarkers: '++id, &key, category',
+    labPanels: '++id, date',
+    labResults: '++id, &[panelId+markerId], panelId, markerId',
+    labSettings: 'id',
+  },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
@@ -503,6 +574,10 @@ export class HealthDB extends Dexie {
   supplementLogs!: EntityTable<SupplementLog, 'id'>;
   foods!: EntityTable<Food, 'id'>;
   foodLogs!: EntityTable<FoodLog, 'id'>;
+  labMarkers!: EntityTable<LabMarker, 'id'>;
+  labPanels!: EntityTable<LabPanel, 'id'>;
+  labResults!: EntityTable<LabResult, 'id'>;
+  labSettings!: EntityTable<LabSettings, 'id'>;
 
   constructor(name = 'health') {
     super(name);
