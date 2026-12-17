@@ -252,10 +252,11 @@ describe('stored logs', () => {
     await addCaffeine(db, { drinkName: 'Cold brew', mg: 99, oz: null, countsAsWater: false, time: '2026-12-01T08:00:00-07:00' });
     const drinks = await listDrinks(db);
     expect(drinks).toHaveLength(1);
-    expect(drinks[0]).toMatchObject({ name: 'cold BREW', mg: 180, oz: 16, countsAsWater: false, uses: 3, lastUsedAt: '2026-12-15T08:00:00-07:00' });
-    expect(prefillFor('COLD brew ', drinks)).toEqual({ name: 'cold BREW', mg: '180', oz: '16', countsAsWater: false });
+    // A typed name in another case matches the drink and keeps its name (renaming is in the drinks list).
+    expect(drinks[0]).toMatchObject({ name: 'Cold brew', mg: 180, oz: 16, countsAsWater: false, uses: 3, lastUsedAt: '2026-12-15T08:00:00-07:00' });
+    expect(prefillFor('COLD brew ', drinks)).toEqual({ name: 'Cold brew', mg: '180', oz: '16', countsAsWater: false });
     expect(prefillFor('Espresso', drinks)).toBeNull();
-    expect(suggestDrinks('col', drinks).map((d) => d.name)).toEqual(['cold BREW']);
+    expect(suggestDrinks('col', drinks).map((d) => d.name)).toEqual(['Cold brew']);
     expect(suggestDrinks('cold brew', drinks)).toEqual([]); // exact match: nothing to suggest
   });
 

@@ -1,22 +1,24 @@
 // Drinks linked to foods (D65). Tests run in America/Denver (vite.config.ts).
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HealthDB, STORES, type Food } from '../db';
 import { backupToJson, createBackup, migrateBackup, parseBackup, restoreRows } from '../backup/backup';
 import { caffeineCsv, foodLogCsv } from '../backup/csv';
-import { foodDay, totals } from '../food/food';
+import { defaultPortion, foodDay, totals } from '../food/food';
 import { dayNutrition } from '../food/panel';
 import { deleteFood, deleteLog, ensureFood, FoodInUseError, restoreLog, updateLog, usedFoodIds } from '../food/store';
-import type { FoodData } from '../food/usda';
+import { mapUsdaFood, type FoodData } from '../food/usda';
 import { loadGoals } from '../goals';
-import { linkedEntryValues, mealAfterMove, portionFlOz, scaleLog, withoutCaffeine } from '../logging/drinkLink';
+import { linkedEntryValues, linkProblem, mealAfterMove, portionFlOz, scaleLog, withoutCaffeine } from '../logging/drinkLink';
 import {
   addCaffeine,
   caffeineFromForm,
   deleteCaffeine,
   editDrink,
   prefillFor,
+  recentDrinks,
   restoreCaffeine,
   setDrinkLink,
   updateCaffeine,
@@ -312,5 +314,111 @@ describe('backup and CSV', () => {
     const f = foodLogCsv(logs, await db.foods.toArray(), caffeine).replace(/^\uFEFF/, '').split('\r\n');
     expect(f[0].endsWith(',linked_caffeine_mg')).toBe(true);
     expect(f[1].endsWith(',200')).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------- the Add sheet's three ways in (bug fix, Dec 2026)
+describe('logging a linked drink from the Add sheet: every path finds the link', () => {
+  /** What the sheet sends after a pick (suggestion or chip): the drink's prefill, as typed into the form. */
+  const viaPick = async (name: string, time: string) => {
+    const drinks = await db.drinks.toArray();
+    const known = prefillFor(name, drinks)!;
+    return caffeineFromForm({ name: known.name, mg: known.mg, oz: known.oz, countsAsWater: known.countsAsWater, time }, '2026-12-17')!;
+  };
+  /** What the sheet sends when the name is typed (prefill as you type, like setName). */
+  const viaTyping = async (typed: string, time: string) => {
+    const known = prefillFor(typed, await db.drinks.toArray());
+    return caffeineFromForm({ name: typed, mg: known?.mg ?? '150', oz: known?.oz ?? '', countsAsWater: known?.countsAsWater ?? false, time }, '2026-12-17')!;
+  };
+  const foodEntryFor = async (id: number) => {
+    const e = (await db.caffeineEntries.get(id))!;
+    return e.foodLogId == null ? null : (await db.foodLogs.get(e.foodLogId))!;
+  };
+
+  beforeEach(async () => {
+    foodId = await ensureFood(db, { ...celsius, name: 'Monster Ultra White' });
+    // Logged a few times before linking, then those entries are deleted.
+    const a = await addCaffeine(db, drink(150, at('07:00', '2026-12-16'), { name: 'White Monster' }));
+    const b = await addCaffeine(db, drink(150, at('09:00', '2026-12-16'), { name: 'White Monster' }));
+    drinkId = (await db.drinks.toArray())[0].id!;
+    await setDrinkLink(db, drinkId, { foodId, portionLabel: CAN, amount: 1, mg: 150, portion: celsius.portions[0] });
+    await deleteCaffeine(db, a);
+    await deleteCaffeine(db, b);
+  });
+
+  for (const typed of ['White Monster', 'White monster', 'white monster', '  WHITE   monster  ']) {
+    it(`typed name "${typed}" matches the linked drink (case and spacing ignored)`, async () => {
+      const id = await addCaffeine(db, await viaTyping(typed, '12:30'));
+      expect(await db.drinks.count()).toBe(1);
+      const d = (await db.drinks.get(drinkId))!;
+      expect(d.name).toBe('White Monster'); // the drink keeps its name
+      expect(d.foodLink?.foodId).toBe(foodId); // deleting earlier entries didn't touch the link
+      expect((await db.caffeineEntries.get(id))!.drinkName).toBe('White Monster');
+      const log = (await foodEntryFor(id))!;
+      expect(log).toMatchObject({ foodId, meal: 'lunch', amount: 1, caffeineEntryId: id });
+      expect(log.nutrients.caffeine).toBeUndefined();
+    });
+  }
+
+  it('tapped suggestion → food entry', async () => {
+    const id = await addCaffeine(db, await viaPick('White Monster', '08:15'));
+    expect((await foodEntryFor(id))?.meal).toBe('breakfast');
+  });
+
+  it('Recent chip → food entry', async () => {
+    const chip = recentDrinks(await db.drinks.toArray())[0];
+    expect(chip.name).toBe('White Monster');
+    const id = await addCaffeine(db, await viaPick(chip.name, '19:45'));
+    expect((await foodEntryFor(id))?.meal).toBe('dinner');
+    expect(totals(await db.foodLogs.toArray()).energy_kcal).toBe(10);
+  });
+
+  it('the food’s serving renamed after linking: the saved portion still works', async () => {
+    await db.foods.update(foodId, { portions: [{ label: '1 can, 16 oz', grams: 473, servings: 1 }] });
+    const id = await addCaffeine(db, await viaPick('White Monster', '12:00'));
+    expect((await foodEntryFor(id))?.amount).toBe(1);
+    expect(linkProblem((await db.drinks.get(drinkId))!.foodLink, await db.foods.get(foodId))).toBeNull();
+  });
+
+  it('a label that differs only in case or spacing still matches', async () => {
+    await db.foods.update(foodId, { portions: [{ label: '1 CAN (473 ml) ', grams: 473, servings: 1 }] });
+    await setDrinkLink(db, drinkId, { foodId, portionLabel: CAN, amount: 1, mg: 150 }); // an older link with no saved portion
+    const id = await addCaffeine(db, await viaPick('White Monster', '12:00'));
+    expect(await foodEntryFor(id)).not.toBeNull();
+  });
+
+  it('a link that can’t work says why (and caffeine is still logged)', async () => {
+    await setDrinkLink(db, drinkId, { foodId, portionLabel: 'gone', amount: 1, mg: 150 });
+    const food = await db.foods.get(foodId);
+    expect(linkProblem((await db.drinks.get(drinkId))!.foodLink, food)).toMatch(/serving no longer matches/);
+    expect(linkProblem({ foodId: 999, portionLabel: CAN, amount: 1, mg: 150 }, undefined)).toMatch(/deleted/);
+    const id = await addCaffeine(db, await viaPick('White Monster', '12:00'));
+    expect(await foodEntryFor(id)).toBeNull();
+    expect(await db.caffeineEntries.count()).toBe(1);
+  });
+
+  it('a real USDA drink (serving in ml) links and logs', async () => {
+    const raw = JSON.parse(readFileSync(new URL('./fixtures/usda/branded-monster-ml.json', import.meta.url), 'utf8'));
+    const usda = mapUsdaFood(raw)!;
+    const id2 = await ensureFood(db, usda);
+    const portion = defaultPortion(usda).portion;
+    await setDrinkLink(db, drinkId, { foodId: id2, portionLabel: portion.label, amount: 1, mg: 150, portion }, portionFlOz(portion.label, 1));
+    expect((await db.drinks.get(drinkId))!.oz).toBe(8.1); // 240 ml
+    const id = await addCaffeine(db, await viaPick('White Monster', '15:30'));
+    const log = (await foodEntryFor(id))!;
+    expect(log).toMatchObject({ foodId: id2, portionLabel: portion.label, meal: 'dinner' });
+    expect(log.nutrients.vitamin_b12).toBe(6);
+  });
+
+  it('the same USDA food already in the library: the link uses the library copy', async () => {
+    const raw = JSON.parse(readFileSync(new URL('./fixtures/usda/branded-monster-ml.json', import.meta.url), 'utf8'));
+    const usda = mapUsdaFood(raw)!;
+    const first = await ensureFood(db, usda);
+    await db.foods.update(first, { portions: [{ label: 'old label', grams: null, servings: 1 }] }); // an older copy
+    const portion = defaultPortion(usda).portion;
+    expect(await ensureFood(db, usda)).toBe(first);
+    await setDrinkLink(db, drinkId, { foodId: first, portionLabel: portion.label, amount: 1, mg: 150, portion });
+    const id = await addCaffeine(db, await viaPick('White Monster', '12:00'));
+    expect(await foodEntryFor(id)).not.toBeNull();
   });
 });

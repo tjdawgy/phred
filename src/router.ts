@@ -38,7 +38,7 @@ export type Page =
   | { name: 'item'; id: string } // 'new' or the item's id
   | { name: 'foodAdd'; meal?: Meal }
   | { name: 'foodEntry'; id: string }
-  | { name: 'customFood'; id: string } // 'new' or the food's id
+  | { name: 'customFood'; id: string; forDrink?: string } // 'new' or the food's id; forDrink: then link that drink to it (D65)
   | { name: 'estimate'; meal?: Meal }
   | { name: 'library' }
   | { name: 'drinkLink'; id: string } // link a drink (its id) to a food (D65)
@@ -129,6 +129,8 @@ function parsePage(path: string): Page | null {
   if (fe) return { name: 'foodEntry', id: fe[1] };
   const dl = path.match(/^drink\/(\d+)\/link$/);
   if (dl) return { name: 'drinkLink', id: dl[1] };
+  const cfd = path.match(/^custom\/new\/drink\/(\d+)$/);
+  if (cfd) return { name: 'customFood', id: 'new', forDrink: cfd[1] };
   const cf = path.match(/^custom\/(new|\d+)$/);
   if (cf) return { name: 'customFood', id: cf[1] };
   const it = path.match(/^item\/(new|\d+)$/);
@@ -160,7 +162,7 @@ function pagePath(p: Page): string {
   if (p.name === 'foodAdd') return `add${p.meal ? `/${p.meal}` : ''}`;
   if (p.name === 'estimate') return `estimate${p.meal ? `/${p.meal}` : ''}`;
   if (p.name === 'foodEntry') return `entry/${p.id}`;
-  if (p.name === 'customFood') return `custom/${p.id}`;
+  if (p.name === 'customFood') return `custom/${p.id}${p.forDrink && p.id === 'new' ? `/drink/${p.forDrink}` : ''}`;
   if (p.name === 'drinkLink') return `drink/${p.id}/link`;
   if (p.name === 'labs') return 'labs';
   if (p.name === 'labPanels') return 'labs/panels';

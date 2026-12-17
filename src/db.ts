@@ -247,6 +247,8 @@ export interface DrinkFoodLink {
   portionLabel: string;
   amount: number;
   mg: number;
+  /** The portion as it was when linked (no index, no version bump): used when the food's portions no longer have `portionLabel`. */
+  portion?: Portion;
 }
 
 /** Goals are stored as versions: each applies from `startDate` on. */
