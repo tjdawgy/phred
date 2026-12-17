@@ -77,7 +77,7 @@ export type HrvStatus = 'Below' | 'Normal' | 'Above' | 'Low' | (string & {});
 /** One row per date. Fields are filled in by different COROS tools. */
 export interface DailyMetrics {
   date: string; // YYYY-MM-DD
-  rhr?: number | null; // bpm; null when COROS says "No data"
+  rhr?: number | null; // bpm; null when COROS says "No data" (queryDailyHealthData "Test RHR", before: queryRestingHeartRate)
   hrvAvg?: number | null; // ms
   hrvStatus?: HrvStatus | null;
   hrvLow?: number | null;
@@ -88,7 +88,15 @@ export interface DailyMetrics {
   calories?: number | null; // kcal
   // From queryDailyHealthData:
   exerciseMin?: number | null;
-  stressAvg?: number | null; // "Stress: Avg 47"
+  stressAvg?: number | null; // "Average Stress: 33" (before Dec 2026: "Stress: Avg 47")
+  hrAvg?: number | null; // bpm, the whole day ("Heart Rate: Avg … | Min … | Max …")
+  hrMin?: number | null;
+  hrMax?: number | null;
+  // From queryEvoLab {section: 'trainingLoad'} (no index, no version bump):
+  loadComment?: string | null; // "Optimized", "Maintaining", …
+  loadShort?: number | null; // Short-Term Load
+  loadLong?: number | null; // Long-Term Load
+  loadRatio?: number | null; // Load Ratio
   sleepHrAvg?: number | null; // bpm, from its Sleep Summary
   sleepHrMin?: number | null;
   sleepHrMax?: number | null;

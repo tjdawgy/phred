@@ -1,12 +1,12 @@
 // Training tab (D46): Activity, the weekly summary (last 8 weeks), and every workout
 // (newest first, filter chips by sport); each opens the workout detail.
-import { useMemo, useState } from 'react';
-import { db, type Workout } from '../db';
+import { useEffect, useMemo, useState } from 'react';
+import { db, type DailyMetrics, type Workout } from '../db';
 import type { SyncController } from '../coros/useSync';
 import { navigate } from '../router';
 import { type TodayData } from '../today/model';
 import { colors } from '../theme';
-import { sportFilters, weeklyTotals, workoutDate } from '../training/training';
+import { LOAD_CHART_DAYS, loadSeries, recoveryText, sportFilters, weeklyTotals, workoutDate } from '../training/training';
 import { useWorkouts } from '../training/useWorkouts';
 import { Chart, type ChartSeries } from '../ui/Chart';
 import { isoDate } from '../util/time';
@@ -23,6 +23,7 @@ export function Training({ s }: { s: SyncController }) {
     <main className="tab-page">
       <h1>Training</h1>
       {data && <ActivityCard data={data} />}
+      <LoadCard version={s.version} />
       {workouts && <WeeklySummary workouts={workouts} />}
       {workouts && <WorkoutList workouts={workouts} />}
     </main>
@@ -53,6 +54,58 @@ export function Stat({ label, value, unit }: { label: string; value: string; uni
         {unit && value !== '—' && <span className="unit"> {unit}</span>}
       </div>
     </div>
+  );
+}
+
+/** COROS EvoLab: today's training load (short-term, long-term, ratio, comment), the last 28 days as lines, and recovery (trend only, D23). */
+function LoadCard({ version }: { version: number }) {
+  const [rows, setRows] = useState<DailyMetrics[] | null>(null);
+  const [recovery, setRecovery] = useState<string | null>(null);
+  useEffect(() => {
+    db.dailyMetrics.toArray().then(setRows);
+    db.recoverySnapshots.orderBy('syncedAt').last().then((r) => setRecovery(recoveryText(r?.fields)));
+  }, [version]);
+  const today = isoDate(new Date());
+  const { days, latest } = useMemo(() => loadSeries(rows ?? [], today), [rows, today]);
+  const labels = useMemo(() => days.map((d) => monthDay(d.date)), [days]);
+  const series = useMemo<ChartSeries[]>(
+    () => [
+      { label: 'Short-term', values: days.map((d) => d.short), kind: 'line', format: (v) => `${Math.round(v)}` },
+      { label: 'Long-term', values: days.map((d) => d.long), kind: 'line', color: colors.muted, format: (v) => `${Math.round(v)}` },
+    ],
+    [days],
+  );
+  if (!rows || (!latest && !recovery)) return null;
+  const chartable = days.filter((d) => d.short != null || d.long != null).length >= 2;
+  return (
+    <section className="card">
+      <h2 className="card-title">Training load</h2>
+      {latest && (
+        <>
+          <div className="grid2">
+            <Stat label="Short-term" value={num(latest.short)} />
+            <Stat label="Long-term" value={num(latest.long)} />
+            <Stat label="Ratio" value={latest.ratio == null ? '—' : latest.ratio.toFixed(2)} />
+            <Stat label="COROS says" value={latest.comment ?? '—'} />
+          </div>
+          {latest.date !== today && <p className="small-text muted">As of {shortDate(latest.date)}</p>}
+          {chartable && (
+            <>
+              <Chart labels={labels} series={series} ariaLabel={`Short-term and long-term training load, last ${LOAD_CHART_DAYS} days`} />
+              <div className="chart-legend small-text">
+                <span>
+                  <span className="legend-swatch" style={{ background: 'var(--c-accent)' }} /> short-term
+                </span>
+                <span>
+                  <span className="legend-swatch" style={{ background: 'var(--c-muted)' }} /> long-term
+                </span>
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {recovery && <p className="small-text muted">{recovery} (COROS estimate, trend only)</p>}
+    </section>
   );
 }
 

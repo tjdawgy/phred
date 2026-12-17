@@ -1,7 +1,7 @@
 // Training (pure): workout order and dates, sport filters, weekly totals, the Today
 // Workouts tile, and the raw-data report a workout's "Copy raw data" button copies.
 import { messageName, recordFieldName } from './fit';
-import type { Workout } from '../db';
+import type { DailyMetrics, Workout } from '../db';
 import { daysBetween, weekdayOnOrBefore } from '../logging/day';
 import { isoDate } from '../util/time';
 
@@ -123,4 +123,46 @@ export function workoutDayLabel(date: string, today: string): string {
   if (diff === 1) return 'Yesterday';
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+// ---------------------------------------------------------------- EvoLab training load & recovery
+
+/** Days the Training load card charts (formula constant). */
+export const LOAD_CHART_DAYS = 28;
+
+export interface LoadDay {
+  date: string;
+  comment: string | null;
+  short: number | null;
+  long: number | null;
+  ratio: number | null;
+}
+
+type LoadRow = Pick<DailyMetrics, 'date' | 'loadComment' | 'loadShort' | 'loadLong' | 'loadRatio'>;
+
+/** The last `n` days up to `today` (oldest first; days with no load are nulls) and the latest day COROS gave a load for. */
+export function loadSeries(rows: LoadRow[], today: string, n = LOAD_CHART_DAYS): { days: LoadDay[]; latest: LoadDay | null } {
+  const by = new Map(rows.map((r) => [r.date, r]));
+  const days: LoadDay[] = [];
+  const [y, m, d] = today.split('-').map(Number);
+  for (let i = n - 1; i >= 0; i--) {
+    const date = new Date(Date.UTC(y, m - 1, d - i)).toISOString().slice(0, 10);
+    const r = by.get(date);
+    days.push({ date, comment: r?.loadComment ?? null, short: r?.loadShort ?? null, long: r?.loadLong ?? null, ratio: r?.loadRatio ?? null });
+  }
+  const has = (r: LoadRow) => r.loadShort != null || r.loadLong != null || r.loadRatio != null;
+  const last = rows.filter((r) => r.date <= today && has(r)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const latest = last ? { date: last.date, comment: last.loadComment ?? null, short: last.loadShort ?? null, long: last.loadLong ?? null, ratio: last.loadRatio ?? null } : null;
+  return { days, latest };
+}
+
+/** "Recovery 97% · Fresh · full in 8h" from a recovery snapshot's fields, or null when it has none of them. */
+export function recoveryText(fields: Record<string, string> | null | undefined): string | null {
+  if (!fields) return null;
+  const parts = [
+    fields['Recovery'] && `Recovery ${fields['Recovery']}`,
+    fields['Level'],
+    fields['Estimated Full Recovery'] && `full in ${fields['Estimated Full Recovery']}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }

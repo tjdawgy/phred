@@ -505,6 +505,12 @@ export interface DailyHealthRecord {
   calories: number | null; // kcal
   exerciseMin: number | null;
   stressAvg: number | null;
+  /** "Test RHR: 69 bpm" (null for "No data"); left out when the day has no such line, so it never clears a value. */
+  rhr?: number | null;
+  /** "Heart Rate: Avg 73 bpm | Min 35 bpm | Max 80 bpm" (the whole day). */
+  hrAvg: number | null;
+  hrMin: number | null;
+  hrMax: number | null;
   sleepHrAvg: number | null;
   sleepHrMin: number | null;
   sleepHrMax: number | null;
@@ -565,26 +571,102 @@ export function parseDailyHealthData(text: string): Parsed<DailyHealthRecord> {
       return m ? Number(m[1]) : null;
     };
     const hasSleepHr = 'Sleep HR' in fields;
+    const hasHr = 'Heart Rate' in fields;
+    const noData = (v: string) => /^no data\.?$/i.test(v.trim());
 
     const rec: DailyHealthRecord = {
       date: b.date,
       steps: read('Steps', readInt),
       calories: read('Calories', (v) => readUnit(v, 'kcal')),
       exerciseMin: read('Exercise', readHoursMinutes),
-      stressAvg: read('Stress', (v) => {
-        const m = v.match(/^Avg\s+(\d+)$/i);
-        return m ? Number(m[1]) : null;
-      }),
+      // Dec 2026 format: "Average Stress: 33"; before: "Stress: Avg 47".
+      stressAvg:
+        'Average Stress' in fields
+          ? noData(fields['Average Stress'])
+            ? null
+            : read('Average Stress', readInt)
+          : read('Stress', (v) => {
+              const m = v.match(/^Avg\s+(\d+)$/i);
+              return m ? Number(m[1]) : null;
+            }),
+      hrAvg: hasHr ? read('Heart Rate', sleepHr('Avg')) : null,
+      hrMin: hasHr ? read('Heart Rate', sleepHr('Min')) : null,
+      hrMax: hasHr ? read('Heart Rate', sleepHr('Max')) : null,
       sleepHrAvg: hasSleepHr ? read('Sleep HR', sleepHr('Avg')) : null,
       sleepHrMin: hasSleepHr ? read('Sleep HR', sleepHr('Min')) : null,
       sleepHrMax: hasSleepHr ? read('Sleep HR', sleepHr('Max')) : null,
       fields,
     };
+    // Resting HR: "Test RHR" has the same values the old queryRestingHeartRate gave (checked Dec 2026).
+    if ('Test RHR' in fields) rec.rhr = noData(fields['Test RHR']) ? null : read('Test RHR', (v) => readUnit(v, 'bpm'));
     if (Object.keys(fields).length === 0) warnings.push({ date: b.date, reason: "Couldn't read this day's summary", raw });
     else records.push(rec);
   }
 
   if (blocks.length === 0 && decodeText(text).trim() !== '') {
+    warnings.push({ reason: "Couldn't find any dated entries", raw: decodeText(text) });
+  }
+  return { records, warnings };
+}
+
+// ---------------------------------------------------------------- queryEvoLab trainingLoad
+
+export interface TrainingLoadRecord {
+  date: string;
+  /** "Optimized", "Maintaining", … as COROS words it. */
+  loadComment: string | null;
+  loadShort: number | null;
+  loadLong: number | null;
+  loadRatio: number | null;
+  fields: Record<string, string>;
+}
+
+const readDecimal = (v: string): number | null => {
+  const m = v.trim().match(/^(\d+(?:\.\d+)?)$/);
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * Real format (Dec 2026): "Training Load Assessment", "====", then per date a "YYYY-MM-DD" line
+ * followed by "Comment: Optimized", "Short-Term Load: 37", "Long-Term Load: 36", "Load Ratio: 1.02".
+ */
+export function parseTrainingLoad(text: string): Parsed<TrainingLoadRecord> {
+  const records: TrainingLoadRecord[] = [];
+  const warnings: ParseWarning[] = [];
+  let cur: { date: string; fields: Record<string, string> } | null = null;
+  const blocks: { date: string; fields: Record<string, string> }[] = [];
+  for (const line of decodeText(text).split('\n')) {
+    const t = line.trim();
+    const d = t.match(/^(\d{4}-\d{2}-\d{2}):?$/);
+    if (d) {
+      cur = { date: d[1], fields: {} };
+      blocks.push(cur);
+      continue;
+    }
+    if (!cur || t === '') continue;
+    const kv = splitKeyValue(t);
+    if (kv) cur.fields[kv[0]] = kv[1];
+    else if (!/^no data\.?$/i.test(t)) warnings.push({ date: cur.date, reason: "Couldn't read a training-load line", raw: t });
+  }
+  for (const b of blocks) {
+    if (Object.keys(b.fields).length === 0) continue;
+    const num = (key: string) => {
+      if (!(key in b.fields) || /^no data\.?$/i.test(b.fields[key])) return null;
+      const v = readDecimal(b.fields[key]);
+      if (v === null) warnings.push({ date: b.date, reason: `Couldn't read "${key}"`, raw: `${key}: ${b.fields[key]}` });
+      return v;
+    };
+    const c = b.fields['Comment'];
+    records.push({
+      date: b.date,
+      loadComment: c && !/^no data\.?$/i.test(c) ? c : null,
+      loadShort: num('Short-Term Load'),
+      loadLong: num('Long-Term Load'),
+      loadRatio: num('Load Ratio'),
+      fields: b.fields,
+    });
+  }
+  if (blocks.length === 0 && decodeText(text).trim() !== '' && !/no data/i.test(text)) {
     warnings.push({ reason: "Couldn't find any dated entries", raw: decodeText(text) });
   }
   return { records, warnings };

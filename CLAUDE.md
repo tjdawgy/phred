@@ -74,7 +74,9 @@ Screens:
 - **Label reader** (bottom sheet from the item editor): photo → crop → "Read label"
   (on-device OCR), or pasted text → "Check the label" review → "Add to ingredients"
   (into the editor; Save stores it).
-- **Training** (tab): Activity, Weekly (this week's count and minutes; uPlot bars of minutes
+- **Training** (tab): Activity, Training load (COROS EvoLab: short-term, long-term, ratio, COROS's
+  word, "As of" when not today; 28-day lines of short- and long-term; "Recovery 97% · Fresh · full in 8h
+  (COROS estimate, trend only)" from the latest recovery snapshot; hidden until either exists), Weekly (this week's count and minutes; uPlot bars of minutes
   for the last 8 Monday-start weeks, plus a training-load line when COROS gave one), then
   "Workouts (n)": every workout newest first, sport filter chips (All + one per sport with its
   count), each → workout detail.
@@ -182,8 +184,8 @@ Screens:
 - `src/today/useTodayData.ts` – loads `loadToday` data; reloads on sync, goal or check-in changes.
 - `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG.
   `src/ui/Chart.tsx` – uPlot wrapper for full charts (memoize its labels/series).
-- `src/training/training.ts` – pure: workout date/order, sport filters, training load, weekly
-  totals, the Today Workouts tile, days since, the raw-data report. `useWorkouts.ts` loads all
+- `src/training/training.ts` – pure: workout date/order, sport filters, training load (per workout, and
+  the EvoLab daily series `loadSeries` + `recoveryText`), weekly totals, the Today Workouts tile, days since, the raw-data report. `useWorkouts.ts` loads all
   workouts. Tested in `training.test.ts`.
 - `src/training/fit.ts` (FIT decoder: record messages → time, HR, distance, speed, altitude; compressed
   timestamps, both byte orders, dev fields skipped, ZIP unpacking, cut-off files warn), `fitSeries.ts`
@@ -673,7 +675,8 @@ owner asks, and update this list and its tests.
   `src/labs/labs.ts`.
 - Training: weeks start Monday (`WEEK_START_DAY`), the weekly chart shows 8 weeks, Today's
   Workouts tile lists at most 3 (`TILE_MAX` in `src/screens/Today.tsx`), lap data for at most
-  20 workouts per sync (`LAPS_PER_SYNC` in `src/coros/sync.ts`).
+  20 workouts per sync (`LAPS_PER_SYNC` in `src/coros/sync.ts`), the Training load card charts 28 days
+  (`LOAD_CHART_DAYS` in `src/training/training.ts`).
 - FIT charts: at most 600 points (`MAX_CHART_POINTS`), slower than 0.8 m/s = stopped (no pace,
   `STOPPED_SPEED_MS`), elevation changes under 1 m ignored for gain/loss, all in `src/training/fitSeries.ts`.
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
@@ -757,16 +760,17 @@ owner asks, and update this list and its tests.
   "Phred may call"), and calls only tools it offers. For each job the current name is
   tried first, then the older one: activity detail queryActivityDetail → getActivityDetail;
   recovery queryEvoLab {section: 'recovery'} → queryRecoveryStatus (saved as a recovery
-  snapshot); training load queryEvoLab {section: 'trainingLoad', days} → queryTrainingLoadAssessment
-  (kept raw only, not parsed yet). queryRestingHeartRate and queryStressLevel have no current
+  snapshot); training load queryEvoLab {section: 'trainingLoad', days} (parsed per date, below) →
+  queryTrainingLoadAssessment (kept raw only). queryRestingHeartRate and queryStressLevel have no current
   name: while the server doesn't offer them they're skipped with one warning ("COROS doesn't
-  offer this tool now; skipped") and Readiness has no resting-HR part until a replacement is
-  parsed. A tools/list failure is a warning; then the current names are tried.
-- Resting HR: the COROS docs put it in queryDailyHealthData's heart-rate section ("the resting heart
-  rate measured that day"); queryHealthCheckTimeSeries has none (HR, HRV, stress, breathing, SpO2 per
-  check). The parser waits for the real reply text (Settings → Latest raw COROS replies). Daily stress
-  already comes from queryDailyHealthData (`stressAvg`). queryHealthCheckTimeSeries {days: 7} is
-  fetched each sync and kept raw only.
+  offer this tool now; skipped"); their data now comes from queryDailyHealthData (below). A tools/list failure is a warning; then the current names are tried.
+- Resting HR (Dec 17 2026 on): queryDailyHealthData's per-day "Test RHR: 69 bpm" ("No data" → null) →
+  `dailyMetrics.rhr`. Checked against the old queryRestingHeartRate: the same value for every shared day,
+  so it's the same measurement (not a new calculation) and Readiness uses it unchanged. A day without the
+  line leaves `rhr` alone. The header's "Resting HR (current)" is ignored. Daily stress: "Average
+  Stress: 33" (before: "Stress: Avg 47") → `stressAvg`. queryHealthCheckTimeSeries {days: 7} is fetched
+  each sync and kept raw only (it holds manual spot checks, e.g. "Resting Heart Rate: 55 bpm" from one
+  check weeks ago, not a daily value).
 - Workouts: one row per labelId, updated on every re-sync. getActivityDetail is
   called once per workout (until it succeeds). Every workout (any sport, also ones stored
   before) gets queryActivitySummary once (`summaryFields` / `summaryRawId`, up to
@@ -801,11 +805,18 @@ owner asks, and update this list and its tests.
     a "Note:" line, then per-date blocks "--- yyyyMMdd ---" with pieces like
     "Steps: 14,591 | Calories: 1,357 kcal | Exercise: 2h 27min", "Stress: Avg 47",
     and an optional "Sleep Summary:" with "Total: … | Deep: … | …" and
-    "Sleep HR: Avg 72 bpm | Min 64 bpm | Max 85 bpm". Numbers have commas;
+    "Sleep HR: Avg 72 bpm | Min 64 bpm | Max 85 bpm". Since Dec 17 2026 also "Average Stress: 33",
+    "Relaxed/Low/Medium/High: No data" lines, "Heart Rate: Avg 73 bpm | Min 35 bpm | Max 80 bpm" (the
+    whole day → hrAvg/hrMin/hrMax) and "Test RHR: 69 bpm" / "Test RHR: No data". Numbers have commas;
     durations look like "2h 27min", "1h 0min", "58 min", "0 min". Stored per
-    date: steps, calories, exerciseMin, stressAvg, sleepHrAvg/Min/Max. The
+    date: steps, calories, exerciseMin, stressAvg, rhr, hrAvg/Min/Max, sleepHrAvg/Min/Max. The
     Sleep Summary Total includes awake time: asleep time and stages come only
     from querySleepOverview; only Sleep HR is taken from here.
+  - queryEvoLab {section: 'trainingLoad'}: "Training Load Assessment", "====", then per date a
+    "YYYY-MM-DD" line + "Comment: Optimized" (also "Maintaining", …), "Short-Term Load: 37",
+    "Long-Term Load: 36", "Load Ratio: 1.02" → dailyMetrics loadComment, loadShort, loadLong, loadRatio
+    (`parseTrainingLoad`). {section: 'recovery'}: "Recovery: 97%", "Level: Fresh", "Estimated Full
+    Recovery: 8h" (same as the old queryRecoveryStatus).
   - HRV statuses: "Above normal" → Above, "Normal", "Below normal" → Below,
     "Low" (e.g. "HRV Avg: 29 ms — Low"). Any other status word is stored and
     shown as-is, without a warning. Low and Below show in red.
@@ -879,7 +890,9 @@ Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`
   (Above/Normal/Below/Low, or any other word as-is), hrvLow, hrvHigh, hrvBaseline
   (daily assessment only, no raw HRV points), stress (queryStressLevel), steps,
   calories, exerciseMin, stressAvg, sleepHrAvg, sleepHrMin, sleepHrMax
-  (queryDailyHealthData), stressFields, dailyFields (all fields as text).
+  (queryDailyHealthData), stressFields, dailyFields (all fields as text); added later without a
+  version bump: hrAvg, hrMin, hrMax (queryDailyHealthData), loadComment, loadShort, loadLong,
+  loadRatio (queryEvoLab trainingLoad).
 - `recoverySnapshots`: ++id, syncedAt, fields, rawText, rawId.
 - `workouts`: key `labelId`: date, sportName, sportType, location, startTs,
   endTs, start, end, durationSec, distanceKm, sets, avgHr, calories,
