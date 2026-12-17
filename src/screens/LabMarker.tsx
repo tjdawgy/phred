@@ -1,7 +1,7 @@
 // Marker detail (D55): latest value, the range band, every result, star/unstar,
 // edit/delete a result, and "Changed between draws".
 import { useEffect, useState } from 'react';
-import { db, type LabResult, type SupplementItem, type Target } from '../db';
+import { db, type LabResult, type NutrientGoal, type SupplementItem, type Target } from '../db';
 import { GOALS_EVENT } from '../goals';
 import {
   changesBetweenDraws,
@@ -23,10 +23,13 @@ import { BackBar } from './BackBar';
 import { longDay, RangeBand, ResultSheet, shortDay, StatusChip } from './LabParts';
 
 /** Supplement items and every goal version, for "Changed between draws". */
-function useChangeSources(): { items: SupplementItem[]; targets: Target[] } | null {
-  const [data, setData] = useState<{ items: SupplementItem[]; targets: Target[] } | null>(null);
+function useChangeSources(): { items: SupplementItem[]; targets: Target[]; nutrientGoals: NutrientGoal[] } | null {
+  const [data, setData] = useState<{ items: SupplementItem[]; targets: Target[]; nutrientGoals: NutrientGoal[] } | null>(null);
   useEffect(() => {
-    const load = () => Promise.all([db.supplementItems.toArray(), db.targets.toArray()]).then(([items, targets]) => setData({ items, targets }));
+    const load = () =>
+      Promise.all([db.supplementItems.toArray(), db.targets.toArray(), db.nutrientGoals.toArray()]).then(([items, targets, nutrientGoals]) =>
+        setData({ items, targets, nutrientGoals }),
+      );
     load();
     window.addEventListener(GOALS_EVENT, load);
     return () => window.removeEventListener(GOALS_EVENT, load);
@@ -56,7 +59,7 @@ export function LabMarkerScreen({ id }: { id: string }) {
   const change = changeSinceLast(history);
   const ref = latest ? rangeText(referenceRange(latest.result)) : '';
   const opt = latest ? rangeText(optimalRange(latest.result)) : '';
-  const between = sources ? changesBetweenDraws(history.map((h) => h.panel), sources.items, sources.targets) : [];
+  const between = sources ? changesBetweenDraws(history.map((h) => h.panel), sources.items, sources.targets, sources.nutrientGoals) : [];
 
   return (
     <main>

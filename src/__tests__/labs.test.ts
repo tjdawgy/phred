@@ -495,7 +495,7 @@ describe('database version 11, backup and CSV', () => {
     old.close();
     const db = new HealthDB(name);
     await db.open();
-    expect(db.verno).toBe(11);
+    expect(db.verno).toBe(DB_VERSION);
     expect(await db.labMarkers.count()).toBe(0);
     expect(await db.labPanels.count()).toBe(0);
     expect(await db.labResults.count()).toBe(0);
@@ -538,7 +538,7 @@ describe('database version 11, backup and CSV', () => {
     expect(await db.labResults.count()).toBe(0);
     expect((await loadLabSettings(db)).prepItems).toHaveLength(9);
     expect(await db.weights.count()).toBe(1);
-    expect(DB_VERSION).toBe(11);
+    expect(DB_VERSION).toBe(12);
   });
 
   it('labs.csv is in the import format and re-imports to the same data', async () => {

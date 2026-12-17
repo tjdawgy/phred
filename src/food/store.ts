@@ -1,7 +1,8 @@
 // Reading and writing foods and food logs (Dexie). The library builds itself
 // from what's logged (D32, D49): saving an entry adds its food automatically.
 import { useEffect, useState } from 'react';
-import type { Food, FoodLog, HealthDB, Meal, Nutrients, Portion } from '../db';
+import type { Food, FoodLog, HealthDB, Meal, Nutrients, Portion, ProviderApproval, SupplementItem, SupplementLog } from '../db';
+import { SUPPLEMENTS_EVENT } from '../supplements/store';
 import { GOALS_EVENT, loadGoals, type Goals } from '../goals';
 import { dayOf } from '../logging/day';
 import { isoDate, isoWithOffset } from '../util/time';
@@ -207,6 +208,52 @@ export async function setFoodHidden(db: HealthDB, id: number, hidden: boolean): 
   notify();
 }
 
+/** Sets (or clears, with '') a food's display name (D61). Every entry of the food shows it; numbers never change. */
+export async function setFoodDisplayName(db: HealthDB, id: number, name: string, now = new Date()): Promise<void> {
+  const t = name.trim();
+  await db.foods.update(id, { displayName: t || null, updatedAt: isoWithOffset(now) });
+  notify();
+}
+
+/** "Rename" on an entry: renames its library food, or (an estimate not in the library) the entry itself. */
+export async function renameEntry(db: HealthDB, log: Pick<FoodLog, 'id' | 'foodId'>, name: string, now = new Date()): Promise<void> {
+  if (log.foodId != null && (await db.foods.get(log.foodId))) return setFoodDisplayName(db, log.foodId, name, now);
+  const t = name.trim();
+  await db.foodLogs.update(log.id!, { displayName: t || null, updatedAt: isoWithOffset(now) });
+  notify();
+}
+
+// ---- supplements in totals (D59) and provider-approved upper limits (D60)
+export const INCLUDE_SUPPLEMENTS_SETTING = 'food.includeSupplements';
+
+export async function getIncludeSupplements(db: HealthDB): Promise<boolean> {
+  return (await db.settings.get(INCLUDE_SUPPLEMENTS_SETTING))?.value !== false;
+}
+
+export async function setIncludeSupplements(db: HealthDB, on: boolean): Promise<void> {
+  await db.settings.put({ key: INCLUDE_SUPPLEMENTS_SETTING, value: on });
+  notify();
+}
+
+/** Marks a nutrient's upper limit as provider-approved from `since` (silences the amber). */
+export async function approveUpperLimit(db: HealthDB, key: string, since: string, now = new Date()): Promise<void> {
+  await db.providerApprovals.put({ key, since, createdAt: isoWithOffset(now) });
+  notify();
+}
+
+/** Undoes the mark. Returns the old row (for Undo). */
+export async function removeApproval(db: HealthDB, key: string): Promise<ProviderApproval | undefined> {
+  const row = await db.providerApprovals.get(key);
+  await db.providerApprovals.delete(key);
+  notify();
+  return row;
+}
+
+export async function restoreApproval(db: HealthDB, row: ProviderApproval): Promise<void> {
+  await db.providerApprovals.put(row);
+  notify();
+}
+
 /** Ids of foods used by at least one log. */
 export async function usedFoodIds(db: HealthDB): Promise<Set<number>> {
   const ids = (await db.foodLogs.orderBy('foodId').uniqueKeys()) as number[];
@@ -221,18 +268,27 @@ export interface FoodScreenData {
   logs: FoodLog[];
   goals: Goals;
   usdaKey: string;
+  /** Today's supplement logs and every item (for supplements in totals). */
+  supplementLogs: SupplementLog[];
+  supplementItems: SupplementItem[];
+  approvals: ProviderApproval[];
+  includeSupplements: boolean;
 }
 
 export async function loadFood(db: HealthDB, now = new Date()): Promise<FoodScreenData> {
   const today = isoDate(now);
   const yesterday = isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-  const [foods, logs, goals, usdaKey] = await Promise.all([
+  const [foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements] = await Promise.all([
     db.foods.toArray(),
     db.foodLogs.where('date').between(yesterday, today, true, true).toArray(),
     loadGoals(db),
     getUsdaKey(db),
+    db.supplementLogs.where('date').equals(today).toArray(),
+    db.supplementItems.toArray(),
+    db.providerApprovals.toArray(),
+    getIncludeSupplements(db),
   ]);
-  return { today, foods, logs, goals, usdaKey };
+  return { today, foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements };
 }
 
 /** Food data, reloaded when foods, logs or goals change. */
@@ -241,11 +297,10 @@ export function useFood(db: HealthDB, version = 0): FoodScreenData | null {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const on = () => setTick((t) => t + 1);
-    window.addEventListener(FOOD_EVENT, on);
-    window.addEventListener(GOALS_EVENT, on);
+    const events = [FOOD_EVENT, GOALS_EVENT, SUPPLEMENTS_EVENT];
+    for (const e of events) window.addEventListener(e, on);
     return () => {
-      window.removeEventListener(FOOD_EVENT, on);
-      window.removeEventListener(GOALS_EVENT, on);
+      for (const e of events) window.removeEventListener(e, on);
     };
   }, []);
   useEffect(() => {

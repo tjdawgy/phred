@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV10, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
+import { migrateToV10, migrateToV12, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -250,7 +250,10 @@ export interface WeightTarget extends GoalVersion {
   targetLb: number | null; // null = start × 0.95
 }
 
-/** Food targets (D51): carbs per meal and per day are limits (amber when over); fiber is a goal to reach. */
+/**
+ * Food targets (D51), versions 10–11 only. Since version 12 (D58) they are
+ * nutrient goals (`nutrientGoals`); migrateToV12 moves them and removes these rows.
+ */
 export interface FoodTarget extends GoalVersion {
   kind: 'food';
   mealCarbsG: number; // ≤ per meal
@@ -330,7 +333,8 @@ export interface SupplementItem {
 }
 
 // ---- Version 9: ingredients per item (D47).
-export type IngredientUnit = 'IU' | 'mcg' | 'mg' | 'g' | 'CFU' | 'other';
+/** 'kcal' and 'mcg DFE' since version 12 (D59): calories, and folate as dietary folate equivalents. */
+export type IngredientUnit = 'IU' | 'mcg' | 'mg' | 'g' | 'CFU' | 'kcal' | 'mcg DFE' | 'other';
 
 /** One ingredient, per one unit of the item. */
 export interface Ingredient {
@@ -410,6 +414,8 @@ export interface Food {
   servingGrams: number | null;
   nutrients: Nutrients;
   portions: Portion[];
+  /** Short name shown everywhere instead of `name` (D61); `name` stays on the detail. No index, optional. */
+  displayName?: string | null;
   barcode: string | null; // for Food v2
   /** Hidden from search and Recent (a used food can't be deleted). */
   hidden: boolean;
@@ -428,6 +434,8 @@ export interface FoodLog {
   meal: Meal;
   foodId: number | null; // null: a quick estimate not saved to the library
   foodName: string; // copied at logging time
+  /** "Rename" of an entry with no library food (D61). Entries of a library food show the food's display name. */
+  displayName?: string | null;
   kind: FoodKind;
   amount: number;
   portionLabel: string;
@@ -504,6 +512,37 @@ export interface LabSettings {
   updatedAt: string;
 }
 
+// ---- Version 12: flexible nutrient goals (D58) and provider-approved upper limits (D60).
+export type GoalPeriod = 'meal' | 'day';
+export type GoalType = 'max' | 'min' | 'range';
+
+/**
+ * One version of a nutrient goal. A goal is all rows with the same `goalId`;
+ * the version in effect on a date is the latest with startDate ≤ date
+ * (nothing before the first). `ended` = deleted from that date on.
+ * Values are in the nutrient's food unit (src/food/nutrients.ts).
+ */
+export interface NutrientGoal {
+  id?: number;
+  goalId: string;
+  startDate: string; // YYYY-MM-DD
+  key: string; // nutrient key, e.g. 'carbs'
+  period: GoalPeriod;
+  type: GoalType;
+  min: number | null; // 'min' and 'range'
+  max: number | null; // 'max' and 'range'
+  ended: boolean;
+  source: ManualSource;
+  createdAt: string;
+}
+
+/** A nutrient whose upper-limit warning the provider approved (D60). Deleting the row undoes it. */
+export interface ProviderApproval {
+  key: string; // nutrient key
+  since: string; // YYYY-MM-DD
+  createdAt: string;
+}
+
 /**
  * The schema of each version (only what changed). Never edit a shipped version:
  * add a new one. Backups use this to rebuild an older database and migrate it.
@@ -550,10 +589,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
     labResults: '++id, &[panelId+markerId], panelId, markerId',
     labSettings: 'id',
   },
+  // v12: nutrient goals (D58; migrateToV12 moves the food targets) and provider-approved marks (D60).
+  12: { nutrientGoals: '++id, goalId, startDate, key', providerApprovals: 'key' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10, 12: migrateToV12 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));
@@ -584,6 +625,8 @@ export class HealthDB extends Dexie {
   labPanels!: EntityTable<LabPanel, 'id'>;
   labResults!: EntityTable<LabResult, 'id'>;
   labSettings!: EntityTable<LabSettings, 'id'>;
+  nutrientGoals!: EntityTable<NutrientGoal, 'id'>;
+  providerApprovals!: EntityTable<ProviderApproval, 'key'>;
 
   constructor(name = 'health') {
     super(name);

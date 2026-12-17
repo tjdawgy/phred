@@ -1,8 +1,9 @@
 // Database upgrades that move data (schema lives in db.ts).
 import type { Transaction } from 'dexie';
-import type { CaffeineEntry, Drink, DrinkPreset, Target } from './db';
+import type { CaffeineEntry, Drink, DrinkPreset, FoodTarget, Target } from './db';
 import { INITIAL_GOALS, INITIAL_GOALS_DATE } from './goals';
 import { starterTags } from './checkins/checkins';
+import { migrateFoodTargets } from './food/nutrientGoals';
 
 /** The three example drinks version 4 seeded. */
 export const OLD_SEED_NAMES = ['brewed coffee', 'espresso shot', 'energy drink'];
@@ -109,4 +110,19 @@ export async function migrateToV10(tx: Transaction): Promise<void> {
   for (const kind of ['food', 'eatingWindow'] as const)
     if ((await tx.table('targets').where('kind').equals(kind).count()) === 0)
       await tx.table('targets').add({ ...INITIAL_GOALS[kind], startDate: INITIAL_GOALS_DATE });
+}
+
+/**
+ * v11 → v12 (D58): the food targets (carbs per meal, carbs per day, fiber) become
+ * nutrient goals with the same start dates; the old rows are removed.
+ */
+export async function migrateToV12(tx: Transaction): Promise<void> {
+  const targets = tx.table('targets');
+  const food = (await targets.where('kind').equals('food').toArray()) as FoodTarget[];
+  const goals = tx.table('nutrientGoals');
+  if (food.length && (await goals.count()) === 0) {
+    const createdAt = new Date().toISOString();
+    for (const v of migrateFoodTargets(food)) await goals.add({ ...v, source: 'manual', createdAt });
+  }
+  await targets.where('kind').equals('food').delete();
 }
