@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { db, type DailyMetrics, type SleepNight } from '../db';
 import type { SyncController } from '../coros/useSync';
-import { ToolsBox } from '../coros/ToolsBox';
+import { LatestRawBox, ToolsBox } from '../coros/ToolsBox';
 import { WarningsBox } from '../coros/WarningsBox';
 import { navigate } from '../router';
 import { ChevronRight } from '../ui/icons';
@@ -136,6 +136,7 @@ export function Settings({ s }: { s: SyncController }) {
 
       <WarningsBox warnings={s.sync?.warnings ?? []} />
       <ToolsBox version={s.version} />
+      <LatestRawBox version={s.version} />
 
       <BackupSection s={s} />
 
