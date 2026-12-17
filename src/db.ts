@@ -179,6 +179,8 @@ export interface Workout {
   fit?: import('./training/fitLoad').WorkoutFit | null;
   /** What happened the last time the FIT file was asked for, in words. */
   fitLog?: string[] | null;
+  /** When the sync last tried to load the FIT file by itself (once per workout; D63). */
+  fitAutoAt?: string | null;
 
   source: Source;
   updatedAt: string;

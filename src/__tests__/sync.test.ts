@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HealthDB } from '../db';
 import { ALLOWED_COROS_TOOLS } from '../coros/allowlist';
-import { LAPS_PER_SYNC, NOT_OFFERED, PARSER_VERSION, TOOL_ERROR, dateChunks, getSyncState, isNetworkError, reparseIfParsersChanged, reparseStored, runSync, shouldAutoSync, stopsSync, type ToolCaller } from '../coros/sync';
+import { FIT_AUTO_PER_DAY, FIT_DAY_KEY, FIT_NOT_LOADED, LAPS_PER_SYNC, NOT_OFFERED, fitAutoQueue, PARSER_VERSION, TOOL_ERROR, dateChunks, getSyncState, isNetworkError, reparseIfParsersChanged, reparseStored, runSync, shouldAutoSync, stopsSync, type ToolCaller } from '../coros/sync';
 import { KEYS, getSetting, setSetting } from '../coros/tokens';
 import { HRV_TWO_SECTIONS } from './fixtures';
 
@@ -391,5 +391,77 @@ describe('final real formats in the sync', () => {
     await setSetting(db, KEYS.parserVersion, 2);
     expect(await reparseIfParsersChanged(db)).toBe(true);
     expect((await db.workouts.get('482457443641622531'))?.strength?.sets).toHaveLength(14);
+  });
+});
+
+describe('automatic FIT loading (D63)', () => {
+  const offeredAll = (extra: string[] = []) => async () =>
+    ['querySleepOverview', 'querySleepHrv', 'queryDailyHealthData', 'querySportRecords', 'queryActivitySummary', 'queryActivityDetail', 'queryActivityLapData', 'queryEvoLab', ...extra].map((name) => ({ name, readOnly: true }));
+  const FIT_TOOLS = ['queryActivityFitFileDownloadUrls', 'downloadActivityFitFiles'];
+
+  function fitSpy(ok = true) {
+    const loaded: string[] = [];
+    const loadFit = async (w: { labelId: string }) => {
+      loaded.push(w.labelId);
+      if (ok) await db.workouts.update(w.labelId, { fit: { sampleCount: 1 } as never });
+      return { fit: ok ? {} : null, log: ok ? ['Done'] : ['The download failed: HTTP 403.'] };
+    };
+    return { loaded, loadFit };
+  }
+
+  it('loads new workouts newest first, once each, and counts them for the day', async () => {
+    const spy = fitSpy();
+    await runSync(db, fakeCoros().call, { now: TODAY, pauseMs: 0, listTools: offeredAll(FIT_TOOLS), loadFit: spy.loadFit });
+    expect(spy.loaded).toEqual(['900000000000000001', '482457443641622531']); // walk (Dec 15), then strength (Dec 14)
+    expect((await db.workouts.get('900000000000000001'))?.fitAutoAt).toBeTruthy();
+    expect(await getSetting(db, FIT_DAY_KEY)).toEqual({ date: '2026-12-15', count: 2 });
+
+    await runSync(db, fakeCoros().call, { now: TODAY, pauseMs: 0, listTools: offeredAll(FIT_TOOLS), loadFit: spy.loadFit });
+    expect(spy.loaded).toHaveLength(2); // already loaded: not again
+  });
+
+  it('a failed load is a warning and is not retried automatically', async () => {
+    const spy = fitSpy(false);
+    const state = await runSync(db, fakeCoros().call, { now: TODAY, pauseMs: 0, listTools: offeredAll(FIT_TOOLS), loadFit: spy.loadFit });
+    expect(state.warnings.filter((w) => w.reason === FIT_NOT_LOADED)).toHaveLength(2);
+    expect(state.lastError).toBeNull();
+    await runSync(db, fakeCoros().call, { now: TODAY, pauseMs: 0, listTools: offeredAll(FIT_TOOLS), loadFit: spy.loadFit });
+    expect(spy.loaded).toHaveLength(2);
+  });
+
+  it('stops at the daily cap; the next day starts again', async () => {
+    await setSetting(db, FIT_DAY_KEY, { date: '2026-12-15', count: FIT_AUTO_PER_DAY - 1 });
+    const spy = fitSpy();
+    await runSync(db, fakeCoros().call, { now: TODAY, pauseMs: 0, listTools: offeredAll(FIT_TOOLS), loadFit: spy.loadFit });
+    expect(spy.loaded).toEqual(['900000000000000001']);
+    expect(await getSetting(db, FIT_DAY_KEY)).toEqual({ date: '2026-12-15', count: FIT_AUTO_PER_DAY });
+    const tomorrow = new Date(2026, 11, 16, 9, 0);
+    await runSync(db, fakeCoros().call, { now: tomorrow, pauseMs: 0, listTools: offeredAll(FIT_TOOLS), loadFit: spy.loadFit });
+    expect(spy.loaded).toEqual(['900000000000000001', '482457443641622531']);
+    expect(await getSetting(db, FIT_DAY_KEY)).toEqual({ date: '2026-12-16', count: 1 });
+  });
+
+  it('skips when COROS offers no FIT tool', async () => {
+    const spy = fitSpy();
+    await runSync(db, fakeCoros().call, { now: TODAY, pauseMs: 0, listTools: offeredAll(), loadFit: spy.loadFit });
+    expect(spy.loaded).toEqual([]);
+  });
+
+  it('only workouts from the last 7 days, with a sport type, not loaded or tried', () => {
+    const w = (labelId: string, date: string, more: object = {}) => ({ labelId, date, sportType: 900, startTs: Date.parse(date) / 1000, ...more }) as never;
+    const q = fitAutoQueue(
+      [
+        w('old', '2026-12-08'),
+        w('edge', '2026-12-09'),
+        w('new', '2026-12-15'),
+        w('loaded', '2026-12-14', { fit: {} }),
+        w('tried', '2026-12-14', { fitAutoAt: 'x' }),
+        w('nosport', '2026-12-14', { sportType: null }),
+      ],
+      TODAY,
+      10,
+    );
+    expect(q.map((x: { labelId: string }) => x.labelId)).toEqual(['new', 'edge']);
+    expect(fitAutoQueue([w('new', '2026-12-15')], TODAY, 0)).toEqual([]);
   });
 });

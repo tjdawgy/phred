@@ -45,6 +45,13 @@ export const PARSER_VERSION = 5;
 /** Lap-data calls per sync at most (newest workouts first); the rest come on later syncs. */
 export const LAPS_PER_SYNC = 20;
 
+/** FIT files the sync loads by itself per day (COROS allows 50 a day; D63). */
+export const FIT_AUTO_PER_DAY = 10;
+/** Only workouts from the last this-many days load by themselves; older ones use the button. */
+export const FIT_AUTO_DAYS = RECENT_DAYS;
+export const FIT_DAY_KEY = 'fit.autoDay';
+export const FIT_NOT_LOADED = 'FIT file not loaded automatically (the workout screen can try again)';
+
 export const TOOL_ERROR = 'COROS returned an error';
 export const NOT_OFFERED = "COROS doesn't offer this tool now; skipped";
 
@@ -250,6 +257,21 @@ export interface SyncOptions {
   onProgress?: (message: string) => void;
   /** The server's tools/list. When given, only tools it offers are called. */
   listTools?: () => Promise<CorosToolInfo[]>;
+  /** Load one workout's FIT file (D63). Not given = no automatic FIT loading. */
+  loadFit?: (w: Workout) => Promise<{ fit: unknown; log: string[] }>;
+}
+
+/**
+ * Workouts whose FIT file the sync loads by itself: from the last FIT_AUTO_DAYS days, with a
+ * sport type, no FIT data and never tried automatically; newest first, at most `room`.
+ */
+export function fitAutoQueue(workouts: Workout[], today: Date, room: number): Workout[] {
+  if (room <= 0) return [];
+  const from = isoDate(daysAgo(FIT_AUTO_DAYS - 1, today));
+  return workouts
+    .filter((w) => w.sportType !== null && !w.fit && !w.fitAutoAt && w.date >= from)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.startTs ?? 0) - (a.startTs ?? 0))
+    .slice(0, room);
 }
 
 /**
@@ -449,6 +471,22 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
       if (!lapTool || gone.has(lapTool)) break;
       progress(`Workout laps ${i + 1}/${needLaps.length}`);
       await fetchAndApply(lapTool, { labelId: w.labelId, sportType: w.sportType });
+    }
+
+    // FIT files for new workouts (D63): all sports, newest first, at most FIT_AUTO_PER_DAY a day.
+    if (opts.loadFit && use('queryActivityFitFileDownloadUrls', 'downloadActivityFitFiles')) {
+      const day = isoDate(today);
+      const used = await getSetting<{ date: string; count: number }>(db, FIT_DAY_KEY);
+      let count = used?.date === day ? used.count : 0;
+      const queue = fitAutoQueue(await db.workouts.toArray(), today, FIT_AUTO_PER_DAY - count);
+      for (const [i, w] of queue.entries()) {
+        progress(`FIT files ${i + 1}/${queue.length}`);
+        if (calls++ > 0 && pauseMs > 0) await sleep(pauseMs);
+        await db.workouts.update(w.labelId, { fitAutoAt: isoWithOffset() });
+        await setSetting(db, FIT_DAY_KEY, { date: day, count: ++count });
+        const r = await opts.loadFit({ ...w, fitAutoAt: isoWithOffset() });
+        if (!r.fit) warnings.push({ tool: 'FIT file', date: w.date, reason: FIT_NOT_LOADED, raw: `${w.sportName} ${w.date}\n${r.log.join('\n')}` });
+      }
     }
   } catch (err) {
     await setSetting(db, KEYS.sync, {
