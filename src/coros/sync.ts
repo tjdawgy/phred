@@ -358,6 +358,13 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
     await fetchDays(use('queryStressLevel'));
     progress('Daily summary');
     await fetchDays(use('queryDailyHealthData'));
+    // Health checks (HR, HRV, stress, breathing, SpO2): kept raw until its format has been seen.
+    progress('Health checks');
+    const checkTool = use('queryHealthCheckTimeSeries');
+    if (checkTool) {
+      const r = await fetchRaw(checkTool, { days: RECENT_DAYS }); // max 7 days
+      if (r.isError) toolError(checkTool, r.text);
+    }
 
     progress('Recovery');
     const recTool = use('queryEvoLab', 'queryRecoveryStatus');

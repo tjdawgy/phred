@@ -121,12 +121,18 @@ Screens:
 - **Workout detail** (`#/workout/<labelId>`): summary (start–end; "Calories (estimate)";
   strength: "Avg HR (low trust while lifting)", D23), the strength set list, and "Raw COROS
   data" with "Copy raw data" (this workout's querySportRecords block, queryActivitySummary,
-  queryActivityDetail (or getActivityDetail) and queryActivityLapData as text, for building the parsers). Full detail grid and lap / zone /
-  set charts come in the next step, once real raw data has been pasted.
+  queryActivityDetail (or getActivityDetail) and queryActivityLapData as text, plus the parsed FIT
+  file's fields and load log, for building the parsers). "Heart rate, pace & elevation": "Load FIT
+  file" (on request only; COROS allows 50 FIT files a day) → uPlot lines over time (HR; pace min/mi,
+  inverted, stops as gaps; elevation ft + gain/loss), or the step-by-step log of what failed (e.g. the
+  download link blocked by the browser). Full detail grid and lap / zone / set charts come once real
+  raw data has been pasted.
 
 ## Stack
 
 - Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa (D4, D5, D6).
+- FIT files: our own decoder (`src/training/fit.ts`, the open FIT protocol; Garmin's FIT SDK is
+  not used because of its license terms) + `fflate` (MIT) to unzip. Parsed on the phone.
 - Charts (D28): uPlot (npm `uplot`, MIT), bundled, no CDN. `src/ui/Chart.tsx` wraps it
   (category x axis, bars / lines, left and right axes); colors and fonts come from
   `src/theme.ts` (canvas can't read CSS variables). Shape data in pure tested functions.
@@ -179,6 +185,11 @@ Screens:
 - `src/training/training.ts` – pure: workout date/order, sport filters, training load, weekly
   totals, the Today Workouts tile, days since, the raw-data report. `useWorkouts.ts` loads all
   workouts. Tested in `training.test.ts`.
+- `src/training/fit.ts` (FIT decoder: record messages → time, HR, distance, speed, altitude; compressed
+  timestamps, both byte orders, dev fields skipped, ZIP unpacking, cut-off files warn), `fitSeries.ts`
+  (pure: ≤ 600-point buckets, pace, elevation gain), `fitLoad.ts` (link → browser download → else the
+  file in `downloadActivityFitFiles`'s reply → parse → `workouts.fit` + `fitLog`). Tested in `fit.test.ts`
+  (FIT files written in the test from the spec). `src/ui/Chart.tsx` also has `TimeChart`.
 - `src/logging/` – water & caffeine: `day.ts` (local-day helpers),
   `caffeine.ts` (totals, late flag, bedtime estimate), `store.ts` (Add-form
   parsing, recent chips, prefill/autocomplete, Dexie reads/writes, drinks
@@ -663,6 +674,8 @@ owner asks, and update this list and its tests.
 - Training: weeks start Monday (`WEEK_START_DAY`), the weekly chart shows 8 weeks, Today's
   Workouts tile lists at most 3 (`TILE_MAX` in `src/screens/Today.tsx`), lap data for at most
   20 workouts per sync (`LAPS_PER_SYNC` in `src/coros/sync.ts`).
+- FIT charts: at most 600 points (`MAX_CHART_POINTS`), slower than 0.8 m/s = stopped (no pace,
+  `STOPPED_SPEED_MS`), elevation changes under 1 m ignored for gain/loss, all in `src/training/fitSeries.ts`.
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
   faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
   `src/weight/weight.ts`.
@@ -749,6 +762,11 @@ owner asks, and update this list and its tests.
   name: while the server doesn't offer them they're skipped with one warning ("COROS doesn't
   offer this tool now; skipped") and Readiness has no resting-HR part until a replacement is
   parsed. A tools/list failure is a warning; then the current names are tried.
+- Resting HR: the COROS docs put it in queryDailyHealthData's heart-rate section ("the resting heart
+  rate measured that day"); queryHealthCheckTimeSeries has none (HR, HRV, stress, breathing, SpO2 per
+  check). The parser waits for the real reply text (Settings → Latest raw COROS replies). Daily stress
+  already comes from queryDailyHealthData (`stressAvg`). queryHealthCheckTimeSeries {days: 7} is
+  fetched each sync and kept raw only.
 - Workouts: one row per labelId, updated on every re-sync. getActivityDetail is
   called once per workout (until it succeeds). Every workout (any sport, also ones stored
   before) gets queryActivitySummary once (`summaryFields` / `summaryRawId`, up to
@@ -866,7 +884,9 @@ Version 3 adds (all metric, as COROS sends them; every row has `source: 'COROS'`
 - `workouts`: key `labelId`: date, sportName, sportType, location, startTs,
   endTs, start, end, durationSec, distanceKm, sets, avgHr, calories,
   listFields, isStrength, detailFields, detailRawId, summaryFields, summaryRawId (no index,
-  no version bump), lapRaw, lapRawId, strength (parsed sets/totals, see above).
+  no version bump), lapRaw, lapRawId, strength (parsed sets/totals, see above), fit (FIT chart data:
+  via, sampleCount, first/lastTs, recordFields, messageCounts, series, elevation, warnings) and fitLog
+  (no index, no version bump; FIT files themselves are never stored).
 
 Version 4 adds (manual logging, source "manual"):
 - `waterEntries`: ++id, date, time: oz.
@@ -943,7 +963,7 @@ Version 11 adds (no data to move):
 - D4 React + TypeScript + Vite, Vitest tests.
 - D5 IndexedDB via Dexie, versioned schema with migrations; the schema list is shared so restore can migrate old backups. navigator.storage.persist() is requested.
 - D6 Service worker; works offline except syncing and food lookups.
-- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), and later Open Food Facts. (The OCR files are served from our own site, D48.)
+- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), the FIT download links COROS hands out (workout screen, on request), and later Open Food Facts. (The OCR files are served from our own site, D48.)
 - D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
 - D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
 - D16 Every logged or synced data record stores its source (manual, COROS, etc.). Config tables (settings, tags) and raw COROS response logs don't need one.
@@ -951,7 +971,7 @@ Version 11 adds (no data to move):
 - D18 Backup = phred-backup-YYYY-MM-DD.json via share sheet → Save to Files. Includes all health data and goals, including COROS history (COROS only re-sends ~90 days). Excludes COROS tokens and all other COROS sign-in settings (sign in again after a restore), the USDA API key, and the backup reminder's own settings. Restore previews first, replaces everything in one transaction, migrates older versions, refuses newer ones. CSV export of each data type. Banner if the last backup is older than 7 days and something has been logged by hand (water, caffeine, check-in, weigh-in, supplement log, food).
 - D19 One feature per prompt, tested on the phone before the next.
 - D20 Every prompt starts with "Read CLAUDE.md first"; Claude Code updates CLAUDE.md when decisions change.
-- D21 Read-only COROS allowlist enforced in code (any other tool throws). Current names (COROS tool list, Dec 17 2026): querySleepOverview, querySleepHrv, queryDailyHealthData, querySportRecords, queryActivitySummary, queryActivityDetail, queryActivityLapData, queryEvoLab (sections overview / recovery / trainingLoad), queryHeartRateTimeSeries. Older names, kept only for as long as the server's tools/list still offers them: queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryRecoveryStatus, queryTrainingLoadAssessment, getActivityDetail. Never write tools (e.g. saveWeight, uploadActivityFile, create/update/schedule workouts and plans, uploadRouteFile, submitFeedback).
+- D21 Read-only COROS allowlist enforced in code (any other tool throws). Current names (COROS tool list, Dec 17 2026): querySleepOverview, querySleepHrv, queryDailyHealthData, querySportRecords, queryActivitySummary, queryActivityDetail, queryActivityLapData, queryEvoLab (sections overview / recovery / trainingLoad), queryHeartRateTimeSeries; approved Dec 17 2026: queryActivityFitFileDownloadUrls, downloadActivityFitFiles, queryStressTimeSeries, queryHealthCheckTimeSeries, querySleepStages, queryPersonalRecords. Also, a tool the server's own tools/list marks as changing data (readOnlyHint false) is never called, even if allowlisted (`assertNotChangingData`). Older names, kept only for as long as the server's tools/list still offers them: queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryRecoveryStatus, queryTrainingLoadAssessment, getActivityDetail. Never write tools (e.g. saveWeight, uploadActivityFile, create/update/schedule workouts and plans, uploadRouteFile, submitFeedback).
 - D22 COROS official MCP is the primary data source: browser OAuth with PKCE + dynamic registration, no server. Tokens stored on the device only. Replies are mostly human-readable text: raw text is always kept, parsed by tested parsers, unparseable items flagged, never guessed. Metric converted to US for display. COROS timezone offsets are never hardcoded (15-min units, change with DST). Apple Health is not used.
 - D23 Trust levels: high = resting HR, steady-cardio HR, sleep timing/duration; trend-only = HRV, sleep score, stages, recovery %; low = workout calories and HR during lifting. Watch calories never drive food targets. Lifting effort comes from RPE.
 - D24 Not worn = steps < 1,000 AND no sleep record. Excluded from all averages and baselines.

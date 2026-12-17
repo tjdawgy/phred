@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { callCorosToolContent } from '../coros/mcp';
+import { loadWorkoutFit } from '../training/fitLoad';
+import { paceText } from '../training/fitSeries';
+import { TimeChart } from '../ui/Chart';
 import { db, type StrengthSummary, type Workout } from '../db';
 import { RawBox } from '../coros/RawBox';
 import { whenLabel } from '../today/model';
@@ -10,13 +14,14 @@ import { decodeText } from '../coros/parsers';
 export function WorkoutDetail({ id, version }: { id: string; version: number }) {
   const [w, setW] = useState<Workout | null | undefined>(undefined);
   const [raw, setRaw] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     (async () => {
       const x = (await db.workouts.get(id)) ?? null;
       setW(x);
       if (x) setRaw(workoutRawReport(x, await rawParts(x)));
     })();
-  }, [id, version]);
+  }, [id, version, reload]);
 
   if (w === undefined) return <main />;
   if (w === null)
@@ -56,6 +61,7 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
           </section>
         </>
       )}
+      <FitSection w={w} onLoaded={() => setReload((n) => n + 1)} />
       <h2>Raw COROS data</h2>
       <section className="card">
         <p className="muted small-text">
@@ -133,5 +139,89 @@ export function StrengthSets({ s }: { s: StrengthSummary }) {
         ))}
       </ol>
     </div>
+  );
+}
+
+const fmtBpm = (v: number) => `${Math.round(v)}`;
+const fmtFt = (v: number) => `${Math.round(v)}`;
+
+/** Heart rate, pace and elevation over time, from the workout's FIT file (loaded on request). */
+function FitSection({ w, onLoaded }: { w: Workout; onLoaded: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState<string[] | null>(null);
+  const fit = w.fit ?? null;
+  const s = fit?.series;
+  // Stable references so the charts aren't rebuilt on every render.
+  const charts = useMemo(() => s, [s]);
+
+  async function load() {
+    setBusy(true);
+    setLog(null);
+    try {
+      const r = await loadWorkoutFit(db, w, {
+        call: (tool, args) => callCorosToolContent(db, tool, args),
+        fetchBytes: async (url) => {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return new Uint8Array(await res.arrayBuffer());
+        },
+      });
+      setLog(r.log);
+      onLoaded();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shownLog = log ?? (fit ? null : (w.fitLog ?? null));
+  return (
+    <>
+      <h2>Heart rate, pace & elevation</h2>
+      {charts && (charts.has.hr || charts.has.pace || charts.has.elevation) ? (
+        <section className="card">
+          {charts.has.hr && (
+            <>
+              <div className="muted small-text">Heart rate (bpm){w.isStrength ? ' · low trust while lifting' : ''}</div>
+              <TimeChart minutes={charts.minutes} values={charts.hr} format={fmtBpm} ariaLabel="Heart rate over time" />
+            </>
+          )}
+          {charts.has.pace && (
+            <>
+              <div className="muted small-text">Pace (min/mi, faster is higher; gaps = stopped)</div>
+              <TimeChart minutes={charts.minutes} values={charts.pace} format={paceText} invert ariaLabel="Pace over time" />
+            </>
+          )}
+          {charts.has.elevation && (
+            <>
+              <div className="muted small-text">
+                Elevation (ft){fit?.elevation ? ` · gain ${fit.elevation.gainFt} ft · loss ${fit.elevation.lossFt} ft` : ''}
+              </div>
+              <TimeChart minutes={charts.minutes} values={charts.elevationFt} format={fmtFt} ariaLabel="Elevation over time" />
+            </>
+          )}
+          <p className="muted small-text">From the workout's FIT file, read on the phone.</p>
+        </section>
+      ) : (
+        <section className="card">
+          <p className="muted small-text">
+            {fit ? 'The FIT file had no heart rate, pace or elevation samples.' : 'Load this workout’s FIT file from COROS to see heart rate, pace and elevation over time. Each load uses 1–2 of COROS’s 50 FIT downloads a day.'}
+          </p>
+          {!fit && (
+            <button className="button primary" onClick={load} disabled={busy || w.sportType === null}>
+              {busy ? 'Loading FIT file…' : 'Load FIT file'}
+            </button>
+          )}
+        </section>
+      )}
+      {shownLog && (
+        <section className="card">
+          <ol className="small-text fit-log">
+            {shownLog.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </>
   );
 }

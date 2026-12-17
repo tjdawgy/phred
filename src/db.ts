@@ -151,6 +151,10 @@ export interface Workout {
   lapRaw: string | null; // queryActivityLapData response (every sport)
   lapRawId: number | null;
   strength?: StrengthSummary | null; // parsed from lapRaw
+  /** Chart data from the workout's FIT file (loaded on demand; no index, no version bump). */
+  fit?: import('./training/fitLoad').WorkoutFit | null;
+  /** What happened the last time the FIT file was asked for, in words. */
+  fitLog?: string[] | null;
 
   source: Source;
   updatedAt: string;
