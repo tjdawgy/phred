@@ -1,9 +1,10 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
+import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, NutrientGoal, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
 import { ingredientsCsvText } from '../supplements/ingredients';
 import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } from '../supplements/supplements';
 import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
-import { describeGoal } from '../goalText';
+import { describeGoal, describeNutrientGoal } from '../goalText';
+import { foodLabel, logLabel } from '../food/food';
 import { LAB_CSV_HEADER } from '../labs/import';
 import { byMarkerOrder } from '../labs/labs';
 import { hhmmOf } from '../logging/day';
@@ -39,6 +40,7 @@ export interface CsvSource {
   daily: DailyMetrics[];
   workouts: Workout[];
   targets: Target[];
+  nutrientGoals?: NutrientGoal[];
   drinks?: Drink[];
   checkins?: Checkin[];
   tags?: Tag[];
@@ -120,13 +122,19 @@ export function workoutsCsv(workouts: Workout[]): string {
   );
 }
 
-/** One row per goal version, in words. */
-export function goalsCsv(targets: Target[]): string {
+/** One row per goal version, in words; food (nutrient) goals after the others. */
+export function goalsCsv(targets: Target[], nutrientGoals: NutrientGoal[] = []): string {
   return toCsv(
     ['goal', 'value', 'start_date'],
-    [...targets]
-      .sort((a, b) => a.kind.localeCompare(b.kind) || a.startDate.localeCompare(b.startDate))
-      .map((t) => [...describeGoal(t), t.startDate]),
+    [
+      ...[...targets]
+        .sort((a, b) => a.kind.localeCompare(b.kind) || a.startDate.localeCompare(b.startDate))
+        .map((t) => [...describeGoal(t), t.startDate]),
+      ...[...nutrientGoals]
+        .sort((a, b) => (a.id ?? 0) - (b.id ?? 0))
+        .sort((a, b) => a.goalId.localeCompare(b.goalId) || a.startDate.localeCompare(b.startDate))
+        .map((g) => [...describeNutrientGoal(g), g.startDate]),
+    ],
   );
 }
 
@@ -206,10 +214,14 @@ export function supplementLogCsv(logs: SupplementLog[], items: SupplementItem[],
 const n1 = (v: number | undefined) => (v == null ? null : Math.round(v * 10) / 10);
 const n0 = (v: number | undefined) => (v == null ? null : Math.round(v));
 
-/** One row per food entry (the entry's own nutrient snapshot), oldest first. Blank = not known for that food. */
-export function foodLogCsv(logs: FoodLog[]): string {
+/**
+ * One row per food entry (the entry's own nutrient snapshot), oldest first. Blank = not known for that food.
+ * `food` = the name when it was logged; `display_name` = the name shown in the app (D61).
+ */
+export function foodLogCsv(logs: FoodLog[], foods: Food[] = []): string {
+  const byId = new Map(foods.map((f) => [f.id!, f]));
   return toCsv(
-    ['date', 'time', 'meal', 'food', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg'],
+    ['date', 'time', 'meal', 'food', 'display_name', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg'],
     [...logs]
       .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
       .map((l) => {
@@ -219,6 +231,7 @@ export function foodLogCsv(logs: FoodLog[]): string {
           hhmmOf(l.at),
           l.meal,
           l.foodName,
+          logLabel(l, byId),
           Math.round(l.amount * 1000) / 1000,
           l.portionLabel,
           n1(l.grams ?? undefined),
@@ -239,13 +252,14 @@ export function foodLogCsv(logs: FoodLog[]): string {
 /** One row per library food, with its main nutrients per basis (100 g or one serving). */
 export function foodLibraryCsv(foods: Food[]): string {
   return toCsv(
-    ['name', 'brand', 'kind', 'usda_fdc_id', 'usda_data_type', 'basis', 'serving_grams', 'portions', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg', 'uses', 'last_used', 'hidden'],
+    ['name', 'display_name', 'brand', 'kind', 'usda_fdc_id', 'usda_data_type', 'basis', 'serving_grams', 'portions', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg', 'uses', 'last_used', 'hidden'],
     [...foods]
       .sort((a, b) => a.name.localeCompare(b.name) || (a.id ?? 0) - (b.id ?? 0))
       .map((f) => {
         const n = f.nutrients;
         return [
           f.name,
+          foodLabel(f),
           f.brand,
           f.kind,
           f.fdcId,
@@ -316,12 +330,12 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'sleep.csv', text: sleepCsv(s.sleep) },
     { name: 'daily.csv', text: dailyCsv(s.daily, s.sleep) },
     { name: 'workouts.csv', text: workoutsCsv(s.workouts) },
-    { name: 'goals.csv', text: goalsCsv(s.targets) },
+    { name: 'goals.csv', text: goalsCsv(s.targets, s.nutrientGoals ?? []) },
     { name: 'checkins.csv', text: checkinsCsv(s.checkins ?? [], s.tags ?? []) },
     { name: 'weight.csv', text: weightCsv(s.weights ?? []) },
     { name: 'supplements.csv', text: supplementsCsv(s.supplementItems ?? [], s.supplementSchedules ?? []) },
     { name: 'supplement_log.csv', text: supplementLogCsv(s.supplementLogs ?? [], s.supplementItems ?? [], s.supplementSchedules ?? []) },
-    { name: 'food_log.csv', text: foodLogCsv(s.foodLogs ?? []) },
+    { name: 'food_log.csv', text: foodLogCsv(s.foodLogs ?? [], s.foods ?? []) },
     { name: 'food_library.csv', text: foodLibraryCsv(s.foods ?? []) },
     { name: 'labs.csv', text: labsCsv(s.labMarkers ?? [], s.labPanels ?? [], s.labResults ?? []) },
   ];

@@ -188,14 +188,14 @@ function DoseRowView({ r, date }: { r: DoseRow; date: string }) {
   return (
     <li className="dose-row">
       <div className="dose-main">
-        <strong className="one-line">{r.item.name}</strong>
+        <strong className="clamp-2">{r.item.name}</strong>
         <span className="muted small-text">
           {[r.item.strength, amountText(r.dose.amount, r.item.unit)].filter(Boolean).join(' · ')}
           {r.dose.asNeeded && <span className="tag">as needed</span>}
           {r.status === 'missed' && <span className="tag missed">Missed</span>}
         </span>
-        {(r.item.ingredients ?? []).length > 0 && <span className="muted small-text one-line ingredients-line">{ingredientsLine(r.item.ingredients)}</span>}
-        {hasBoron(r.item.ingredients) && <span className="small-text one-line boron-text">{BORON_WARNING}</span>}
+        {(r.item.ingredients ?? []).length > 0 && <span className="muted small-text clamp-2 ingredients-line">{ingredientsLine(r.item.ingredients)}</span>}
+        {hasBoron(r.item.ingredients) && <span className="small-text clamp-2 boron-text">{BORON_WARNING}</span>}
         {log && editTime == null && (
           <button className="text-link dose-time" onClick={() => setEditTime(hhmmOf(log.at))} aria-label="Change time">
             {log.status === 'taken' ? 'Taken' : 'Skipped'} {clock12(log.at)} · Edit time

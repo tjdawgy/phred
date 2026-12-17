@@ -89,7 +89,7 @@ Other ingredients: Hypromellose (capsule), rice flour.`);
       ['riboflavin', 25, 'mg'],
       ['niacin', 50, 'mg'],
       ['vitamin_b6', 10, 'mg'],
-      ['folate', 680, 'mcg'],
+      ['folate', 680, 'mcg DFE'], // kept as its own unit (D59)
       ['vitamin_b12', 500, 'mcg'],
       ['biotin', 300, 'mcg'],
       ['magnesium', 100, 'mg'],

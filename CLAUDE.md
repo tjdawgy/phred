@@ -6,7 +6,8 @@
 No fixed preset buttons (recent-amount chips are allowed only as optional
 shortcuts). Libraries (like drinks) build themselves from what I log; don't
 seed examples. Every target or threshold is editable on the Goals page; never
-hardcode goal numbers in UI or logic.
+hardcode goal numbers in UI or logic. Food goals are any nutrient, per meal or
+per day, max / min / range, and can be added or deleted (D58).
 
 **Workflow (D3):** after finishing a change, run the tests and the build. If both pass, merge the pull request into main yourself (squash merge), then confirm the GitHub Pages deploy succeeded. Never merge if tests or the build fail. Tell me instead. When the deploy is live, tell me it's ready to test on my phone.
 
@@ -16,7 +17,7 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -33,30 +34,34 @@ Screens:
   6 PM", → Check-ins), the Labs prep card (from 14 days before the next draw through the draw day:
   the draw date and the prep items due now, by lead time, with checkboxes), a full-width Supplements tile ("4 of 9 taken" + the next
   group due; hidden until an item exists), a full-width Food tile ("1,420 kcal" ·
-  "88 g carbs · 21 g fiber", carbs amber when over the day limit), then a 2-column
+  the first two per-day food goals, e.g. "88 g carbs · 21 g fiber", amber when one is over its max), then a 2-column
   grid of four small tiles (no lone half-width tile): Sleep (asleep + score), Weight
   (trend + weekly rate), Activity (steps + exercise min), Workouts (today's workouts:
   sport · start · duration, up to 3, each → its detail; else "N days since" + "Last: Walk ·
   Yesterday" (calendar days, yesterday = 1) → that workout; none synced: "No workouts yet").
   Each tile opens its tab. No sparklines or long lists.
-- **Food** (tab): the Today totals card (calories, protein, fat, carbs bar vs the day
-  limit, fiber bar vs the fiber goal; tap to expand sat fat, sugars, added sugars, sodium;
-  with the eating window on: "Window 10:30–6:30 · open, 3h 12m left" / "opens in 45m" /
+- **Food** (tab): the Today totals card (calories, protein · fat · carbs, a bar per per-day
+  food goal (D58), the "Supplements · 20 kcal · 2 g fat" line when doses were taken, an amber
+  "N nutrients above upper limit" link, "All nutrients" (D59: Include supplements toggle, then
+  Macros / Vitamins / Minerals / Other rows with total, unit, %DV, "food x / supplements y",
+  amber "Above upper limit (X)"; tap a row for the limit and "Provider-approved"; then
+  supplement "Other" ingredients and "Not converted" amounts); with the eating window on: "Window 10:30–6:30 · open, 3h 12m left" / "opens in 45m" /
   "closed" and last night's fast), then the full Water and Caffeine cards, then
-  Breakfast / Lunch / Dinner / Snack sections (entries, "32 / 50 g carbs" amber when over,
-  "+ Add"; entries outside the window get an amber "outside window" tag), then "Food library".
+  Breakfast / Lunch / Dinner / Snack sections (entries, each per-meal goal "32 / 50 g carbs"
+  amber when over a max, "+ Add"; entries outside the window get an amber "outside window" tag), then "Food library".
 - **Add food** (`#/food/add[/<meal>]`): one search box. Empty: Recent (logged or just
   created) and Most used. Typing: Your foods first, then USDA "Whole foods" (Foundation,
   SR Legacy) and "Branded" (debounced). No key / offline / USDA error: your foods only,
   with a note (+ link to Settings). Pick → the amount step (portion, amount, live
   nutrients, meal, time) → Add (adds the food to the library). "Create food" and
   "Quick estimate" buttons at the bottom.
-- **Food entry** (`#/food/entry/<id>`): the amount step for an entry (Save, Delete entry).
+- **Food entry** (`#/food/entry/<id>`): the amount step for an entry (Save, Delete entry),
+  "Rename" (display name; "Original name: …" shown when renamed).
 - **My food** (`#/food/custom/new|<id>`): Create / edit your own food.
 - **Quick estimate** (`#/food/estimate[/<meal>]`): name + calories, carbs, protein, fat,
   fiber (any blank), meal, time, "Save to my foods".
-- **Food library** (`#/food/library`): search; tap a food for its nutrients, Edit (your own
-  foods only), Hide / Unhide, Delete (only when no entry uses it); hidden foods listed apart.
+- **Food library** (`#/food/library`): search (display name, name, brand); tap a food for its
+  original name, Rename, its nutrients, Edit (your own foods only), Hide / Unhide, Delete (only when no entry uses it); hidden foods listed apart.
 - **Supplements** (tab, `#/supplements`, always opens on today): refill alerts,
   the "stop the replaced item?" question, taper status cards, a date control
   (‹ date ›, past days only), then today's doses grouped by label in time order
@@ -114,7 +119,9 @@ Screens:
 - **Weight** (`#/weight`, tap the Weight card): trend, scale weight, weekly rate,
   goal progress, 90-day sparkline, "+ Add", and every weigh-in (newest first;
   tap to edit weight/date or delete).
-- **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal.
+- **Goals** (`#/goals`, from Settings and the "Edit goal" links): every goal; "Food goals" is a
+  list (tap → edit) with "+ Add goal" (nutrient search, Per meal / Per day, At most / At least /
+  Between, values, Starts) and "Delete goal" (from a date, in-page confirm, Undo).
 - **Settings** (`#/settings`): link to Goals, "Check-in tags" (rename / hide), "USDA API key"
   (paste, show/hide, Test, Remove, sign-up link), COROS connection status, last sync, "Sync now",
   Connect/Disconnect, warnings, "COROS tools (n)" (the server's tool list), "Latest raw COROS replies", "Backup & restore" (Back up now, Export CSV,
@@ -230,6 +237,10 @@ Screens:
   Tesseract.js engine, loaded on demand), `image.ts` (crop math, grayscale + contrast
   stretch, upscaling), `PhotoInput.tsx` (camera / Photos button, reusable for a barcode
   scanner). Tested in `labels.test.ts` (OCR mocked).
+- `src/food/nutrientGoals.ts` (D58): goal versions (pure: in effect on a date, per period, status,
+  words, form checks, migration from the old food target; Dexie: save / delete from a date / undo).
+  `src/food/panel.ts` (D59, D60): sections, the %DV table, the upper-limit table, unit conversion,
+  supplement totals, the day's panel. Tested in `nutrition.test.ts`. `src/screens/FoodGoals.tsx`.
 - `src/food/` (D49–D52): `nutrients.ts` (macro keys + the D47 keys, each in one fixed unit;
   scale, sum, display), `usda.ts` (the pure USDA mapper, search/details calls, key test),
   `food.ts` (pure: meal default by time, portion scaling, entry snapshots, meal/day totals
@@ -418,13 +429,15 @@ The decisions are D41–D45 (see Decisions). Details:
 
 The decision is D47 (see Decisions). Details:
 - `supplementItems.ingredients`: `[{id, key|null, name, amount, unit}]`, per one unit
-  (cap/tab). Units: IU, mcg, mg, g, CFU, other. Zero rows allowed; every row needs a
+  (cap/tab). Units: IU, mcg, mcg DFE, mg, g, kcal, CFU, other (mcg DFE and kcal since D59). Zero rows allowed; every row needs a
   nutrient (listed, or Other with a typed name) and an amount > 0 to save.
 - The list (`NUTRIENTS` in `src/supplements/ingredients.ts`): Vitamin A, C, D, E, K1,
   K2, Thiamin (B1), Riboflavin (B2), Niacin (B3), Pantothenic acid (B5), Vitamin B6,
   Biotin (B7), Folate, Vitamin B12, Choline, Calcium, Iron, Magnesium, Zinc, Selenium,
   Copper, Manganese, Chromium, Iodine, Molybdenum, Potassium, Boron, EPA, DHA,
-  Omega-3 (total), Caffeine. Keys are stable (e.g. `vitamin_d`); never rename one.
+  Omega-3 (total), Caffeine, and (D59) the macro keys with food's names: Calories
+  (energy_kcal), Fat, Saturated fat, Cholesterol, Sodium, Carbs, Fiber, Sugars, Added sugars,
+  Protein. Keys are stable (e.g. `vitamin_d`); never rename one.
   Aliases (cholecalciferol/D3, MK-7/menaquinone, pyridoxine, cobalamin, folic
   acid/methylfolate, …) are matched as whole words, longest first.
 - Editor: picker = search field over names and aliases + "Other"; ↑/↓ reorder; ✕ remove.
@@ -432,7 +445,7 @@ The decision is D47 (see Decisions). Details:
   the row, the item (editor top), the Items list, the Supplements tab row and the review.
 - Label text (`itemLabel`): the strength if set, else the ingredients ("D3 5,000 IU ·
   K2 100 mcg"; CFU as "10 billion CFU").
-- No nutrient totals or upper-limit alerts yet (D41).
+- Taken doses count in Food's totals (D59); upper limits D60.
 
 ## Label reading (D48)
 
@@ -457,6 +470,9 @@ The decision is D48 (see Decisions). Details:
   Serving", "Servings Per Container", footnotes (`*`, `†`), and everything after "Other
   ingredients" / "Suggested use" / "Warning" … until the next "Supplement Facts"; a line with
   no amount containing "not established" (the DV footnote, however OCR mangles its start).
+  Macro lines (D59): "Calories 10" (no unit) → 10 kcal; "Total Fat 1 g", "Saturated Fat",
+  "Cholesterol", "Sodium", "Total Carbohydrate", "Dietary Fiber", "Total Sugars", "Includes 1 g
+  Added Sugars" (→ Added sugars 1 g), "Protein". "680 mcg DFE" keeps the unit mcg DFE.
   OCR fixes: O/o → 0 and l/I → 1 inside numbers, "meg"/"rncg"/"mcq"/"µg" → mcg,
   "rng"/"mq" → mg, "lU"/"1U" → IU, glued units ("125mcg"); a row with a fix, or from a
   line with OCR confidence < 70 (`LOW_CONFIDENCE`), is amber ("Check"). "10 billion CFU"
@@ -500,16 +516,51 @@ The decisions are D49–D52 (see Decisions). Details:
   useCount; Undo of that entry removes a food it added. Quick estimates are one "serving";
   not saved to the library unless asked (then kind 'estimate', editable like custom).
   Delete only when no entry uses the food; otherwise Hide (out of search and Recent).
-- Totals: meal carbs vs `mealCarbsG`, day carbs vs `dayCarbsG` (over = amber, exactly at =
-  fine), fiber vs `fiberG` (mint, a goal to reach); the food target in effect that day.
+- Totals: see "Food goals, nutrient panel, upper limits" below (D58–D61).
 - Eating window: inside = start ≤ time < end (end after start, same day), using the window
   version in effect on the entry's date. Status: before → "opens in 45m", open → "open,
   3h 12m left", after → "closed". Overnight fast = last entry of the day before → today's
   first entry ("Last night's fast 15h 05m"); nothing today yet → "Fasting 13h so far";
   nothing the day before → not shown. Only shown while the window is on.
 - Out of scope (Food v2/v3): barcode scanning, nutrition-label scanning, Open Food Facts,
-  recipes and saved meals, favorites, plant-diversity count, food + supplement nutrient
-  totals, upper-limit alerts, olive oil and dairy tracking, logging food on past days.
+  recipes and saved meals, favorites, plant-diversity count, olive oil and dairy tracking,
+  logging food on past days, notifications.
+
+## Food goals, nutrient panel, upper limits, display names (D58–D61)
+
+The decisions are D58–D61 (see Decisions). Details:
+- Goals (`nutrientGoals`, `src/food/nutrientGoals.ts`): a goal = all versions with one `goalId`;
+  in effect on a date = the latest version with startDate ≤ date (none before the first; an
+  `ended` version = deleted from that date). Saving a version replaces one on the same date and
+  removes later ones. Delete = an ended version from a chosen date (rows are never all removed,
+  so the starting goals aren't re-seeded). Values are in the nutrient's food unit; unused bounds
+  null. Status: max → ok / over (strictly above; amber); min → under (neutral grey) / met (mint);
+  range → under / met / over. Meal goals count each meal's food; day goals count the day's totals
+  (food + supplements when included). Starting goals (`INITIAL_NUTRIENT_GOALS`, ids `carbs-meal`,
+  `carbs-day`, `fiber-day`): carbs ≤ 50 g per meal, ≤ 150 g per day, fiber ≥ 35 g per day.
+- Supplements in totals: each Taken log adds log amount × the item's per-unit ingredients on that
+  date (skipped add nothing). Conversion (`toFoodUnit`): g / mg / mcg exact; kcal as kcal; vitamin
+  D 40 IU = 1 mcg; folate only as "mcg DFE". Not converted (listed apart, never guessed): vitamin
+  A IU, vitamin E IU, folate in plain mcg/mg, other IU, CFU, "other". "Other" ingredients (no key)
+  are listed by name. "Include supplements" (setting `food.includeSupplements`, default on) only
+  changes the totals and goals; upper limits always count supplements.
+- Panel rows: every nutrient with data today (unknown = hidden, never 0); %DV from the FDA adult
+  DVs (`DAILY_VALUES`; vitamin K's 120 mcg applies to K1 and K2 each; none for calories, sugars,
+  trans fat, boron, EPA/DHA/omega-3, caffeine).
+- Upper limits (`UPPER_LIMITS`, IOM adult ULs per NIH ODS): A 3,000 mcg (preformed; noted), C
+  2,000 mg, D 100 mcg, E 1,000 mg*, niacin 35 mg*, B6 100 mg, folate 1,700 mcg DFE* (= 1,000 mcg
+  folic acid), choline 3,500 mg, calcium 2,500 mg (2,000 after 50; noted), iron 45, magnesium 350
+  mg*, zinc 40, selenium 400 mcg, copper 10 mg, manganese 11 mg, iodine 1,100 mcg, molybdenum
+  2,000 mcg, boron 20,000 mcg. * = supplements only (food not counted). Above = strictly over.
+  Provider-approved (`providerApprovals`, key + `since` date): silences the amber, shown
+  "Provider-approved since …", Undo. No notifications.
+- Display names: `foods.displayName` (blank = the name). An entry shows its library food's display
+  name, else its own `foodLogs.displayName` (Rename on an estimate not in the library), else the
+  logged `foodName`; numbers never change. food_log.csv and food_library.csv have `display_name`
+  next to the original name.
+- List rows app-wide: `.list-row` / `.row-text` (min-width 0) / `.clamp-2` (2 lines then "…") /
+  `.row-nums` (fixed right column, no wrap); button.workout and lab rows let their text shrink.
+  Checked at 375 and 430 px with very long names.
 
 ## Labs (D53–D56)
 
@@ -546,7 +597,8 @@ The decisions are D53–D56 (see Decisions). Details:
 - Changed between draws (`changesBetweenDraws`): between each pair of panels that have the
   marker, supplement items with startDate / stopDate in [earlier draw, later draw) ("Started
   Magnesium", "Stopped Fish oil") and goal versions starting in that window (not a goal's first
-  version), in words (`describeGoal`).
+  version), in words (`describeGoal`), plus food goal versions ("Food goal: Carbs ≤ 120 g per
+  day"; the starting goals' first versions are not changes).
 - Next draw: `labSettings.nextDrawDate`, else the latest panel + 6 months (month end clamps:
   Aug 31 → Feb 28). Prep items `{id, text, leadTime '2w'|'72h'|'24h'|'morning', doneFor}`;
   checked = doneFor equals the current draw date (a new date starts unchecked). Lead times are
@@ -628,7 +680,8 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
 - Caffeine: `capMg` per day; `cutoff` ("HH:mm") for "late".
 - Sleep: `targetMin` (minutes asleep). Used by the Sleep card and Readiness's
   sleep component (which never uses a fixed 450).
-- Food (D51): `mealCarbsG` (≤ per meal), `dayCarbsG` (≤ per day), `fiberG` (goal).
+- Food (D58): nutrient goals in their own table (see "Food goals …"). The old `kind: 'food'`
+  target (D51, versions 10–11) is moved there by migrateToV12 and no longer stored.
 - Eating window (D52): `enabled`, `start`, `end` ("HH:mm", end after start). Turning it
   on or off saves a version starting today, so past days keep theirs.
 - Weight: `fromDate` (Goals page "Start date"), `startLb` (blank/null = the
@@ -638,7 +691,8 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
   the first versions: water ramp 75 oz the week of 2026-12-15, +10 oz each
   Monday, up to 95, +15 oz on days with ≥ 45 exercise minutes; caffeine 190 mg,
   late after 2:00 PM; sleep 7.5 h; weight from 2026-12-15, start and target
-  blank (defaults); food carbs ≤ 50 g per meal and ≤ 150 g per day, fiber 35 g;
+  blank (defaults); food goals carbs ≤ 50 g per meal and ≤ 150 g per day, fiber ≥ 35 g
+  (`INITIAL_NUTRIENT_GOALS`, deletable);
   eating window off (10:30 AM–6:30 PM when turned on).
 
 ## Formula constants (change only on purpose)
@@ -679,6 +733,9 @@ owner asks, and update this list and its tests.
   (`LOAD_CHART_DAYS` in `src/training/training.ts`).
 - FIT charts: at most 600 points (`MAX_CHART_POINTS`), slower than 0.8 m/s = stopped (no pace,
   `STOPPED_SPEED_MS`), elevation changes under 1 m ignored for gain/loss, all in `src/training/fitSeries.ts`.
+- Food reference tables (not goals, not on the Goals page): FDA Daily Values (`DAILY_VALUES`),
+  adult upper limits (`UPPER_LIMITS`, supplement-only ones marked) and vitamin D 40 IU = 1 mcg,
+  all in `src/food/panel.ts`.
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
   faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
   `src/weight/weight.ts`.
@@ -724,10 +781,14 @@ owner asks, and update this list and its tests.
   status, time "YYYY-MM-DD HH:mm"; missed doses have no row).
 - Foods and food logs are in every backup. An older backup (before version 10) restores
   with none, plus the food and eating-window goals' first versions. CSVs: food_log.csv
-  (date, time, meal, food, amount, portion, grams, kcal, protein, carbs, fiber, sugars,
-  added sugars, fat, sat fat, sodium; blank = unknown) and food_library.csv (name, brand,
+  (date, time, meal, food, display_name, amount, portion, grams, kcal, protein, carbs, fiber, sugars,
+  added sugars, fat, sat fat, sodium; blank = unknown) and food_library.csv (name, display_name, brand,
   kind, USDA id and data type, basis, serving grams, portions, main nutrients per basis,
   uses, last used, hidden).
+- Food goals (`nutrientGoals`), provider-approved marks and display names are in every backup.
+  An older backup (before version 12) restores with its food targets as food goals and no marks.
+  goals.csv lists every food goal version ("Food goal,Carbs ≤ 50 g per meal,2026-12-15";
+  deleted versions end in "(deleted)").
 - Lab markers, panels, results and lab settings are in every backup. An older backup (before
   version 11) restores with none (default prep list). CSV: labs.csv (the import format, above).
 - Weigh-ins are in every backup. An older backup (before version 7) restores
@@ -963,6 +1024,13 @@ Version 11 adds (no data to move):
   optimalHigh|null, source, createdAt, updatedAt.
 - `labSettings`: key `id` (one row, 'main'): nextDrawDate|null, prepItems[], updatedAt.
 
+Version 12 adds (migrateToV12 moves the `kind: 'food'` targets into nutrient goals and deletes them):
+- `nutrientGoals`: ++id, goalId, startDate, key: period ('meal' | 'day'), type ('max' | 'min' |
+  'range'), min|null, max|null, ended, source, createdAt (D58).
+- `providerApprovals`: key `key` (nutrient key): since (YYYY-MM-DD), createdAt (D60).
+- No index, no migration: `foods.displayName`, `foodLogs.displayName` (D61); ingredient units
+  'kcal' and 'mcg DFE' (D59). Setting `food.includeSupplements` (false = off; missing = on).
+
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
@@ -1012,12 +1080,16 @@ Version 11 adds (no data to move):
 - D48 Label reading: in-app Scan label (camera photo, crop, Tesseract.js bundled and self-hosted, cached for offline, no outside calls) is primary; Paste from label (iPhone Live Text) is the fallback. One tested parser proposes rows; every row is reviewed before saving; unmatched lines are shown, never guessed. Reused for food labels later.
 - D49 Food data: USDA FoodData Central (Foundation + SR Legacy shown as "whole foods", Branded with brand). Key entered in Settings, stored on the phone, not in backups. Every food keeps its full nutrient profile under the D47 nutrient keys plus macro keys, so later versions can total vitamins. The library builds itself from what's logged (D32). Custom foods (own nutrition facts) and quick estimates (eating out).
 - D50 Food logs: date, time, meal (Breakfast / Lunch / Dinner / Snack, defaulted from the time, editable), food, amount + portion, grams when known, and a nutrient snapshot (editing a library food never rewrites past days). Edit/delete with Undo.
-- D51 Food targets (versioned goals): carbs ≤50 g per meal and ≤150 g per day, fiber 35 g, all editable. Calories, protein, fat, saturated fat, sugars, added sugars, sodium shown without targets. Over a limit = amber, never coral.
+- D51 Food targets (versioned goals) — the fixed-target part is replaced by D58: carbs ≤50 g per meal and ≤150 g per day, fiber 35 g, all editable. Calories, protein, fat, saturated fat, sugars, added sugars, sodium shown without targets. Over a limit = amber, never coral.
 - D52 Eating window (optional, off by default): versioned goal with on/off dates and times (default 10:30 AM–6:30 PM when turned on). Shows open/closed and time left, flags entries outside it, and overnight fasting hours (last entry → first entry).
 - D53 Labs data: panels (draw date, lab, ordered by, fasting, notes) and results (marker, value, unit, reference range as low/high plus the printed text like "<100", optional functional "optimal" range). The marker list builds itself from what's entered (D32); markers can be starred as tracked.
 - D54 Labs entry = paste/import text: lab PDFs are turned into import text (CSV) in the planning project, pasted into Phred → preview → import (same pattern as restore). Manual add/edit also available. PDF auto-extraction stays parked.
 - D55 Labs display: grouped by category; each marker shows latest value, status vs reference (outside = amber, "discuss with your provider"; outside optimal only = muted note), change since last test, and a sparkline across panels. Marker detail lists every result and what changed between draws (supplements started/stopped, goal changes). No separate plan-version documents.
 - D56 Next labs + prep: next draw date (default latest panel + 6 months, editable). Editable prep checklist with lead times (2 weeks, 72 h, 24 h, morning of). Shown on Today from 14 days out.
+- D58 Flexible nutrient goals: any nutrient key, per meal or per day, as a max, min or range; add/edit/delete, versioned by start date. Plan v1's carbs (≤50/meal, ≤150/day) and fiber (≥35/day) are just the starting goals and can be deleted. Over a max = amber; a min shows progress (mint when met), never amber during the day. (Replaces D51's fixed targets.)
+- D59 Full nutrient panel + supplements in totals: the Food tab shows every nutrient (macros, vitamins, minerals) with amount, unit and %DV, split food vs supplements. Taken supplement doses count (amount × per-unit ingredients). Supplement ingredients gain macro keys. Units normalized to USDA units; only exact conversions (vitamin D: 40 IU = 1 mcg). Ambiguous ones (vitamin A IU, vitamin E IU, folate vs DFE) are flagged "not converted", never guessed.
+- D60 Upper limits: nutrients with an adult upper limit show amber "Above upper limit" when the day's total (food + supplements) exceeds it, with a per-nutrient "Provider-approved" mark that silences it (records the date). Informational only.
+- D61 Display names: foods can have a short display name used everywhere (original name kept on the detail). Long names wrap to 2 lines then "…"; numbers keep a fixed right column app-wide.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
 ### Other notes (not numbered)

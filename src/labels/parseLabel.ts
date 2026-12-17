@@ -95,6 +95,11 @@ function fixUnits(s: string): Cleaned {
     return `${d} IU`;
   });
   t = t.replace(/(\d)\s*(cfus?|CFUs?)(?![a-z])/g, '$1 CFU');
+  t = t.replace(/(\d)\s*(kcal|cal)(?![a-z])/gi, '$1 kcal');
+  // "Calories 10" (no unit printed) → "Calories 10 kcal" (D59).
+  t = t.replace(/^(calories?)\s*:?\s*(\d[\d,]*(?:\.\d+)?)(?!\s*kcal)(?![\d.,])/i, '$1 $2 kcal');
+  // "Includes 2 g Added Sugars" → "Added Sugars 2 g".
+  t = t.replace(/^incl(?:udes|\.)?\s+(\d[\d,]*(?:\.\d+)?\s*g)\s+(added sugars?)/i, '$2 $1');
   t = t.replace(/(\d)(billion|million|g)(?![a-z])/gi, '$1 $2');
   return { text: t, fixed };
 }
@@ -113,7 +118,7 @@ function clean(raw: string): Cleaned {
 }
 
 // ---- amounts
-const AMOUNT = /(?<![A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+|\d+)(?:[.,](\d+))?\s*(billion|million)?\s*(IU|mcg|mg|g|CFU)(?![A-Za-z])/gi;
+const AMOUNT = /(?<![A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+|\d+)(?:[.,](\d+))?\s*(billion|million)?\s*(IU|mcg\s*DFE|mcg|mg|g|CFU|kcal)(?![A-Za-z])/gi;
 
 interface Amount {
   value: number;
@@ -127,6 +132,7 @@ function unitOf(u: string): IngredientUnit {
   const l = u.toLowerCase();
   if (l === 'iu') return 'IU';
   if (l === 'cfu') return 'CFU';
+  if (/^mcg\s*dfe$/.test(l)) return 'mcg DFE'; // folate as dietary folate equivalents (D59)
   return l as IngredientUnit;
 }
 

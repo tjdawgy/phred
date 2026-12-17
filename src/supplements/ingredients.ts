@@ -44,9 +44,23 @@ export const NUTRIENTS: Nutrient[] = [
   { key: 'dha', name: 'DHA', short: 'DHA', aliases: ['dha', 'docosahexaenoic acid'] },
   { key: 'omega_3', name: 'Omega-3 (total)', short: 'Omega-3', aliases: ['omega-3', 'omega 3', 'omega-3s', 'omega 3s', 'total omega-3', 'total omega-3s', 'total omega 3', 'omega-3 fatty acids', 'omega 3 fatty acids'] },
   { key: 'caffeine', name: 'Caffeine', short: 'Caffeine', aliases: ['caffeine', 'caffeine anhydrous'] },
+  // Macro keys (D59), the same keys and names as food (src/food/nutrients.ts), so taken doses count in the day's totals.
+  { key: 'energy_kcal', name: 'Calories', short: 'Calories', aliases: ['calories', 'calorie'] },
+  { key: 'fat', name: 'Fat', short: 'Fat', aliases: ['total fat', 'fat', 'total lipid'] },
+  { key: 'sat_fat', name: 'Saturated fat', short: 'Sat fat', aliases: ['saturated fat', 'sat fat'] },
+  { key: 'cholesterol', name: 'Cholesterol', short: 'Cholesterol', aliases: ['cholesterol'] },
+  { key: 'sodium', name: 'Sodium', short: 'Sodium', aliases: ['sodium'] },
+  { key: 'carbs', name: 'Carbs', short: 'Carbs', aliases: ['total carbohydrate', 'total carbohydrates', 'carbohydrate', 'carbohydrates', 'carbs', 'total carbs'] },
+  { key: 'fiber', name: 'Fiber', short: 'Fiber', aliases: ['dietary fiber', 'fiber', 'fibre', 'dietary fibre'] },
+  { key: 'sugars', name: 'Sugars', short: 'Sugars', aliases: ['total sugars', 'sugars', 'sugar'] },
+  { key: 'added_sugars', name: 'Added sugars', short: 'Added sugars', aliases: ['added sugars', 'added sugar', 'incl added sugars'] },
+  { key: 'protein', name: 'Protein', short: 'Protein', aliases: ['protein'] },
 ];
 
-export const UNITS: IngredientUnit[] = ['IU', 'mcg', 'mg', 'g', 'CFU', 'other'];
+/** The macro keys in the list above (food's macros; the rest are vitamins, minerals and others). */
+export const MACRO_KEYS = new Set(['energy_kcal', 'fat', 'sat_fat', 'trans_fat', 'cholesterol', 'sodium', 'carbs', 'fiber', 'sugars', 'added_sugars', 'protein']);
+
+export const UNITS: IngredientUnit[] = ['IU', 'mcg', 'mcg DFE', 'mg', 'g', 'kcal', 'CFU', 'other'];
 
 export const BORON_KEY = 'boron';
 export const BORON_WARNING = 'Contains boron — your plan says to avoid it (low SHBG).';

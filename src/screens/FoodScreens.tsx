@@ -2,7 +2,7 @@
 // entry, create/edit your own food, Quick estimate, and the Food library.
 import { useEffect, useRef, useState } from 'react';
 import { db, type Food, type FoodLog, type Meal, type Nutrients, type Portion } from '../db';
-import { canDeleteFood, defaultPortion, entryValues, isEditableFood, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
+import { canDeleteFood, defaultPortion, entryValues, foodLabel, isEditableFood, logLabel, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
 import { MICROS } from '../food/nutrients';
 import { NOTE_TEXT, searchFoods, type FoodSearch } from '../food/search';
 import {
@@ -11,6 +11,8 @@ import {
   FoodInUseError,
   logEstimate,
   logFood,
+  renameEntry,
+  setFoodDisplayName,
   restoreFood,
   restoreLog,
   saveCustomFood,
@@ -111,7 +113,7 @@ export function FoodAdd({ meal }: { meal?: Meal }) {
       </main>
     );
 
-  const pickLibrary = (f: Food) => setPicked({ food: f, title: f.name, subtitle: foodLine(f) });
+  const pickLibrary = (f: Food) => setPicked({ food: f, title: foodLabel(f), subtitle: foodLine(f) });
   const pickUsda = async (h: UsdaHit) => {
     setPickError(null);
     setLoadingId(h.fdcId);
@@ -194,8 +196,8 @@ function FoodList({ title, foods, onPick }: { title: string; foods: Food[]; onPi
           {foods.map((f) => (
             <li key={f.id}>
               <button className="result" onClick={() => onPick(f)}>
-                <span className="one-line">{f.name}</span>
-                <span className="muted small-text block one-line">{foodLine(f)}</span>
+                <span className="clamp-2">{foodLabel(f)}</span>
+                <span className="muted small-text block clamp-2">{foodLine(f)}</span>
               </button>
             </li>
           ))}
@@ -215,8 +217,8 @@ function HitList(props: { title: string; hits: UsdaHit[]; loadingId: number | nu
           {props.hits.map((h) => (
             <li key={h.fdcId}>
               <button className="result" disabled={props.loadingId != null} onClick={() => props.onPick(h)}>
-                <span className="one-line">{h.name}</span>
-                <span className="muted small-text block one-line">
+                <span className="clamp-2">{h.name}</span>
+                <span className="muted small-text block clamp-2">
                   {props.loadingId === h.fdcId ? 'Loading…' : [h.brand, h.detail].filter(Boolean).join(' · ')}
                 </span>
               </button>
@@ -254,12 +256,25 @@ export function FoodEntryScreen({ id }: { id: string }) {
     );
   const { log, food } = state;
   const base = snapshotFood(log, food);
+  const label = logLabel(log, food ? [food] : []);
+  const original = food ? food.name : log.foodName;
   return (
     <main>
-      <BackBar title={log.foodName} />
+      <BackBar title={label} />
+      {label !== original && <p className="muted small-text clamp-2">Original name: {original}</p>}
       <p className="muted small-text">
         {amountLabel(log)} · logged {MEAL_LABEL[log.meal]}. Changes use this entry's own numbers.
       </p>
+      <RenameField
+        value={food ? food.displayName ?? '' : log.displayName ?? ''}
+        placeholder={original}
+        hint={food ? 'Renames this food everywhere, past entries too (their numbers stay the same).' : 'Renames this entry.'}
+        onSave={async (name) => {
+          await renameEntry(db, log, name);
+          setState({ log: { ...log, displayName: food ? log.displayName : name.trim() || null }, food: food ? { ...food, displayName: name.trim() || null } : null });
+          toast(name.trim() ? `Renamed to ${name.trim()}` : 'Name reset');
+        }}
+      />
       <section className="card">
         <AmountForm
           food={base}
@@ -277,7 +292,7 @@ export function FoodEntryScreen({ id }: { id: string }) {
             className="button danger-text"
             onClick={async () => {
               const row = await deleteLog(db, log.id!);
-              if (row) toast(`Deleted ${log.foodName}`, () => restoreLog(db, row));
+              if (row) toast(`Deleted ${label}`, () => restoreLog(db, row));
               goBack();
             }}
           >
@@ -286,6 +301,48 @@ export function FoodEntryScreen({ id }: { id: string }) {
         </AmountForm>
       </section>
     </main>
+  );
+}
+
+/** "Rename" (D61): a short display name; blank = back to the original name. */
+function RenameField({ value, placeholder, hint, onSave }: { value: string; placeholder: string; hint: string; onSave: (name: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  if (!open)
+    return (
+      <button className="text-link" onClick={() => setOpen(true)}>
+        Rename
+      </button>
+    );
+  return (
+    <div className="rename">
+      <label className="field">
+        <span className="label">Display name</span>
+        <input className="text" value={text} placeholder={placeholder} autoFocus onChange={(e) => setText(e.target.value)} />
+      </label>
+      <p className="muted small-text">{hint} Leave blank to use the original name.</p>
+      <div className="button-row">
+        <button
+          className="button primary small"
+          onClick={async () => {
+            await onSave(text);
+            setOpen(false);
+          }}
+        >
+          Save name
+        </button>
+        <button
+          className="button secondary small"
+          onClick={() => {
+            setText(value);
+            setOpen(false);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -557,7 +614,7 @@ export function FoodLibrary() {
 
   if (!data || !used) return <main />;
   const words = query.trim();
-  const all = [...data.foods].sort((a, b) => a.name.localeCompare(b.name));
+  const all = [...data.foods].sort((a, b) => foodLabel(a).localeCompare(foodLabel(b)));
   const matches = (f: Food) => !words || searchLibrary([{ ...f, hidden: false }], words).length > 0;
   const visible = all.filter((f) => !f.hidden && matches(f));
   const hidden = all.filter((f) => f.hidden && matches(f));
@@ -567,18 +624,29 @@ export function FoodLibrary() {
     return (
       <li key={f.id}>
         <button className="result" onClick={() => setOpen(open === f.id ? null : f.id!)} aria-expanded={open === f.id}>
-          <span className="one-line">
-            {f.name} {f.hidden && <span className="tag hidden-tag">Hidden</span>}
+          <span className="clamp-2">
+            {foodLabel(f)} {f.hidden && <span className="tag hidden-tag">Hidden</span>}
           </span>
-          <span className="muted small-text block one-line">{foodLine(f)}</span>
+          <span className="muted small-text block clamp-2">{foodLine(f)}</span>
         </button>
         {open === f.id && (
           <div className="library-actions">
+            {f.displayName?.trim() && <p className="small-text">{f.name}</p>}
+            <RenameField
+              value={f.displayName ?? ''}
+              placeholder={f.name}
+              hint="Shown everywhere instead of the full name, past entries too."
+              onSave={async (name) => {
+                const before = f.displayName ?? '';
+                await setFoodDisplayName(db, f.id!, name);
+                toast(name.trim() ? `Renamed to ${name.trim()}` : 'Name reset', () => setFoodDisplayName(db, f.id!, before));
+              }}
+            />
             <NutrientPreview n={f.nutrients} />
             <p className="muted small-text">{f.basis === 'per100g' ? 'Per 100 g.' : 'Per serving.'} Used {f.useCount} {f.useCount === 1 ? 'time' : 'times'}.</p>
             {confirm === f.id ? (
               <div className="confirm-box">
-                <p>Delete {f.name} from your foods?</p>
+                <p>Delete {foodLabel(f)} from your foods?</p>
                 <div className="button-row">
                   <button
                     className="button destructive small"
@@ -586,7 +654,7 @@ export function FoodLibrary() {
                       setConfirm(null);
                       try {
                         const row = await deleteFood(db, f.id!);
-                        if (row) toast(`Deleted ${f.name}`, () => restoreFood(db, row));
+                        if (row) toast(`Deleted ${foodLabel(f)}`, () => restoreFood(db, row));
                       } catch (err) {
                         toast(err instanceof FoodInUseError ? err.message : String(err));
                       }
@@ -610,7 +678,7 @@ export function FoodLibrary() {
                   className="button secondary small"
                   onClick={async () => {
                     await setFoodHidden(db, f.id!, !f.hidden);
-                    toast(f.hidden ? `${f.name} is back in search` : `Hid ${f.name}`, () => setFoodHidden(db, f.id!, f.hidden));
+                    toast(f.hidden ? `${foodLabel(f)} is back in search` : `Hid ${foodLabel(f)}`, () => setFoodHidden(db, f.id!, f.hidden));
                   }}
                 >
                   {f.hidden ? 'Unhide' : 'Hide'}

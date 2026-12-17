@@ -42,9 +42,11 @@ function ItemSection(props: { title: string; items: SupplementItem[]; ctx: Suppl
       <section className="card small">
         {items.map((item) => (
           <button key={item.id} className="workout" onClick={() => navigate({ name: 'item', id: String(item.id) })}>
-            <span className="one-line">
-              <strong>{item.name}</strong>
-              <span className="muted"> {[itemLabel(item), KIND_LABEL[item.kind]].filter(Boolean).join(' · ')}</span>
+            <span className="row-text">
+              <span className="clamp-2">
+                <strong>{item.name}</strong>
+                <span className="muted"> {[itemLabel(item), KIND_LABEL[item.kind]].filter(Boolean).join(' · ')}</span>
+              </span>
               <span className="muted block small-text">{itemNote(item, ctx, logs, today)}</span>
               {hasBoron(item.ingredients) && <span className="block small-text boron-text">{BORON_WARNING}</span>}
             </span>

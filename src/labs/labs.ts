@@ -1,7 +1,10 @@
 // Labs (D53–D56), pure: value and range parsing, status vs reference / optimal,
 // change since the last test, what changed between draws, next draw and prep timing.
-import type { LabMarker, LabPanel, LabResult, PrepItem, PrepLeadTime, SupplementItem, Target } from '../db';
-import { describeGoal, GOAL_NAME } from '../goalText';
+import type { LabMarker, LabPanel, LabResult, NutrientGoal, PrepItem, PrepLeadTime, SupplementItem, Target } from '../db';
+import { LEGACY_GOAL_IDS } from '../food/nutrientGoals';
+
+const STARTING_GOAL_IDS = new Set<string>(Object.values(LEGACY_GOAL_IDS));
+import { describeGoal, describeNutrientGoal, GOAL_NAME } from '../goalText';
 import { daysBetween } from '../logging/day';
 
 /** Marker key: lowercase name, anything but letters and digits → "_". "LDL-C" → "ldl_c". */
@@ -278,11 +281,14 @@ export interface BetweenDraws {
  * came after that draw, e.g. "take supplements after the draw"); one on the
  * later draw's date doesn't. A goal's first version isn't a change.
  */
-export function changesBetweenDraws(panels: LabPanel[], items: SupplementItem[], targets: Target[]): BetweenDraws[] {
+export function changesBetweenDraws(panels: LabPanel[], items: SupplementItem[], targets: Target[], nutrientGoals: NutrientGoal[] = []): BetweenDraws[] {
   const sorted = [...panels].sort(byPanelDate);
   const firstOfKind = new Map<string, Target>();
   for (const t of [...targets].sort((a, b) => a.startDate.localeCompare(b.startDate) || (a.id ?? 0) - (b.id ?? 0)))
     if (!firstOfKind.has(t.kind)) firstOfKind.set(t.kind, t);
+  const firstNutrient = new Map<string, NutrientGoal>();
+  for (const g of [...nutrientGoals].sort((a, b) => a.startDate.localeCompare(b.startDate) || (a.id ?? 0) - (b.id ?? 0)))
+    if (!firstNutrient.has(g.goalId)) firstNutrient.set(g.goalId, g);
   const out: BetweenDraws[] = [];
   for (let i = 1; i < sorted.length; i++) {
     const from = sorted[i - 1];
@@ -296,6 +302,11 @@ export function changesBetweenDraws(panels: LabPanel[], items: SupplementItem[],
     for (const t of targets) {
       if (firstOfKind.get(t.kind) === t || !within(t.startDate)) continue;
       changes.push({ date: t.startDate, text: `${GOAL_NAME[t.kind]} goal: ${describeGoal(t)[1]}` });
+    }
+    // Food goals (D58): a new goal, a changed one, or a deleted one; Plan v1's starting goals aren't changes.
+    for (const g of nutrientGoals) {
+      if (!within(g.startDate) || (firstNutrient.get(g.goalId) === g && STARTING_GOAL_IDS.has(g.goalId))) continue;
+      changes.push({ date: g.startDate, text: `${describeNutrientGoal(g)[0]}: ${describeNutrientGoal(g)[1]}` });
     }
     changes.sort((a, b) => a.date.localeCompare(b.date) || a.text.localeCompare(b.text));
     out.push({ from, to, changes });
