@@ -39,6 +39,7 @@ function fakeCoros(overrides: Partial<Record<string, FakeTool | null>> = {}) {
     queryRestingHeartRate: () => ({ text: '2026-12-15: 69 bpm\n2026-12-14: No data' }),
     queryStressLevel: () => ({ text: '2026-12-15: 28 (Low)' }),
     queryDailyHealthData: () => ({ text: 'Daily Health Data — Last 7 days\n\n--- 20261215 ---\nSteps: 8,412 | Calories: 2,210 kcal | Exercise: 58 min\nStress: Avg 28' }),
+    queryHealthCheckTimeSeries: () => ({ text: 'Health checks — Last 7 days' }),
     queryEvoLab: (a) => (a.section === 'recovery' ? { text: 'Recovery Status\nRecovery: 85%' } : { text: `Training Load — Last ${a.days} days` }),
     querySportRecords: (a) => (a.endDate === '20261215' ? { text: sportText } : { text: '(0 records)' }),
     queryActivitySummary: (a) => ({ text: `Activity Summary\nLabelId: ${a.labelId}` }),
@@ -222,7 +223,7 @@ describe('runSync', () => {
 
   it('calls only what tools/list offers, and saves the list', async () => {
     const coros = fakeCoros({ queryRestingHeartRate: null, queryStressLevel: null });
-    const offered = ['querySleepOverview', 'querySleepHrv', 'queryDailyHealthData', 'querySportRecords', 'queryActivitySummary', 'queryActivityDetail', 'queryActivityLapData', 'queryEvoLab', 'saveWeight'];
+    const offered = ['querySleepOverview', 'querySleepHrv', 'queryDailyHealthData', 'queryHealthCheckTimeSeries', 'querySportRecords', 'queryActivitySummary', 'queryActivityDetail', 'queryActivityLapData', 'queryEvoLab', 'saveWeight'];
     const state = await runSync(db, coros.call, { now: TODAY, pauseMs: 0, listTools: async () => offered.map((name) => ({ name, readOnly: name === 'saveWeight' ? false : true })) });
 
     expect(count(coros.calls, 'queryRestingHeartRate')).toBe(0);
@@ -248,7 +249,7 @@ describe('runSync', () => {
     expect(count(coros.calls, 'queryRecoveryStatus')).toBe(1);
     expect(count(coros.calls, 'queryEvoLab')).toBe(0);
     expect((await db.workouts.get('482457443641622531'))?.detailFields).toEqual({ 'Training Load': '45' });
-    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryEvoLab', 'queryActivitySummary']);
+    expect(state.warnings.filter((w) => w.reason === NOT_OFFERED).map((w) => w.tool)).toEqual(['queryHealthCheckTimeSeries', 'queryEvoLab', 'queryActivitySummary']);
   });
 
   it('a failing tools/list is only a warning (the current names are tried)', async () => {

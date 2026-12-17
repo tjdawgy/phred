@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOWED_COROS_TOOLS, assertAllowedTool } from '../coros/allowlist';
+import { ALLOWED_COROS_TOOLS, assertAllowedTool, assertNotChangingData } from '../coros/allowlist';
 import { callCorosTool } from '../coros/mcp';
 import { HealthDB } from '../db';
 
@@ -11,6 +11,12 @@ describe('COROS read-only allowlist', () => {
         'queryActivityDetail',
         'queryEvoLab',
         'queryHeartRateTimeSeries',
+        'queryActivityFitFileDownloadUrls',
+        'downloadActivityFitFiles',
+        'queryStressTimeSeries',
+        'queryHealthCheckTimeSeries',
+        'querySleepStages',
+        'queryPersonalRecords',
         'getActivityDetail',
         'queryActivityLapData',
         'queryAvgHeartRate',
@@ -28,9 +34,21 @@ describe('COROS read-only allowlist', () => {
   });
 
   it('throws for write tools and anything else', () => {
-    for (const name of ['createTrainingPlan', 'updateTrainingPlan', 'saveWeight', 'uploadActivityFile', 'uploadRouteFile', 'scheduleWorkout', 'createScheduledWorkout', 'updateScheduledWorkout', 'createSingleWorkout', 'updateWorkoutDetails', 'submitFeedback', 'downloadActivityFitFiles', 'querysleepoverview', '']) {
+    for (const name of ['createTrainingPlan', 'updateTrainingPlan', 'saveWeight', 'uploadActivityFile', 'uploadRouteFile', 'scheduleWorkout', 'createScheduledWorkout', 'updateScheduledWorkout', 'createSingleWorkout', 'updateWorkoutDetails', 'submitFeedback', 'querysleepoverview', '']) {
       expect(() => assertAllowedTool(name)).toThrow(/not allowed/);
     }
+  });
+
+  it("never calls a tool the server marks as changing data, even if allowlisted", () => {
+    const list = [
+      { name: 'downloadActivityFitFiles', readOnly: false },
+      { name: 'queryEvoLab', readOnly: true },
+      { name: 'querySleepStages', readOnly: null },
+    ];
+    expect(() => assertNotChangingData(list, 'downloadActivityFitFiles')).toThrow(/changes data/);
+    expect(() => assertNotChangingData(list, 'queryEvoLab')).not.toThrow();
+    expect(() => assertNotChangingData(list, 'querySleepStages')).not.toThrow(); // not marked: the allowlist decides
+    expect(() => assertNotChangingData(null, 'queryEvoLab')).not.toThrow();
   });
 
   it('callCorosTool refuses before touching the network', async () => {

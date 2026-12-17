@@ -60,3 +60,39 @@ export function Chart({ labels, series, height = 160, ariaLabel }: { labels: str
   }, [labels, series, height]);
   return <div className="chart" ref={box} role="img" aria-label={ariaLabel} />;
 }
+
+/** A line over time: x = minutes, gaps where a value is null; `invert` puts small values on top (pace). */
+export function TimeChart({ minutes, values, color, format, invert = false, height = 140, ariaLabel }: { minutes: number[]; values: (number | null)[]; color?: string; format: (v: number) => string; invert?: boolean; height?: number; ariaLabel: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const axisBase = { stroke: colors.muted, font: axisFont, grid: { stroke: colors.border, width: 1 }, ticks: { show: false } };
+    const nums = values.filter((v): v is number => v !== null);
+    const lo = Math.min(...nums);
+    const hi = Math.max(...nums);
+    const pad = hi > lo ? (hi - lo) * 0.1 : 1;
+    const opts: uPlot.Options = {
+      width: el.clientWidth || 300,
+      height,
+      legend: { show: false },
+      cursor: { show: false },
+      select: { show: false, left: 0, top: 0, width: 0, height: 0 },
+      padding: [8, 4, 0, 0],
+      scales: { x: { time: false }, y: { dir: invert ? -1 : 1, range: () => [lo - pad, hi + pad] } },
+      axes: [
+        { ...axisBase, grid: { show: false }, size: 24, values: (_u, splits) => splits.map((v) => `${Math.round(v)}m`) },
+        { ...axisBase, size: 44, values: (_u, splits) => splits.map(format) },
+      ],
+      series: [{}, { label: ariaLabel, stroke: color ?? colors.accent, width: 2, spanGaps: false, points: { show: false } }],
+    };
+    const chart = new uPlot(opts, [minutes, values], el);
+    const ro = new ResizeObserver(() => chart.setSize({ width: el.clientWidth, height }));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      chart.destroy();
+    };
+  }, [minutes, values, color, format, invert, height, ariaLabel]);
+  return <div className="chart" ref={box} role="img" aria-label={ariaLabel} />;
+}

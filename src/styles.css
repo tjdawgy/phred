@@ -2004,3 +2004,12 @@ textarea.text.lab-paste {
 .tile-workouts li + li .tile-workout {
   border-top: 1px solid var(--c-border);
 }
+
+.fit-log {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--c-muted);
+}
+.fit-log li + li {
+  margin-top: var(--space-1);
+}

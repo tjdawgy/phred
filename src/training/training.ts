@@ -1,5 +1,6 @@
 // Training (pure): workout order and dates, sport filters, weekly totals, the Today
 // Workouts tile, and the raw-data report a workout's "Copy raw data" button copies.
+import { messageName, recordFieldName } from './fit';
 import type { Workout } from '../db';
 import { daysBetween, weekdayOnOrBefore } from '../logging/day';
 import { isoDate } from '../util/time';
@@ -96,6 +97,14 @@ export function sportRecordBlock(text: string, labelId: string): string | null {
  * Holds no sign-in data.
  */
 export function workoutRawReport(w: Workout, parts: { sportRecord: string | null; summary?: string | null; detail: string | null; detailTool?: string }): string {
+  const fit = w.fit
+    ? [
+        `${w.fit.sampleCount} samples, ${Math.round((w.fit.lastTs - w.fit.firstTs) / 60)} min, via ${w.fit.via === 'link' ? 'download link' : 'file in the reply'}`,
+        `Record fields: ${w.fit.recordFields.map(recordFieldName).join(', ')}`,
+        `Messages: ${Object.entries(w.fit.messageCounts).map(([k, v]) => `${messageName(Number(k))} ×${v}`).join(', ')}`,
+        ...(w.fit.warnings.length ? [`Warnings: ${w.fit.warnings.join(' ')}`] : []),
+      ].join('\n')
+    : null;
   const section = (title: string, body: string | null) => `=== ${title} ===\n${body?.trim() || '(not fetched yet)'}`;
   return [
     `Phred workout raw data · ${w.sportName} · ${workoutDate(w)} · labelId ${w.labelId} · sportType ${w.sportType ?? '?'}`,
@@ -103,6 +112,7 @@ export function workoutRawReport(w: Workout, parts: { sportRecord: string | null
     section('queryActivitySummary', parts.summary ?? null),
     section(parts.detailTool ?? 'queryActivityDetail', parts.detail),
     section('queryActivityLapData', w.lapRaw),
+    section('FIT file (parsed on the phone)', [fit, ...(w.fitLog ?? [])].filter(Boolean).join('\n') || null),
   ].join('\n\n');
 }
 
