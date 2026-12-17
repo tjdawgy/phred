@@ -12,6 +12,7 @@ import {
   parseSleepHrv,
   parseSleepOverview,
   parseDailyHealthData,
+  parseTrainingLoad,
   parseSportRecords,
   parseStrengthLaps,
   stripHrvTimeSeries,
@@ -39,7 +40,7 @@ const AUTO_SYNC_AFTER_MS = 60 * 60 * 1000;
  * Bump when the parsers change: on next launch, stored raw responses are
  * re-parsed (see reparseStored) so fixes apply without a full re-sync.
  */
-export const PARSER_VERSION = 3;
+export const PARSER_VERSION = 4;
 
 /** Lap-data calls per sync at most (newest workouts first); the rest come on later syncs. */
 export const LAPS_PER_SYNC = 20;
@@ -188,6 +189,13 @@ export async function applyResponse(
       const parsed = parseDailyHealthData(text);
       add(parsed.warnings);
       for (const { date, fields, ...rest } of parsed.records) await mergeDaily(db, date, { ...rest, dailyFields: fields });
+      break;
+    }
+    case 'queryEvoLab': {
+      if (args.section !== 'trainingLoad') break; // recovery is saved as a snapshot by runSync
+      const parsed = parseTrainingLoad(text);
+      add(parsed.warnings);
+      for (const { date, fields: _f, ...load } of parsed.records) await mergeDaily(db, date, load);
       break;
     }
     case 'querySportRecords': {
@@ -382,7 +390,7 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
       });
     }
 
-    // Training load: kept raw for now (parsed once real responses have been seen).
+    // Training load: queryEvoLab is parsed per date (applyResponse); the older tool is kept raw only.
     progress('Training load');
     const loadTool = use('queryEvoLab', 'queryTrainingLoadAssessment');
     if (loadTool === 'queryEvoLab') await fetchDays(loadTool, { section: 'trainingLoad' });
