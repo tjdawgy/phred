@@ -13,8 +13,26 @@ export interface FitRecord {
   altitudeM: number | null;
 }
 
+/**
+ * One FIT "set" message (strength), fields as the FIT profile defines them; missing = null.
+ * Kept for the raw-data report until real files show what COROS fills in.
+ */
+export interface FitSet {
+  /** FIT set_type: 0 = rest, 1 = active. */
+  setType: number | null;
+  durationSec: number | null;
+  reps: number | null;
+  weightKg: number | null;
+  /** FIT exercise_category and category_subtype (first value of each array). */
+  category: number | null;
+  subtype: number | null;
+  /** Field numbers this message had. */
+  fields: number[];
+}
+
 export interface FitResult {
   records: FitRecord[];
+  sets: FitSet[];
   /** Messages the file holds, by global message number (for the field inventory). */
   messageCounts: Record<number, number>;
   /** Record-message field numbers seen (what this file actually measured). */
@@ -26,6 +44,7 @@ export interface FitResult {
 export const FIT_EPOCH_OFFSET = 631065600;
 
 const MESG_RECORD = 20;
+const MESG_SET = 225;
 const F = {
   timestamp: 253,
   altitude: 2,
@@ -154,6 +173,7 @@ const BASE_SIZE: Record<number, number> = {
 /** Decode one FIT file (several chained FIT files are read one after another). */
 export function decodeFit(bytes: Uint8Array): FitResult {
   const records: FitRecord[] = [];
+  const sets: FitSet[] = [];
   const messageCounts: Record<number, number> = {};
   const recordFields = new Set<number>();
   const warnings: string[] = [];
@@ -257,6 +277,19 @@ export function decodeFit(bytes: Uint8Array): FitResult {
     pos += def.devSize;
     const ts = values[F.timestamp] ?? null;
     if (ts !== null) lastTs = ts;
+    if (def.global === MESG_SET) {
+      const v = (n: number) => values[n] ?? null;
+      const scaled = (n: number, by: number) => (v(n) === null ? null : v(n)! / by);
+      sets.push({
+        setType: v(5),
+        durationSec: scaled(0, 1000),
+        reps: v(3),
+        weightKg: scaled(4, 16),
+        category: v(7),
+        subtype: v(8),
+        fields: def.fields.map((f) => f.num).sort((a, b) => a - b),
+      });
+    }
     if (def.global === MESG_RECORD) {
       for (const f of def.fields)
         if (values[f.num] !== null) recordFields.add(f.num);
@@ -278,6 +311,7 @@ export function decodeFit(bytes: Uint8Array): FitResult {
   }
   return {
     records,
+    sets,
     messageCounts,
     recordFields: [...recordFields].sort((a, b) => a - b),
     warnings,

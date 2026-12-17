@@ -1,7 +1,8 @@
 // The owner's real walk (Dec 14 2026): activity summary and lap data.
 import { describe, expect, it } from 'vitest';
-import { parseKeyValueText } from '../coros/parsers';
-import { SHOWN_ABOVE, lapCell, lapHeading, lapPaceMinPerMile, parseLapTable, readPacePerKm, summaryRows } from '../training/detail';
+import { parseKeyValueText, parseStrengthLaps } from '../coros/parsers';
+import { STRENGTH_LAPS } from './fixtures';
+import { SHOWN_ABOVE, lapCell, lapHeading, lapPaceMinPerMile, parseLapTable, readPacePerKm, strengthGroupText, strengthSetText, summaryRows } from '../training/detail';
 
 const WALK_SUMMARY = `🚶 Walk Activity Details
 ========================================
@@ -89,5 +90,41 @@ describe('lap data (walk)', () => {
     expect(parseLapTable('not json')).toBeNull();
     expect(parseLapTable('{"lapGroups":[{"laps":[]}]}')).toBeNull();
     expect(parseLapTable(null)).toBeNull();
+  });
+});
+
+describe('strength (the real Dec 14 workout)', () => {
+  const STRENGTH_SUMMARY = `🏋️ Strength Activity Details
+========================================
+
+Workout Time: 49:26
+Total Time: 49:26
+Sets: 14
+Average Heart Rate: 123 bpm
+Calories: 202 kcal
+Training Load: 37
+Aerobic TE: 2.1
+Anaerobic TE: 0.0
+Training Focus: Base`;
+
+  it('shows every summary field, leaving out what the top card and the Sets section show', () => {
+    expect(summaryRows(parseKeyValueText(STRENGTH_SUMMARY), { skip: SHOWN_ABOVE, strength: true })).toEqual([
+      { label: 'Training load', value: '37' },
+      { label: 'Aerobic training effect', value: '2.1' },
+      { label: 'Anaerobic training effect', value: '0.0' },
+      { label: 'Training focus', value: 'Base' },
+    ]);
+  });
+
+  it('keeps Total time when it differs from the workout time', () => {
+    expect(summaryRows({ 'Workout Time': '40:00', 'Total Time': '45:10' }).map((r) => r.value)).toEqual(['40:00', '45:10']);
+  });
+
+  it('words sets and groups', () => {
+    const { summary } = parseStrengthLaps(JSON.stringify(STRENGTH_LAPS));
+    expect(strengthGroupText(summary!.groups![0])).toBe('Legs/Hips · 4 sets · 17 reps · work 2:48 · rest 5:27');
+    expect(strengthGroupText(summary!.groups![2])).toBe('Legs/Hips · 1 set · reps not counted · work 0:50 · rest 0:35');
+    expect(strengthSetText(1, summary!.sets[0])).toBe('Set 1: 7 reps · 0:29 · avg 98 bpm · max 100 · rest 1:13');
+    expect(strengthSetText(3, summary!.sets[2])).toBe('Set 3: reps not counted · 0:38 · avg 102 bpm · max 104 · rest 1:55');
   });
 });

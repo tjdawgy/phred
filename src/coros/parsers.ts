@@ -675,11 +675,13 @@ export function parseTrainingLoad(text: string): Parsed<TrainingLoadRecord> {
 // ---------------------------------------------------------------- queryActivityLapData (strength)
 
 /**
- * Strength lap data is JSON: lapGroups[0].laps[] with exerciseNameKey, sets,
- * reps, time (s), weight, avgHr, maxHr. Work sets have reps > 0; laps with
- * reps = 0 between them are rest; a lap with sets > 0 is the summary total;
- * exerciseNameKey "Rest" is the total rest. Lap calories are ignored (units
- * unclear); weight is kept only when > 0.
+ * Strength lap data is JSON: lapGroups[0].laps[] with exerciseNameKey (a body-part label),
+ * sets, reps, time (s), weight, avgHr, maxHr, calories. Real structure (Dec 2026), checked
+ * against COROS's totals: per exercise group, work and rest laps alternate (sets = 0), then a
+ * summary lap for the group (sets > 0: its set count, reps and work time), then a "Rest" lap
+ * (the group's total rest). A work lap has calories > 0 and a rest lap 0; reps can be 0 on a
+ * work set (the watch didn't count them). Without calories, reps > 0 = work. Lap calories are
+ * used only for that test (they're in calories, 1/1000 kcal); weight is kept only when > 0.
  */
 export function parseStrengthLaps(text: string): { summary: import('../db').StrengthSummary | null; warnings: ParseWarning[] } {
   const warnings: ParseWarning[] = [];
@@ -707,7 +709,8 @@ export function parseStrengthLaps(text: string): { summary: import('../db').Stre
     return typeof n === 'number' && Number.isFinite(n) ? n : null;
   };
   const sets: import('../db').StrengthSet[] = [];
-  let summaryLap: { sets: number; reps: number | null; name: string | null } | null = null;
+  const groups: import('../db').StrengthGroup[] = [];
+  let groupStart = 0; // index in `sets` where the current group began
   let restLapSec: number | null = null;
   let restBetweenSec = 0;
   let restBetweenCount = 0;
@@ -717,32 +720,45 @@ export function parseStrengthLaps(text: string): { summary: import('../db').Stre
     const reps = num(lap.reps) ?? 0;
     const lapSets = num(lap.sets) ?? 0;
     const seconds = num(lap.time);
+    const calories = num(lap.calories);
     if (name === 'Rest') {
-      restLapSec = seconds;
+      restLapSec = (restLapSec ?? 0) + (seconds ?? 0);
+      const last = groups[groups.length - 1];
+      if (last && last.restSec === null) last.restSec = seconds;
     } else if (lapSets > 0) {
-      summaryLap = { sets: lapSets, reps: num(lap.reps), name };
-    } else if (reps > 0) {
-      const set: import('../db').StrengthSet = { exercise: name, reps, seconds, avgHr: num(lap.avgHr), maxHr: num(lap.maxHr) };
+      const found = sets.length - groupStart;
+      if (found !== lapSets) {
+        warnings.push({ reason: `COROS's summary says ${lapSets} sets for this exercise; Phred found ${found}`, raw: JSON.stringify(lap) });
+      }
+      groups.push({ exercise: name, sets: lapSets, reps, workSec: seconds, restSec: null, avgHr: num(lap.avgHr), maxHr: num(lap.maxHr) });
+      groupStart = sets.length;
+    } else if (calories !== null ? calories > 0 : reps > 0) {
+      const set: import('../db').StrengthSet = { exercise: name, reps, seconds, avgHr: num(lap.avgHr), maxHr: num(lap.maxHr), restAfterSec: null, group: groups.length + 1 };
       const weight = num(lap.weight);
       if (weight !== null && weight > 0) set.weight = weight;
       sets.push(set);
     } else {
+      const prev = sets[sets.length - 1];
+      if (prev && sets.length > groupStart && prev.restAfterSec === null) prev.restAfterSec = seconds;
       restBetweenSec += seconds ?? 0;
       restBetweenCount++;
     }
   }
+  if (groups.length > 0 && sets.length > groupStart) {
+    warnings.push({ reason: `${sets.length - groupStart} sets after COROS's last exercise summary`, raw: '' });
+  }
+  if (groups.length === 0) sets.forEach((s) => delete s.group);
 
-  const repsSum = sets.reduce((a, s) => a + s.reps, 0);
-  // Body-part labels (e.g. "Legs/Hips") from the sets' and summary lap's exerciseNameKey.
-  const bodyParts = [...new Set([...sets.map((s) => s.exercise), summaryLap?.name ?? null].filter((e): e is string => !!e))];
+  const bodyParts = [...new Set([...sets.map((s) => s.exercise), ...groups.map((g) => g.exercise)].filter((e): e is string => !!e))];
   return {
     summary: {
       sets,
-      // COROS's own totals when it gives a summary lap; otherwise counted from the sets.
-      totalSets: summaryLap?.sets ?? sets.length,
-      totalReps: summaryLap?.reps && summaryLap.reps > 0 ? summaryLap.reps : repsSum,
+      // COROS's own totals when it gives summary laps; otherwise counted from the sets.
+      totalSets: groups.length > 0 ? groups.reduce((a, g) => a + g.sets, 0) : sets.length,
+      totalReps: groups.length > 0 ? groups.reduce((a, g) => a + g.reps, 0) : sets.reduce((a, s) => a + s.reps, 0),
       totalRestSec: restLapSec ?? (restBetweenCount > 0 ? restBetweenSec : null),
       bodyParts,
+      ...(groups.length > 0 ? { groups } : {}),
     },
     warnings,
   };

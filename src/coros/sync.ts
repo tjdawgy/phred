@@ -40,7 +40,7 @@ const AUTO_SYNC_AFTER_MS = 60 * 60 * 1000;
  * Bump when the parsers change: on next launch, stored raw responses are
  * re-parsed (see reparseStored) so fixes apply without a full re-sync.
  */
-export const PARSER_VERSION = 4;
+export const PARSER_VERSION = 5;
 
 /** Lap-data calls per sync at most (newest workouts first); the rest come on later syncs. */
 export const LAPS_PER_SYNC = 20;

@@ -4,7 +4,7 @@ import { loadWorkoutFit } from '../training/fitLoad';
 import { paceText } from '../training/fitSeries';
 import { Chart, TimeChart, type ChartSeries } from '../ui/Chart';
 import { colors } from '../theme';
-import { SHOWN_ABOVE, lapCell, lapHeading, lapPaceMinPerMile, parseLapTable, summaryRows, type LapTable } from '../training/detail';
+import { SHOWN_ABOVE, lapCell, lapHeading, lapPaceMinPerMile, parseLapTable, strengthGroupText, strengthSetText, summaryRows, type LapTable } from '../training/detail';
 import { db, type StrengthSummary, type Workout } from '../db';
 import { RawBox } from '../coros/RawBox';
 import { whenLabel } from '../today/model';
@@ -205,36 +205,64 @@ function CopyButton({ text }: { text: string | null }) {
   );
 }
 
-/** Simple set list for a strength workout. */
+/** A strength workout's sets: per-set chart (time bars, avg HR line), then the sets by exercise group. */
 export function StrengthSets({ s }: { s: StrengthSummary }) {
+  const labels = useMemo(() => s.sets.map((_, i) => String(i + 1)), [s]);
+  const series = useMemo<ChartSeries[]>(
+    () => [
+      { label: 'Set time', values: s.sets.map((x) => x.seconds), kind: 'bar', format: (v) => formatDuration(v) },
+      ...(s.sets.some((x) => x.avgHr != null) ? [{ label: 'Avg HR', values: s.sets.map((x) => x.avgHr), kind: 'line', axis: 'right', color: colors.muted, format: fmtBpm } as ChartSeries] : []),
+    ],
+    [s],
+  );
+  const groups = s.groups ?? [];
+  const numbered = s.sets.map((set, i) => ({ set, n: i + 1 }));
   return (
     <div className="sets">
       <div className="muted">
         {[
           `${s.totalSets} sets`,
-          `${s.totalReps} reps`,
+          s.totalReps > 0 && `${s.totalReps} reps counted`,
           s.totalRestSec != null && `rest ${formatDuration(s.totalRestSec)}`,
           s.bodyParts.length > 0 && s.bodyParts.join(', '),
         ]
           .filter(Boolean)
           .join(' · ')}
       </div>
-      <ol>
-        {s.sets.map((set, i) => (
-          <li key={i}>
-            Set {i + 1}:{' '}
-            {[
-              `${set.reps} reps`,
-              set.seconds != null && formatDuration(set.seconds),
-              set.avgHr != null && `avg ${set.avgHr} bpm`,
-              set.maxHr != null && `max ${set.maxHr}`,
-              set.weight != null && `weight ${set.weight}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </li>
-        ))}
-      </ol>
+      {s.sets.length >= 2 && (
+        <>
+          <Chart labels={labels} series={series} ariaLabel="Time and average heart rate per set" />
+          <div className="chart-legend small-text">
+            <span>
+              <span className="legend-swatch" style={{ background: 'var(--c-accent)' }} /> time per set
+            </span>
+            <span>
+              <span className="legend-swatch" style={{ background: 'var(--c-muted)' }} /> avg HR (low trust while lifting)
+            </span>
+          </div>
+        </>
+      )}
+      {groups.length > 0 ? (
+        groups.map((g, gi) => (
+          <div className="set-group" key={gi}>
+            <div className="set-group-title">{strengthGroupText(g)}</div>
+            <ol>
+              {numbered
+                .filter(({ set }) => set.group === gi + 1)
+                .map(({ set, n }) => (
+                  <li key={n}>{strengthSetText(n, set)}</li>
+                ))}
+            </ol>
+          </div>
+        ))
+      ) : (
+        <ol>
+          {numbered.map(({ set, n }) => (
+            <li key={n}>{strengthSetText(n, set)}</li>
+          ))}
+        </ol>
+      )}
+      <p className="muted small-text">The exercise name is a body-part group from the watch; reps are approximate (D25).</p>
     </div>
   );
 }
@@ -297,6 +325,11 @@ function FitSection({ w, onLoaded }: { w: Workout; onLoaded: () => void }) {
             </>
           )}
           <p className="muted small-text">From the workout's FIT file, read on the phone.</p>
+          {w.isStrength && !fit?.sets && (
+            <button className="button" onClick={load} disabled={busy}>
+              {busy ? 'Loading FIT file…' : 'Load FIT file again (to read its set details)'}
+            </button>
+          )}
         </section>
       ) : (
         <section className="card">
