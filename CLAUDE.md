@@ -128,7 +128,11 @@ Screens:
   Restore from backup, "Last backup: …"), plus the 14-day diagnostics table
   for checking the sync. (The workouts list moved to Training.)
 - **Workout detail** (`#/workout/<labelId>`): summary (start–end; "Calories (estimate)";
-  strength: "Avg HR (low trust while lifting)", D23), the strength set list, and "Raw COROS
+  strength: "Avg HR (low trust while lifting)", D23), "Details" (every queryActivitySummary field,
+  else the activity detail's, in US units: avg / moving pace min/mi, steps, cadence spm, elevation
+  gain ft, training load…; unknown fields and unreadable values shown as sent, with a note), "Laps (n)"
+  for non-strength sports (pace-per-lap bars + avg HR line when 2+ laps, then a row per lap and the
+  Total: distance · time · pace, then the other columns), the strength set list, and "Raw COROS
   data" with "Copy raw data" (this workout's querySportRecords block, queryActivitySummary,
   queryActivityDetail (or getActivityDetail) and queryActivityLapData as text, plus the parsed FIT
   file's fields and load log, for building the parsers). "Heart rate, pace & elevation": "Load FIT
@@ -194,6 +198,9 @@ Screens:
 - `src/training/training.ts` – pure: workout date/order, sport filters, training load (per workout, and
   the EvoLab daily series `loadSeries` + `recoveryText`), weekly totals, the Today Workouts tile, days since, the raw-data report. `useWorkouts.ts` loads all
   workouts. Tested in `training.test.ts`.
+- `src/training/detail.ts` – pure: activity summary rows in US units (`summaryRows`), the lap table
+  (`parseLapTable`, `lapCell`, `lapHeading`). Parsed at display time from the stored fields / `lapRaw`
+  (no re-parse needed). Tested in `workoutdetail.test.ts` (the real walk).
 - `src/training/fit.ts` (FIT decoder: record messages → time, HR, distance, speed, altitude; compressed
   timestamps, both byte orders, dev fields skipped, ZIP unpacking, cut-off files warn), `fitSeries.ts`
   (pure: ≤ 600-point buckets, pace, elevation gain), `fitLoad.ts` (link → browser download → else the
@@ -890,6 +897,18 @@ owner asks, and update this list and its tests.
     present, else counted), totalRestSec (Rest lap, else sum of rest laps),
     bodyParts (exerciseNameKey labels such as "Legs/Hips"). Lap calories are
     ignored (unclear units).
+  - queryActivityLapData (other sports, seen on a walk Dec 2026) is JSON with `columns`
+    [{name, label}] and `lapGroups`: the first group = the watch's laps (type 2 = auto km laps), type
+    -1 = one whole-workout row. Units, checked against the summary: distance cm (284520 = 2.85 km),
+    time / totalLength (elapsed) s, avgPace s/km, avgHr bpm, avgCadence spm, totalCadence = steps,
+    avgStrideLength cm. Columns with no values (bodyTemperature) are dropped; unknown columns show the
+    number as sent.
+  - queryActivitySummary (walk): "Workout Time: 43:33", "Distance: 2.85 km", "Average Pace: 15:18 /km",
+    "Moving Average Pace: 11:01 /km", "Steps: 3963", "Average Heart Rate: 127 bpm", "Average Cadence:
+    100 spm", "Elevation Gain: 37 m", "Calories: 377 kcal", "Training Load: 40" (getActivityDetail gave
+    the same text). No HR zones in any reply so far.
+  - FIT (walk, via the download link, which works from the phone's browser): record fields
+    position_lat/long, altitude, heart_rate, cadence, distance, speed, step_length, timestamp, field 42.
 - Display: a night with sleep score 0 or no sleep data shows "—". A
   strength workout's detail screen shows its set list ("Set 1: 13 reps · 1:03 · avg 106 bpm…")
   above the raw lap data box.
