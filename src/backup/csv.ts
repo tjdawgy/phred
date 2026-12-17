@@ -175,7 +175,7 @@ export function weightCsv(weights: WeightEntry[]): string {
 /** One row per item, with the schedule in effect today (or its newest) in words. */
 export function supplementsCsv(items: SupplementItem[], schedules: SupplementSchedule[], today = isoDate(new Date())): string {
   return toCsv(
-    ['name', 'brand', 'kind', 'strength', 'ingredients', 'unit', 'start_date', 'stop_date', 'on_hand', 'refill_alert_days', 'schedule', 'notes'],
+    ['name', 'brand', 'kind', 'strength', 'ingredients', 'unit', 'start_date', 'stop_date', 'on_hand', 'refill_alert_days', 'schedule', 'notes', 'barcode'],
     [...items]
       .sort((a, b) => a.name.localeCompare(b.name) || (a.id ?? 0) - (b.id ?? 0))
       .map((i) => [
@@ -191,6 +191,7 @@ export function supplementsCsv(items: SupplementItem[], schedules: SupplementSch
         i.refillAlertDays,
         scheduleSummary(scheduleOn(schedules, i.id!, today) ?? latestSchedule(schedules, i.id!), i.unit),
         i.notes,
+        i.barcode ?? '',
       ]),
   );
 }

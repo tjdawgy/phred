@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV10, migrateToV12, migrateToV13, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
+import { migrateToV10, migrateToV12, migrateToV13, migrateToV14, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -370,6 +370,8 @@ export interface SupplementItem {
   ingredients: Ingredient[];
   /** Key of the taper whose "last week started: stop the replaced item?" question was answered (D44). */
   taperAsked?: string | null;
+  /** The product's barcode (D66, version 14), canonical digits (src/barcode/barcode.ts); null = none. */
+  barcode?: string | null;
   source: ManualSource;
   createdAt: string; // ISO 8601 with offset
   updatedAt: string;
@@ -638,10 +640,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   12: { nutrientGoals: '++id, goalId, startDate, key', providerApprovals: 'key' },
   // v13: drinks linked to foods (D65). migrateToV13 gives drinks foodLink: null and entries their partner ids (null).
   13: { caffeineEntries: '++id, date, time, drinkId, foodLogId' },
+  // v14: barcodes on supplement items (D66, D67). migrateToV14 gives existing items barcode: null.
+  14: { supplementItems: '++id, name, barcode' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10, 12: migrateToV12, 13: migrateToV13 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10, 12: migrateToV12, 13: migrateToV13, 14: migrateToV14 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));

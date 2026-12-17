@@ -87,7 +87,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
+        // wasm: the barcode decoder (zxing-wasm, ~1 MB, D66), precached so scanning works offline.
+        globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest,wasm}'],
         // The OCR files (~7 MB) aren't downloaded at install: only when a label
         // is first scanned. Then they're kept (cache first) for offline use.
         globIgnores: ['ocr/**'],

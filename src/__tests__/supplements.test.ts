@@ -550,9 +550,9 @@ describe('supplement CSVs', () => {
     await seedSupplements(db);
     const [items, schedules, logs] = await Promise.all([db.supplementItems.toArray(), db.supplementSchedules.toArray(), db.supplementLogs.toArray()]);
     expect(lines(supplementsCsv(items, schedules, '2026-12-16'))).toEqual([
-      'name,brand,kind,strength,ingredients,unit,start_date,stop_date,on_hand,refill_alert_days,schedule,notes',
-      '"Betaine, HCl",,Supplement,,,cap,2026-12-21,,,7,"With dinner 6:00 PM: 1 cap, every day; taper from 2026-12-21 (7 weeks)","with ""pepsin"""',
-      'Prilosec,,Med,20 mg,,cap,2026-12-01,,29,7,"Before breakfast 7:00 AM: 1 cap, every day",',
+      'name,brand,kind,strength,ingredients,unit,start_date,stop_date,on_hand,refill_alert_days,schedule,notes,barcode',
+      '"Betaine, HCl",,Supplement,,,cap,2026-12-21,,,7,"With dinner 6:00 PM: 1 cap, every day; taper from 2026-12-21 (7 weeks)","with ""pepsin""",',
+      'Prilosec,,Med,20 mg,,cap,2026-12-01,,29,7,"Before breakfast 7:00 AM: 1 cap, every day",,',
     ]);
     expect(lines(supplementLogCsv(logs, items, schedules))).toEqual([
       'date,item,dose,status,time',

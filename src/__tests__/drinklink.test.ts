@@ -276,7 +276,7 @@ describe('migration to version 13', () => {
     await old.table('foodLogs').add({ date: '2026-12-17', at: at('08:00'), meal: 'breakfast', foodId: null, foodName: 'Toast', kind: 'estimate', amount: 1, portionLabel: 'serving', grams: null, factor: 1, nutrients: { energy_kcal: 80 }, source: 'manual', createdAt: at('08:00'), updatedAt: at('08:00') });
     old.close();
     const fresh = new HealthDB(name);
-    expect(fresh.verno).toBe(13);
+    expect(fresh.verno).toBe(14);
     expect((await fresh.drinks.toArray())[0].foodLink).toBeNull();
     expect((await fresh.caffeineEntries.toArray())[0].foodLogId).toBeNull();
     expect((await fresh.foodLogs.toArray())[0].caffeineEntryId).toBeNull();
@@ -291,7 +291,7 @@ describe('backup and CSV', () => {
     await linkedSetup();
     const id = await addCaffeine(db, drink(200, at('12:30')));
     const file = parseBackup(backupToJson(await createBackup(db)));
-    expect(file.schemaVersion).toBe(13);
+    expect(file.schemaVersion).toBe(14);
     const fresh = new HealthDB(`link-restore-${Math.random()}`);
     await restoreRows(fresh, await migrateBackup(file), file.exportedAt);
     expect((await fresh.drinks.get(drinkId))!.foodLink).toEqual({ foodId, portionLabel: CAN, amount: 1, mg: 200 });

@@ -148,3 +148,13 @@ export async function migrateToV13(tx: Transaction): Promise<void> {
       if (l.caffeineEntryId === undefined) l.caffeineEntryId = null;
     });
 }
+
+/** v13 → v14 (D66): supplement items can carry a barcode. Existing items have none. */
+export async function migrateToV14(tx: Transaction): Promise<void> {
+  await tx
+    .table('supplementItems')
+    .toCollection()
+    .modify((i: Record<string, unknown>) => {
+      if (i.barcode === undefined) i.barcode = null;
+    });
+}
