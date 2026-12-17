@@ -13,11 +13,17 @@ import { SupplementsTile } from './Supplements';
 import { FoodTile } from './Food';
 import { LabsPrepCard } from './Labs';
 import { BackupBanner } from './BackupSection';
-import { greeting, longDate, whenLabel, type TodayData } from '../today/model';
+import { greeting, longDate, type TodayData } from '../today/model';
 import { useTodayData } from '../today/useTodayData';
 import { GearIcon } from '../ui/icons';
 import { Ring } from '../ui/Ring';
 import { hasSleep, isNotWorn } from '../util/display';
+import { db } from '../db';
+import { clock12 } from '../logging/day';
+import { workoutDate, workoutDayLabel, workoutsTile } from '../training/training';
+import { isoDate } from '../util/time';
+import { useWorkouts } from '../training/useWorkouts';
+import { formatDuration } from '../util/units';
 
 const STATUS_VAR = { good: 'var(--c-good)', moderate: 'var(--c-moderate)', low: 'var(--c-low)', none: 'var(--c-faint)' };
 const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('en-US'));
@@ -74,7 +80,7 @@ function Cards({ data, version }: { data: TodayData; version: number }) {
         <SleepTile data={data} />
         <WeightTile version={version} />
         <ActivityTile data={data} />
-        <WorkoutTile data={data} />
+        <WorkoutsTile version={version} />
       </div>
     </>
   );
@@ -117,18 +123,61 @@ function ActivityTile({ data }: { data: TodayData }) {
   );
 }
 
-function WorkoutTile({ data }: { data: TodayData }) {
-  const w = data.lastWorkout;
+/** Today's workouts (each opens its detail), else the last one and the days since it. */
+function WorkoutsTile({ version }: { version: number }) {
+  const workouts = useWorkouts(db, version);
+  const t = workouts ? workoutsTile(workouts) : null;
+  if (!t || t.kind !== 'today')
+    return (
+      <section className="card tile">
+        <button
+          className="card-button"
+          onClick={() => (t?.kind === 'last' ? navigate({ name: 'workout', id: t.workout.labelId }, 'training') : goTab('training'))}
+        >
+          <h2 className="card-title">Workouts</h2>
+          {t?.kind === 'last' ? (
+            <>
+              <div className="log-value">
+                {t.daysSince} <span className="unit">{t.daysSince === 1 ? 'day since' : 'days since'}</span>
+              </div>
+              <div className="log-note one-line">
+                Last: {t.workout.sportName} · {workoutDayLabel(workoutDate(t.workout), isoDate(new Date()))}
+              </div>
+            </>
+          ) : (
+            <div className="one-line tile-line">{t ? 'No workouts yet' : ''}</div>
+          )}
+        </button>
+      </section>
+    );
+  const shown = t.workouts.slice(0, TILE_MAX);
+  const more = t.workouts.length - shown.length;
   return (
     <section className="card tile">
-      <button className="card-button" onClick={() => goTab('training')}>
-        <h2 className="card-title">Last workout</h2>
-        <div className="one-line tile-line">{w ? w.sportName : 'No workouts yet'}</div>
-        <div className="log-note one-line">{w ? whenLabel(w) : ''}</div>
-      </button>
+      <h2 className="card-title">Workouts today</h2>
+      <ul className="tile-workouts">
+        {shown.map((w) => (
+          <li key={w.labelId}>
+            <button className="tile-workout" onClick={() => navigate({ name: 'workout', id: w.labelId }, 'training')}>
+              <span className="one-line">{w.sportName}</span>
+              <span className="log-note one-line">
+                {[w.startTs != null && clock12(new Date(w.startTs * 1000).toISOString()), w.durationSec != null && formatDuration(w.durationSec)].filter(Boolean).join(' · ')}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && (
+        <button className="text-link" onClick={() => goTab('training')}>
+          +{more} more
+        </button>
+      )}
     </section>
   );
 }
+
+/** Workouts listed on the tile at most (the rest: "+N more" → Training). */
+const TILE_MAX = 3;
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '+0');
 

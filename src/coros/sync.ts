@@ -41,6 +41,9 @@ const AUTO_SYNC_AFTER_MS = 60 * 60 * 1000;
  */
 export const PARSER_VERSION = 3;
 
+/** Lap-data calls per sync at most (newest workouts first); the rest come on later syncs. */
+export const LAPS_PER_SYNC = 20;
+
 export const TOOL_ERROR = 'COROS returned an error';
 
 const EMPTY_STATE: SyncState = { lastSyncAt: null, lastAttemptAt: null, lastError: null, backfillDone: false, warnings: [] };
@@ -200,9 +203,14 @@ export async function applyResponse(
       await db.workouts.update(String(args.labelId), { detailFields: parseKeyValueText(text), detailRawId: rawId });
       break;
     case 'queryActivityLapData': {
-      const { summary, warnings: ws } = parseStrengthLaps(text);
-      ws.forEach((w) => warnings.push({ ...w, tool, raw: `labelId ${String(args.labelId)}: ${w.raw}` }));
-      await db.workouts.update(String(args.labelId), { lapRaw: text, lapRawId: rawId, strength: summary });
+      // Every sport's lap data is kept raw; only strength laps are parsed (into sets) so far.
+      const id = String(args.labelId);
+      const w = await db.workouts.get(id);
+      if (w?.isStrength) {
+        const { summary, warnings: ws } = parseStrengthLaps(text);
+        ws.forEach((x) => warnings.push({ ...x, tool, raw: `labelId ${id}: ${x.raw}` }));
+        await db.workouts.update(id, { lapRaw: text, lapRawId: rawId, strength: summary });
+      } else await db.workouts.update(id, { lapRaw: text, lapRawId: rawId });
       break;
     }
     // queryRecoveryStatus snapshots are saved by runSync only (re-parsing must not duplicate them).
@@ -307,9 +315,12 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
       progress(`Workouts ${i + 1}/${chunks.length}`);
       for (const w of await fetchAndApply('querySportRecords', range)) {
         if (w.detailFields === null) needDetail.push(w);
-        if (w.isStrength && w.lapRaw === null) needLaps.push(w);
       }
     }
+    // Lap data for every workout still missing it (stored ones too, so older walks and
+    // runs fill in), newest first, at most LAPS_PER_SYNC per sync.
+    for (const w of (await db.workouts.toArray()).sort((a, b) => (b.startTs ?? 0) - (a.startTs ?? 0) || b.date.localeCompare(a.date)))
+      if (w.lapRaw === null && w.sportType !== null && needLaps.length < LAPS_PER_SYNC) needLaps.push(w);
     for (const [i, w] of needDetail.entries()) {
       progress(`Workout details ${i + 1}/${needDetail.length}`);
       if (w.sportType === null) {
@@ -318,10 +329,9 @@ export async function runSync(db: HealthDB, call: ToolCaller, opts: SyncOptions 
       }
       await fetchAndApply('getActivityDetail', { labelId: w.labelId, sportType: w.sportType });
     }
-    // Strength: lap/set data for THIS workout (its own labelId and sportType).
+    // Lap data for THIS workout (its own labelId and sportType).
     for (const [i, w] of needLaps.entries()) {
-      progress(`Strength sets ${i + 1}/${needLaps.length}`);
-      if (w.sportType === null) continue;
+      progress(`Workout laps ${i + 1}/${needLaps.length}`);
       await fetchAndApply('queryActivityLapData', { labelId: w.labelId, sportType: w.sportType });
     }
   } catch (err) {

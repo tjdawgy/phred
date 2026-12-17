@@ -16,7 +16,7 @@ hardcode goal numbers in UI or logic.
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -35,7 +35,9 @@ Screens:
   group due; hidden until an item exists), a full-width Food tile ("1,420 kcal" ·
   "88 g carbs · 21 g fiber", carbs amber when over the day limit), then a 2-column
   grid of four small tiles (no lone half-width tile): Sleep (asleep + score), Weight
-  (trend + weekly rate), Activity (steps + exercise min), Last workout (one line).
+  (trend + weekly rate), Activity (steps + exercise min), Workouts (today's workouts:
+  sport · start · duration, up to 3, each → its detail; else "N days since" + "Last: Walk ·
+  Yesterday" (calendar days, yesterday = 1) → that workout; none synced: "No workouts yet").
   Each tile opens its tab. No sparklines or long lists.
 - **Food** (tab): the Today totals card (calories, protein, fat, carbs bar vs the day
   limit, fiber bar vs the fiber goal; tap to expand sat fat, sugars, added sugars, sodium;
@@ -72,7 +74,10 @@ Screens:
 - **Label reader** (bottom sheet from the item editor): photo → crop → "Read label"
   (on-device OCR), or pasted text → "Check the label" review → "Add to ingredients"
   (into the editor; Save stores it).
-- **Training** (tab): Activity, Last workout, the last 10 workouts (→ workout detail).
+- **Training** (tab): Activity, Weekly (this week's count and minutes; uPlot bars of minutes
+  for the last 8 Monday-start weeks, plus a training-load line when COROS gave one), then
+  "Workouts (n)": every workout newest first, sport filter chips (All + one per sport with its
+  count), each → workout detail.
 - **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
   one-line summaries of today's done check-ins, the "Check-ins" row (→ list), and the Labs
   row ("Last panel Nov 25, 2026 · 5 outside range · next ~May 25"; "~" = the default date) → Labs.
@@ -113,12 +118,18 @@ Screens:
   Connect/Disconnect, warnings, "Backup & restore" (Back up now, Export CSV,
   Restore from backup, "Last backup: …"), plus the 14-day diagnostics table
   for checking the sync. (The workouts list moved to Training.)
-- **Workout detail** (`#/workout/<labelId>`): summary, and for strength the set
-  list and raw lap data.
+- **Workout detail** (`#/workout/<labelId>`): summary (start–end; "Calories (estimate)";
+  strength: "Avg HR (low trust while lifting)", D23), the strength set list, and "Raw COROS
+  data" with "Copy raw data" (this workout's querySportRecords block, getActivityDetail and
+  queryActivityLapData as text, for building the parsers). Full detail grid and lap / zone /
+  set charts come in the next step, once real raw data has been pasted.
 
 ## Stack
 
 - Vite + React + TypeScript, Dexie (IndexedDB), vite-plugin-pwa (D4, D5, D6).
+- Charts (D28): uPlot (npm `uplot`, MIT), bundled, no CDN. `src/ui/Chart.tsx` wraps it
+  (category x axis, bars / lines, left and right axes); colors and fonts come from
+  `src/theme.ts` (canvas can't read CSS variables). Shape data in pure tested functions.
 - On-device OCR (D48): Tesseract.js (npm `tesseract.js`, English data from the
   `@tesseract.js-data/eng` dev dependency, `4.0.0_best_int`). `vite.config.ts` copies
   the worker, the three LSTM-only core builds (the worker picks one for the phone) and
@@ -160,10 +171,14 @@ Screens:
 - `src/migrations.ts` – data-moving database upgrades (v5: drinks library, goals; v6: starter tags).
 - `src/today/model.ts` – loads Today's data from Dexie; sparkline series, labels.
 - `src/screens/Today.tsx` (Readiness + tiles), `Food.tsx`, `Supplements.tsx`,
-  `Training.tsx` (Activity, Last workout, workouts list), `Health.tsx` (Sleep, Heart
+  `Training.tsx` (Activity, Weekly summary, workouts list + sport chips), `Health.tsx` (Sleep, Heart
   cards), `TabBar.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
 - `src/today/useTodayData.ts` – loads `loadToday` data; reloads on sync, goal or check-in changes.
-- `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG, no chart library.
+- `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG.
+  `src/ui/Chart.tsx` – uPlot wrapper for full charts (memoize its labels/series).
+- `src/training/training.ts` – pure: workout date/order, sport filters, training load, weekly
+  totals, the Today Workouts tile, days since, the raw-data report. `useWorkouts.ts` loads all
+  workouts. Tested in `training.test.ts`.
 - `src/logging/` – water & caffeine: `day.ts` (local-day helpers),
   `caffeine.ts` (totals, late flag, bedtime estimate), `store.ts` (Add-form
   parsing, recent chips, prefill/autocomplete, Dexie reads/writes, drinks
@@ -268,7 +283,7 @@ color; `scripts/make-icons.py` reads `bg` for the icon.
 ## Today, Health and Training cards (D30, D46)
 
 Today shows Readiness, the check-in prompt and the small tiles; the full cards
-below live on Health (Sleep, Heart, Weight) and Training (Activity, Last workout).
+below live on Health (Sleep, Heart, Weight) and Training (Activity, Weekly, Workouts).
 - "Today" = today's wake-up date (sleep and HRV for last night are dated today).
 - Sleep card: hours asleep vs the Goals sleep target (progress bar), sleep score,
   bedtime → wake time, 7-night sparkline of hours asleep. If last night is not
@@ -278,8 +293,8 @@ below live on Health (Sleep, Heart, Weight) and Training (Activity, Last workout
   status; 7-day sparklines for both.
 - Activity card: steps today and yesterday, exercise minutes, avg stress
   (`stressAvg`, else `stress`).
-- Last workout card: type, when ("Yesterday, 6:10 AM"), duration, avg HR,
-  miles if any, sets/reps for strength; tap → workout detail.
+- Workout cards (Training list): type, day, duration, avg HR, calories (estimate), miles if
+  any, sets/reps for strength; tap → workout detail.
 - Data comes only from Dexie. Today makes no COROS calls of its own (the
   normal auto-sync rule still runs).
 
@@ -642,6 +657,9 @@ owner asks, and update this list and its tests.
 - Labs: next draw default = latest panel + 6 months (`NEXT_DRAW_MONTHS`), the Today prep card
   from 14 days out (`PREP_CARD_DAYS`), lead times 14/3/1/0 days (`LEAD_DAYS`), all in
   `src/labs/labs.ts`.
+- Training: weeks start Monday (`WEEK_START_DAY`), the weekly chart shows 8 weeks, Today's
+  Workouts tile lists at most 3 (`TILE_MAX` in `src/screens/Today.tsx`), lap data for at most
+  20 workouts per sync (`LAPS_PER_SYNC` in `src/coros/sync.ts`).
 - Weight trend α = 0.25 per day (`TREND_ALPHA`), and the amber line: losing
   faster than 1% of body weight per week (`FAST_LOSS_PER_WEEK`), both in
   `src/weight/weight.ts`.
@@ -715,10 +733,11 @@ owner asks, and update this list and its tests.
   lines become sync warnings (shown on the Settings page with the raw text);
   network/sign-in failures stop the sync and are saved as `lastError`.
 - Workouts: one row per labelId, updated on every re-sync. getActivityDetail is
-  called once per workout (until it succeeds). Strength workouts (sportType 402,
-  or a custom code whose name contains "Strength" or that reports Sets) also get
-  queryActivityLapData with the workout's OWN labelId and sportType; its raw
-  response is kept in `workouts.lapRaw`.
+  called once per workout (until it succeeds). Every workout (any sport, also ones stored
+  before) gets queryActivityLapData once, with its OWN labelId and sportType, up to
+  `LAPS_PER_SYNC` (20) per sync, newest first; the raw response is kept in `workouts.lapRaw`.
+  Only strength laps are parsed so far (sportType 402, or a custom code whose name contains
+  "Strength" or that reports Sets); other sports' laps wait for the next step's parsers.
 - labelId is stored as text (it is too large for a JS number).
 - Auto-sync when the app opens or comes back to the front, if online and the
   last successful sync was over 1 hour ago. Offline: fail quietly and show
@@ -920,7 +939,7 @@ Version 11 adds (no data to move):
 - D25 COROS strength laps give per-set reps (approximate), set time, HR, totals, rest. Exercise name is only a body-part category and weight is 0, so lifting details are logged in Phred.
 - D26 Always dark and calm: near-black background, lighter cards, one mint accent, muted green/amber/coral status, system font, tabular numbers. Medium density with comfortable spacing (the current screens are the reference). Theme lives in src/theme.ts.
 - D27 Readiness v1 (watch score) = 40% HRV + 35% RHR + 25% sleep, re-weighted if one part is missing, "Not enough data" if 2+ are missing. HRV z vs COROS baseline/range → clamp(70+30z); RHR d vs median of 30 worn days → clamp(85−7d); sleep = asleep / sleep goal. Labels ≥70 Ready, 50–69 Moderate, <50 Take it easy; reasons shown, weakest first. D35 adds the check-in adjustment.
-- D28 Small trend lines are hand-drawn SVG sparklines. A chart library is chosen only when full charts are needed.
+- D28 Small trend lines are hand-drawn SVG sparklines. Full charts use uPlot, bundled and self-hosted, dark-theme styled.
 - D30 Today is the home tab and opens on every launch. Gear on Today → Settings. Sub-pages keep explicit ‹ Back buttons (the iOS home-screen back swipe is unreliable).
 - D31 Starting goal values (the editable, versioned Goals in the app are the source of truth): water 75 oz → 85 (Mon 12-21) → 95 (Mon 12-28), +15 oz on days with ≥45 COROS exercise minutes; caffeine cap 190 mg, late cutoff 2 PM, bedtime estimate with a 5 h half-life labeled an estimate; sleep 7.5 h.
 - D32 Flexibility rule: nothing rigid. Log by tapping "+ Add" and typing the amount; recent chips are optional shortcuts; libraries (drinks) build themselves from what's logged, nothing seeded. Every goal is editable on Settings → Goals and versioned by start date (past days keep their old goal).

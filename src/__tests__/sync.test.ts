@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HealthDB } from '../db';
-import { PARSER_VERSION, dateChunks, getSyncState, isNetworkError, reparseIfParsersChanged, reparseStored, runSync, shouldAutoSync, type ToolCaller } from '../coros/sync';
+import { LAPS_PER_SYNC, PARSER_VERSION, dateChunks, getSyncState, isNetworkError, reparseIfParsersChanged, reparseStored, runSync, shouldAutoSync, type ToolCaller } from '../coros/sync';
 import { KEYS, getSetting, setSetting } from '../coros/tokens';
 import { HRV_TWO_SECTIONS } from './fixtures';
 
@@ -89,7 +89,7 @@ describe('runSync', () => {
     expect(state.lastSyncAt).not.toBeNull();
   });
 
-  it('fetches detail once per new workout, and laps for the strength workout with ITS OWN ids', async () => {
+  it('fetches detail and laps once per new workout, each with ITS OWN ids; only strength laps become sets', async () => {
     const coros = fakeCoros();
     await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
 
@@ -97,13 +97,35 @@ describe('runSync', () => {
       { labelId: '900000000000000001', sportType: 900 },
       { labelId: '482457443641622531', sportType: 402 },
     ]);
+    // Newest first (the walk has no timestamp, so it sorts by date after the timed strength workout).
     expect(coros.calls.filter((c) => c.tool === 'queryActivityLapData').map((c) => c.args)).toEqual([
       { labelId: '482457443641622531', sportType: 402 },
+      { labelId: '900000000000000001', sportType: 900 },
     ]);
     const strength = await db.workouts.get('482457443641622531');
     expect(strength).toMatchObject({ isStrength: true, sets: 14, detailFields: { 'Training Load': '45' } });
     expect(strength?.lapRaw).toContain('482457443641622531');
-    expect((await db.workouts.get('900000000000000001'))?.lapRaw).toBeNull();
+    const walk = await db.workouts.get('900000000000000001');
+    expect(walk?.lapRaw).toContain('900000000000000001'); // kept raw
+    expect(walk?.strength ?? null).toBeNull(); // not parsed as sets
+
+    // Already fetched → not fetched again.
+    const again = fakeCoros();
+    await runSync(db, again.call, { now: TODAY, pauseMs: 0 });
+    expect(again.calls.filter((c) => c.tool === 'queryActivityLapData')).toEqual([]);
+  });
+
+  it('fills lap data for stored workouts outside the sync window, newest first, at most LAPS_PER_SYNC per sync', async () => {
+    for (let i = 0; i < LAPS_PER_SYNC + 5; i++)
+      await db.workouts.put({ labelId: `7000${String(i).padStart(4, '0')}`, date: '2026-10-01', sportName: 'Walk', sportType: 900, location: null, startTs: 1790000000 + i * 1000, endTs: null, start: null, end: null, durationSec: 600, distanceKm: 1, sets: null, avgHr: null, calories: null, listFields: {}, isStrength: false, detailFields: {}, detailRawId: 1, lapRaw: null, lapRawId: null, source: 'COROS', updatedAt: 'x' });
+    const coros = fakeCoros();
+    await runSync(db, coros.call, { now: TODAY, pauseMs: 0 });
+    const laps = coros.calls.filter((c) => c.tool === 'queryActivityLapData').map((c) => String(c.args.labelId));
+    expect(laps).toHaveLength(LAPS_PER_SYNC);
+    expect(laps.slice(0, 2)).toEqual(['482457443641622531', '70000024']); // timed, newest first
+    const second = fakeCoros();
+    await runSync(db, second.call, { now: TODAY, pauseMs: 0 });
+    expect(second.calls.filter((c) => c.tool === 'queryActivityLapData')).toHaveLength(LAPS_PER_SYNC + 5 + 2 - LAPS_PER_SYNC);
   });
 
   it('later syncs read only the last 7 days, update workouts, and never duplicate', async () => {
