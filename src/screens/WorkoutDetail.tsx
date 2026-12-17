@@ -10,6 +10,7 @@ import { RawBox } from '../coros/RawBox';
 import { whenLabel } from '../today/model';
 import { formatDuration, kmToMiles } from '../util/units';
 import { BackBar } from './BackBar';
+import { WorkoutZones } from './HrZones';
 import { sportRecordBlock, workoutRawReport } from '../training/training';
 import { decodeText } from '../coros/parsers';
 
@@ -66,6 +67,7 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
         </>
       )}
       <FitSection w={w} onLoaded={() => setReload((n) => n + 1)} />
+      <WorkoutZones w={w} />
       <h2>Raw COROS data</h2>
       <section className="card">
         <p className="muted small-text">
@@ -325,9 +327,9 @@ function FitSection({ w, onLoaded }: { w: Workout; onLoaded: () => void }) {
             </>
           )}
           <p className="muted small-text">From the workout's FIT file, read on the phone.</p>
-          {w.isStrength && !fit?.sets && (
+          {fit && (!fit.hrSeconds || (w.isStrength && !fit.sets)) && (
             <button className="button" onClick={load} disabled={busy}>
-              {busy ? 'Loading FIT file…' : 'Load FIT file again (to read its set details)'}
+              {busy ? 'Loading FIT file…' : 'Load FIT file again (to count heart-rate zones)'}
             </button>
           )}
         </section>

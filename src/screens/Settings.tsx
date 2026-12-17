@@ -1,5 +1,6 @@
 // Settings: COROS connection and sync, plus the temporary data view
 // (last 14 days) for checking the sync. Workouts are on the Training tab.
+import { HrZonesSection } from './HrZones';
 import { useEffect, useState } from 'react';
 import { db, type DailyMetrics, type SleepNight } from '../db';
 import type { SyncController } from '../coros/useSync';
@@ -84,6 +85,8 @@ export function Settings({ s }: { s: SyncController }) {
       </section>
 
       <TagsSection />
+
+      <HrZonesSection />
 
       <UsdaKeySection />
 

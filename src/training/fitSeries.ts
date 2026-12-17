@@ -82,3 +82,24 @@ export function elevationGainFt(records: FitRecord[]): { gainFt: number; lossFt:
   }
   return { gainFt: Math.round(gain * FT_PER_M), lossFt: Math.round(loss * FT_PER_M) };
 }
+
+/** A sample counts the time until the next one, but at most this many seconds (a longer gap = paused or no signal). */
+export const MAX_SAMPLE_GAP_SEC = 5;
+
+/**
+ * Seconds spent at each heart rate (whole bpm → seconds), for time-in-zone with any zone limits.
+ * Each sample with a heart rate counts the time until the next sample, capped at MAX_SAMPLE_GAP_SEC;
+ * the last sample counts 1 s.
+ */
+export function hrSeconds(records: FitRecord[]): Record<number, number> {
+  const rs = [...records].sort((a, b) => a.ts - b.ts);
+  const out: Record<number, number> = {};
+  rs.forEach((r, i) => {
+    if (r.hr === null || r.hr <= 0) return;
+    const dt = i + 1 < rs.length ? Math.min(Math.max(rs[i + 1].ts - r.ts, 0), MAX_SAMPLE_GAP_SEC) : 1;
+    if (dt <= 0) return;
+    const bpm = Math.round(r.hr);
+    out[bpm] = (out[bpm] ?? 0) + dt;
+  });
+  return out;
+}
