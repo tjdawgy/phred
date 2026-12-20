@@ -12,7 +12,7 @@ import { INITIAL_GOALS, loadGoals, saveGoal } from '../goals';
 import { addCaffeine, addWater, caffeineOn, setDrinkLink, updateCaffeine, updateWater, waterOn } from '../logging/store';
 import { caffeineDay, waterDay } from '../logging/summary';
 import { loadLogs } from '../logging/useLogs';
-import { dayText, defaultWhen, isRealDate, LATE_NIGHT_TIME, onDay, viewDay, whenIso, whenProblem, whenText } from '../logging/when';
+import { dayText, defaultWhen, isRealDate, LATE_NIGHT_TIME, onDay, revealBy, viewDay, whenIso, whenProblem, whenText } from '../logging/when';
 import { goBack, goTab, hrefFor, navigate, parseHash, setDay, tapTab } from '../router';
 import { moveDoseLog, restoreMovedDoseLog, saveItem, setDoseLog } from '../supplements/store';
 import { adherence } from '../supplements/supplements';
@@ -397,5 +397,19 @@ describe('moving supplement logs and weigh-ins (D70)', () => {
     expect(await hasManualData(db)).toBe(false);
     await addWater(db, 8, at('22:00', '2026-11-30'));
     expect(await hasManualData(db)).toBe(true);
+  });
+});
+
+describe('When row opening inside a sheet (revealBy)', () => {
+  it('does not scroll when the opened controls already fit', () => {
+    expect(revealBy(100, 800, 400, 600)).toBe(0);
+    expect(revealBy(100, 800, 400, 788)).toBe(0);
+  });
+  it('scrolls down just enough to show them, with a margin', () => {
+    expect(revealBy(100, 800, 600, 850)).toBe(62);
+  });
+  it('never pushes the top of the controls out of view', () => {
+    expect(revealBy(100, 400, 200, 900)).toBe(88);
+    expect(revealBy(100, 400, 105, 900)).toBe(0);
   });
 });

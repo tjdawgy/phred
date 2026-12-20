@@ -77,3 +77,14 @@ export const whenText = (w: When, today = isoDate(new Date())) => `${dayText(w.d
 
 /** " · Yesterday" / " · Fri, Dec 18" for a toast about another day; '' for today. */
 export const onDay = (date: string, today = isoDate(new Date())) => (date === today ? '' : ` · ${dayText(date, today)}`);
+
+/**
+ * How far a scroll box (visible from viewTop to viewBottom) must scroll down so an element
+ * (elTop..elBottom) is fully visible, plus a small margin; 0 when it already is. Never scrolls up,
+ * and never further than would push the element's top out of view.
+ */
+export function revealBy(viewTop: number, viewBottom: number, elTop: number, elBottom: number, margin = 12): number {
+  const need = elBottom + margin - viewBottom;
+  if (need <= 0) return 0;
+  return Math.max(0, Math.min(need, elTop - viewTop - margin));
+}

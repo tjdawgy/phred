@@ -1,5 +1,5 @@
 // "+ Add" buttons and their bottom sheets: type the amount, adjust the time, Add.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { db, type Drink, type Food } from '../db';
 import { amountText, foodLabel, MEAL_LABEL, mealForTime } from '../food/food';
@@ -23,7 +23,7 @@ import { fmt } from '../logging/summary';
 import type { LogsData } from '../logging/useLogs';
 import { defaultWhen, onDay, whenProblem, type When } from '../logging/when';
 import { useToast } from '../ui/Toast';
-import { WhenField } from './WhenField';
+import { SheetTopContext, WhenField } from './WhenField';
 
 /** The date + time a sheet starts with (D70): the day shown, now; late at night yesterday 23:59. */
 export function useWhen(day?: string) {
@@ -55,10 +55,12 @@ export function useSheet() {
 /** Bottom sheet that stays above the iPhone keyboard. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [lift, setLift] = useState(0);
+  const [heldTop, setHeldTop] = useState<number | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const update = () => setLift(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
+    const update = () => setLift(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
     update();
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
@@ -67,16 +69,23 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       vv.removeEventListener('scroll', update);
     };
   }, []);
+  const holdTop = useCallback(() => {
+    const el = ref.current;
+    if (el && heldTop == null) setHeldTop(Math.round(el.getBoundingClientRect().top));
+  }, [heldTop]);
+  const el = useCallback(() => ref.current, []);
+  // A held top never moves: the keyboard closing or the content growing only changes the bottom part.
+  const style = heldTop == null ? { bottom: lift } : { bottom: lift, top: heldTop, maxHeight: 'none' };
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-label={title} style={{ bottom: lift }} onClick={(e) => e.stopPropagation()}>
+      <div className="sheet" ref={ref} role="dialog" aria-label={title} style={style} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>
           <button className="sheet-close" onClick={onClose} aria-label="Close">
             ✕
           </button>
         </div>
-        {children}
+        <SheetTopContext.Provider value={{ holdTop, el }}>{children}</SheetTopContext.Provider>
       </div>
     </div>
   );

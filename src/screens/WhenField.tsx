@@ -1,9 +1,21 @@
 // The "Date · Time" row on every add/edit sheet (D70): compact until tapped,
 // then "Today" / "Yesterday" chips, a date picker (no future days) and the time.
-import { useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { addDays } from '../weight/weight';
-import { dayText, whenProblem, whenText, type When } from '../logging/when';
+import { dayText, revealBy, whenProblem, whenText, type When } from '../logging/when';
 import { isoDate } from '../util/time';
+
+/**
+ * Lets the When row keep its bottom sheet's top edge where it is: from then on the sheet
+ * changes height at the bottom only (keyboard closing, controls opening) and scrolls inside.
+ */
+export const SheetTopContext = createContext<{ holdTop: () => void; el: () => HTMLElement | null } | null>(null);
+
+/** Inputs that bring up the iPhone keyboard (date/time pickers don't). */
+function keyboardField(el: Element | null): el is HTMLElement {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && !['date', 'time', 'checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type);
+}
 
 const nowHHMM = () => {
   const d = new Date();
@@ -12,6 +24,37 @@ const nowHHMM = () => {
 
 export function WhenField({ value, onChange, lateNight = false }: { value: When; onChange: (w: When) => void; lateNight?: boolean }) {
   const [open, setOpen] = useState(false);
+  const sheet = useContext(SheetTopContext);
+  const box = useRef<HTMLDivElement>(null);
+  const keyboardWasUp = useRef(false);
+  /**
+   * Opening never moves what's above: the sheet's top is held, the keyboard is put away first
+   * (it would close anyway when a date/time picker opens, dropping the sheet), and the sheet
+   * only scrolls inside, and only if the controls don't fit.
+   */
+  const expand = () => {
+    const active = document.activeElement;
+    keyboardWasUp.current = keyboardField(active);
+    sheet?.holdTop();
+    if (keyboardField(active)) active.blur();
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (!open || !sheet) return;
+    const t = setTimeout(
+      () => {
+        const sc = sheet.el();
+        const el = box.current;
+        if (!sc || !el) return;
+        const v = sc.getBoundingClientRect();
+        const b = el.getBoundingClientRect();
+        const d = revealBy(v.top, v.bottom, b.top, b.bottom);
+        if (d > 0) sc.scrollBy({ top: d, behavior: 'smooth' });
+      },
+      keyboardWasUp.current ? 400 : 30, // after the keyboard has gone down
+    );
+    return () => clearTimeout(t);
+  }, [open, sheet]);
   const today = isoDate(new Date());
   const problem = whenProblem(value);
   /** Picking today with a time later than now: the time becomes now. */
@@ -24,7 +67,7 @@ export function WhenField({ value, onChange, lateNight = false }: { value: When;
   if (!open)
     return (
       <div className="when-field">
-        <button type="button" className="when-row" onClick={() => setOpen(true)} aria-label={`When: ${whenText(value, today)}. Change`}>
+        <button type="button" className="when-row" onClick={expand} aria-label={`When: ${whenText(value, today)}. Change`}>
           <span className="label">When</span>
           <span className="when-value">{whenText(value, today)}</span>
           <span className="text-link">Change</span>
@@ -32,7 +75,7 @@ export function WhenField({ value, onChange, lateNight = false }: { value: When;
         {lateNight && value.date === addDays(today, -1) && (
           <p className="muted small-text when-note">
             Logging for yesterday ·{' '}
-            <button type="button" className="text-link inline" onClick={() => setOpen(true)}>
+            <button type="button" className="text-link inline" onClick={expand}>
               change
             </button>
           </p>
@@ -42,7 +85,7 @@ export function WhenField({ value, onChange, lateNight = false }: { value: When;
     );
 
   return (
-    <div className="when-field open">
+    <div className="when-field open" ref={box}>
       <div className="chips when-chips" role="radiogroup" aria-label="Day">
         {[today, addDays(today, -1)].map((d) => (
           <button type="button" key={d} role="radio" aria-checked={value.date === d} className={`chip${value.date === d ? ' on' : ''}`} onClick={() => pickDate(d)}>

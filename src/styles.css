@@ -603,11 +603,12 @@ button.workout {
 }
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* a wide native date input can't widen it */
   gap: var(--space-3);
 }
 .field {
   display: block;
+  min-width: 0;
   margin: 0;
 }
 .field .label,
@@ -620,9 +621,26 @@ select.text {
   -webkit-appearance: none;
   color: var(--c-text);
 }
+/* Date / time (D70's When row): iOS draws these natively, sized by their text, so picking a
+   value changed their width and height (the row jumped). Fixed size, left-aligned, 16px. */
 input[type='time'].text,
 input[type='date'].text {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
   min-height: 44px;
+  line-height: 26px;
+  font-size: 16px; /* under 16px iOS zooms in on focus */
+  text-align: left;
+}
+input[type='time'].text::-webkit-date-and-time-value,
+input[type='date'].text::-webkit-date-and-time-value {
+  min-height: 26px;
+  margin: 0;
+  text-align: left;
 }
 .button-row {
   display: flex;
@@ -761,6 +779,7 @@ input[type='date'].text {
   border: 1px solid var(--c-border);
   border-bottom: none;
   border-radius: var(--r-card) var(--r-card) 0 0;
+  overscroll-behavior: contain; /* scrolling inside never scrolls the page behind */
   animation: sheet-up 0.18s ease-out;
 }
 @keyframes sheet-up {
@@ -2333,6 +2352,15 @@ button.result > .clamp-2 {
 /* When (D70): the compact "Date · Time" row on add/edit sheets */
 .when-field {
   margin-bottom: var(--space-3);
+  overflow-anchor: none;
+}
+.when-field.open {
+  animation: when-open 0.16s ease-out; /* fades in place; nothing slides */
+}
+@keyframes when-open {
+  from {
+    opacity: 0;
+  }
 }
 .when-row {
   display: flex;

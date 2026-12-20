@@ -54,7 +54,11 @@ Screens:
 - **Date + time (D70)**: every add/edit sheet (water, caffeine incl. linked drinks, Add food's amount step, food
   entry, Quick estimate, weigh-in, a supplement dose's "Edit time") has a compact "When  Yesterday · 11:59 PM  Change"
   row (`WhenField`); tapped: "Today" / "Yesterday" chips, a date picker (max today) and the time; future dates/times
-  refused ("That's in the future." / "That's later than now."). New entries default to the day shown at the current
+  refused ("That's in the future." / "That's later than now."). Opening "Change" never moves what's above it:
+  the keyboard is put away first, the bottom sheet's top edge is held (`SheetTopContext`; the sheet then changes
+  height at the bottom only and scrolls inside, only as far as the controls need, `revealBy`), and the date/time
+  inputs have a fixed 44 px height, full column width and 16 px text (iOS sized them by their text, so picking a
+  value made the row jump; under 16 px iOS zooms). New entries default to the day shown at the current
   time; 00:00–04:00 → yesterday 23:59 with "Logging for yesterday · change". Toasts name another day ("· Yesterday").
 - **Add food** (`#/food/add[/<meal>]`): one search box with "Scan barcode" beside it (D68). Empty: Recent (logged or just
   created) and Most used. Typing: Your foods first, then USDA "Whole foods" (Foundation,
