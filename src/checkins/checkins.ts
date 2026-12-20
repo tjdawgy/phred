@@ -59,13 +59,21 @@ export function promptDue(kind: CheckinKind, now = new Date()): boolean {
 }
 
 /** One-line summary, e.g. "Rested Good · Energy OK · Soreness Mild · 2 tags". */
-export function summaryText(c: Pick<Checkin, 'kind' | 'answers' | 'tagIds' | 'note'>): string {
+export function summaryText(c: Pick<Checkin, 'kind' | 'answers' | 'tagIds' | 'note' | 'grateful'>): string {
   const parts = itemsFor(c.kind)
     .filter((i) => c.answers[i.id] != null)
     .map((i) => `${i.label} ${i.words[c.answers[i.id]! - 1]}`);
   if (c.tagIds.length) parts.push(`${c.tagIds.length} tag${c.tagIds.length > 1 ? 's' : ''}`);
   if (c.note.trim()) parts.push('note');
+  if (c.kind === 'night' && (c.grateful ?? '').trim()) parts.push('grateful');
   return parts.length ? parts.join(' · ') : 'Nothing answered';
+}
+
+/** D75: the night check-in's "Grateful for…" on one line (whitespace collapsed); null when there's none. */
+export function gratefulPreview(c: Pick<Checkin, 'kind' | 'grateful'>): string | null {
+  if (c.kind !== 'night') return null;
+  const t = (c.grateful ?? '').replace(/\s+/g, ' ').trim();
+  return t || null;
 }
 
 // ---- tags

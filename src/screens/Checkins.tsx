@@ -2,7 +2,7 @@
 // "Check-ins" screen listing the last 14 days (tap any entry to edit or add).
 import { useEffect, useState } from 'react';
 import { db, type Checkin, type CheckinKind } from '../db';
-import { checkinDateFor, checkinStatusText, KIND_TITLE, promptDue, summaryText } from '../checkins/checkins';
+import { checkinDateFor, checkinStatusText, gratefulPreview, KIND_TITLE, promptDue, summaryText } from '../checkins/checkins';
 import { checkinsOn, useCheckinsVersion } from '../checkins/store';
 import { navigate } from '../router';
 import { ChevronRight } from '../ui/icons';
@@ -139,11 +139,15 @@ export function CheckinsScreen() {
             <div className="checkin-day-title">{dayLabel(date, today)}</div>
             {KINDS.map((kind) => {
               const c = find(rows, date, kind);
+              const grateful = c ? gratefulPreview(c) : null;
               return (
                 <button key={kind} className="workout" onClick={() => navigate({ name: 'checkin', kind, date })}>
-                  <span className="one-line">
-                    <span className="checkin-kind">{kind === 'morning' ? 'Morning' : 'Night'}</span>{' '}
-                    <span className={c ? '' : 'muted'}>{c ? summaryText(c) : 'Add'}</span>
+                  <span className="row-text">
+                    <span className="one-line block">
+                      <span className="checkin-kind">{kind === 'morning' ? 'Morning' : 'Night'}</span>{' '}
+                      <span className={c ? '' : 'muted'}>{c ? summaryText(c) : 'Add'}</span>
+                    </span>
+                    {grateful && <span className="one-line block muted grateful-preview">Grateful: {grateful}</span>}
                   </span>
                   <span className="chevron">
                     <ChevronRight />

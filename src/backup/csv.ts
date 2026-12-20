@@ -146,12 +146,12 @@ export function goalsCsv(targets: Target[], nutrientGoals: NutrientGoal[] = []):
 const CHECKIN_COLUMNS = [...new Set([...MORNING_ITEMS, ...NIGHT_ITEMS].map((i) => i.id))];
 const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
-/** One row per check-in: each item 1–5 (blank = skipped or not asked), tags by label. */
+/** One row per check-in: each item 1–5 (blank = skipped or not asked), tags by label, note, grateful (D75, night only). */
 export function checkinsCsv(checkins: Checkin[], tags: Tag[]): string {
   const labels = new Map(tags.map((t) => [t.id, t.label]));
   const order = { morning: 0, night: 1 };
   return toCsv(
-    ['date', 'kind', ...CHECKIN_COLUMNS.map(snake), 'tags', 'note'],
+    ['date', 'kind', ...CHECKIN_COLUMNS.map(snake), 'tags', 'note', 'grateful'],
     [...checkins]
       .sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind])
       .map((c) => [
@@ -160,6 +160,7 @@ export function checkinsCsv(checkins: Checkin[], tags: Tag[]): string {
         ...CHECKIN_COLUMNS.map((id) => c.answers[id] ?? null),
         c.tagIds.map((id) => labels.get(id) ?? id).join('; '),
         c.note,
+        c.grateful ?? '',
       ]),
   );
 }

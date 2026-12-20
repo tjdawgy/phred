@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -147,9 +147,10 @@ Screens:
 - **Next labs** (`#/health/labs/next`): the Next labs card, the prep checklist by lead time
   (check off for this draw date), "Edit list" (text, lead time, remove, "+ Add item").
 - **Check-ins** (`#/checkins`, also from Today's status row): "Morning check-in" / "Night check-in" buttons and
-  the last 14 days (Morning and Night per date; tap to edit, or "Add").
+  the last 14 days (Morning and Night per date; tap to edit, or "Add"; a night check-in with a
+  "Grateful for…" text shows a muted one-line "Grateful: …" preview under its summary, D75).
 - **Check-in** (`#/checkin/morning` or `#/checkin/night`, optional `/YYYY-MM-DD`;
-  no date = the current one): items, tags, note, Save.
+  no date = the current one): items, (night only) "Grateful for…" (D75), tags, note, Save.
 - **Water** (`#/water`) and **Caffeine** (`#/caffeine`) (the Food tab's day, D70): that day's total with
   "+ Add" and an "Edit goal" link, today's entries (tap to edit amount/time
   or delete), last 14 days as bars (total vs goal); Caffeine also lists
@@ -468,10 +469,15 @@ The decisions are D34, D36 and D37 (see Decisions). Details:
   Rough · Low · OK · Good · Great; Soreness None · Mild · Moderate · Sore ·
   Very sore (1 = none); Stress Calm · Low · Some · High · Very high (1 = calm);
   Day rating Bad · Meh · OK · Good · Great. Tapping the selected word clears it.
-- Screen: the items, then tag chips (non-hidden tags, plus hidden ones already
+- Screen: the items, then (night only, D75) "Grateful for…": an optional multi-line box (3–10 rows,
+  grows with its lines), then tag chips (non-hidden tags, plus hidden ones already
   on this check-in), "+ New tag" (type a name → added and selected; an existing
   name, any case, is reused and un-hidden), the optional note, Save. Aim: under
   30 seconds.
+- Grateful for (D75): stored trimmed in `checkins.grateful` (line breaks kept; blank → ''); morning
+  check-ins have no such key; older rows without it read as ''. The summary line adds "grateful" (like
+  "note"); the 14-day list adds the one-line preview (whitespace collapsed, `gratefulPreview`); opening the
+  check-in shows it in full (editable). No reminders or prompts.
 - One check-in per kind per date; editing replaces it (createdAt kept). The
   before-4 AM rule is `checkinDateFor`; morning check-ins never shift.
 - Today: a prompt card while one is due and not done. Health: once done, a
@@ -985,7 +991,7 @@ owner asks, and update this list and its tests.
   water), caffeine.csv, sleep.csv, daily.csv (with not_worn), workouts.csv
   (minutes, miles), goals.csv (goal, value in words, start date), checkins.csv
   (date, kind, rested, energy, mood, soreness, stress, day_rating as 1–5 or
-  blank, tags as labels joined with "; ", note), weight.csv (date, lb, trend;
+  blank, tags as labels joined with "; ", note, grateful (D75; blank for morning and skipped)), weight.csv (date, lb, trend;
   one decimal, oldest first).
 - Check-ins and tags are in every backup. An older backup (no such tables)
   restores with no check-ins and the starter tags.
@@ -1228,7 +1234,8 @@ Version 5 adds (migration in `src/migrations.ts`):
 Version 6 adds (migration in `src/migrations.ts` seeds the starter tags):
 - `checkins`: ++id, &[date+kind], date: kind ('morning' | 'night'), answers
   (item id → 1–5 or null), tagIds[], note, source 'manual', createdAt,
-  updatedAt (ISO with offset).
+  updatedAt (ISO with offset). `grateful` (D75, night only) was added later with no index and no
+  version bump; older rows and backups simply lack it (read as '').
 - `tags`: key `id` (text; starter ids fixed, e.g. 'late-caffeine'): label,
   hidden, createdAt.
 
@@ -1360,6 +1367,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D71 Add another: after saving a food entry the sheet stays, "Added X to Dinner", with "Add another to Dinner" (same date, meal and time) and "Done". "Add several" (many foods in one sheet) is dropped in favor of Add another and saved meals (D72).
 - D72 Saved meals (planned, Food v2b): save a group of foods and log it in one tap. Not built yet.
 - D70 Every add/edit sheet (food, quick estimate, water, caffeine, linked drinks, supplements, weigh-ins) has a date + time picker with a 'Yesterday' chip; no future dates. The Food tab has a ‹ date › day switcher so Food/Water/Caffeine show and add to the chosen day; Today tiles stay on today. Moving an entry re-files it to the new day; linked drink pairs move together. All per-day math uses the entry's own date. Between midnight and 4 AM, add sheets default to yesterday (same idea as D34).
+- D75 Night check-in "Grateful for…": an optional multi-line text box after the 1–5 scales and before the note (tags sit between them, as before), skippable and editable like the rest. Shown as a one-line preview on night check-ins in the Check-ins list and in full when opened. In backups and checkins.csv (`grateful` column); no schema bump (older backups restore without it). No reminders or prompts.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 
