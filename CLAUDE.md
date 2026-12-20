@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -56,15 +56,21 @@ Screens:
   row (`WhenField`); tapped: "Today" / "Yesterday" chips, a date picker (max today) and the time; future dates/times
   refused ("That's in the future." / "That's later than now."). New entries default to the day shown at the current
   time; 00:00–04:00 → yesterday 23:59 with "Logging for yesterday · change". Toasts name another day ("· Yesterday").
-- **Add food** (`#/food/add[/<meal>]`): one search box. Empty: Recent (logged or just
+- **Add food** (`#/food/add[/<meal>]`): one search box with "Scan barcode" beside it (D68). Empty: Recent (logged or just
   created) and Most used. Typing: Your foods first, then USDA "Whole foods" (Foundation,
   SR Legacy) and "Branded" (debounced). No key / offline / USDA error: your foods only,
   with a note (+ link to Settings). Pick → the amount step (portion, amount, live
-  nutrients, meal, time) → Add (adds the food to the library). "Create food" and
-  "Quick estimate" buttons at the bottom.
+  nutrients, meal, time) → Add (adds the food to the library) → the page stays with "✓ Added Granola Bar to
+  Dinner", "Add another to Dinner" (back to search; the next entry keeps that date, meal and time, shown as
+  "Next entry: Dinner · Today · 6:40 PM") and "Done" (D71). "Create food" and "Quick estimate" buttons at the
+  bottom (Quick estimate also ends with Add another / Done).
 - **Food entry** (`#/food/entry/<id>`): the amount step for an entry (Save, Delete entry),
   "Rename" (display name; "Original name: …" shown when renamed).
-- **My food** (`#/food/custom/new|<id>`): Create / edit your own food.
+- **My food** (`#/food/custom/new|<id>`): Create / edit your own food. "Scan label" (camera) and "Paste from
+  label" (Live Text) at the top → the Nutrition Facts review sheet → "Use these values" fills the form (D68).
+  Shows "Barcode 0 38000 13841 6 · Remove" when it has one. As the barcode review ("Check the food"): "From
+  Open Food Facts: Pringles · Original Potato Crisps", notes (things left out), the form prefilled, "Save and add"
+  (saves with the barcode, then Add food's amount step). Opened from Add food, Save → that food's amount step.
 - **Quick estimate** (`#/food/estimate[/<meal>]`): name + calories, carbs, protein, fat,
   fiber (any blank), meal, time, "Save to my foods".
 - **Food library** (`#/food/library`): search (display name, name, brand); tap a food for its
@@ -88,6 +94,16 @@ Screens:
   (on-device OCR), or pasted text, or a barcode result ("From NIH DSLD: Brand · Product" /
   "From your items: …") → "Check the label" review → "Add to ingredients"
   (into the editor; Save stores it).
+- **Food barcode lookup** (D67, D68, `FoodBarcode.tsx`, from Add food): "Looking up" → your food with that barcode →
+  the amount step (several: "Which food?"); a USDA food already in the library (by fdcId) gets the barcode → the
+  amount step; one USDA / Open Food Facts result → Create food as "Check the food"; several → "Which product?"
+  (name · brand, source · serving · kcal); "Not found" → Scan label / Paste from label / Create food (all keep the
+  barcode) / Scan again; error or offline → message, Try again + the same.
+- **Nutrition Facts review** (sheet from Create food, `NutritionLabelReader.tsx`): crop → "Read label" (OCR) or
+  paste → "Check the label": Serving (household) + Grams (ml and servings per container shown), "two columns: the
+  first was used" note, a row per nutrient (Include, nutrient picker, amount, unit, note, amber "Check"), "Not
+  converted" (%DV only / IU / folate not DFE), "Not recognized" lines (Ignore), Scan again / Paste instead, "Use
+  these values (n)".
 - **Barcode scanner** (D66, full screen over everything): live rear camera, target box, "Light
   on/off" when the phone offers a torch, reads by itself and closes, "Type barcode" fallback (also
   shown when the camera is refused). Supplements' lookup (D67, `BarcodeLookup`): "Looking up" →
@@ -192,6 +208,10 @@ Screens:
   a hashed asset of our own build and precached by the service worker (`wasm` is in `globPatterns`,
   ~1 MB), so scanning works offline. The library's default CDN `locateFile` is always overridden;
   never point it at a CDN. iOS Safari has no BarcodeDetector, so it isn't used.
+- Food by barcode (D67, D68): USDA Branded search by GTIN (same key and host as D49), then Open Food Facts
+  (`https://world.openfoodfacts.org/api/v2/product/<GTIN-13>.json?fields=…&app_name=Phred&app_version=1`, read-only,
+  no account; header `X-User-Agent: Phred/1.0 (personal app)` because browsers can't set User-Agent; CORS `*` with
+  X-User-Agent allowed, checked Dec 20 2026; one call per scan, well under OFF's 100 product reads a minute).
 - Supplement label data (D67): NIH DSLD (`https://api.ods.od.nih.gov/dsld/v9`, no key, CORS `*`,
   checked Dec 17 2026), called straight from the phone. Lookup by UPC: `search-filter?q="0 31604 02616
   5"&size=10` (the UPC as printed, quoted), then `q=031604026165`; the search is free text, so every hit
@@ -297,6 +317,13 @@ Screens:
   `normalizeBarcode` → one canonical code, `formatBarcode`), `engine.ts` (the `BarcodeEngine` interface,
   the self-hosted zxing-wasm engine, `createZxingEngine(overrides)` for tests), `BarcodeScanner.tsx` (the
   full-screen scanner). Tested in `barcode.test.ts` (including the real wasm on barcodes drawn from the spec).
+- `src/food/barcodeLookup.ts` (D67, D68): `lookupFoodBarcode` (library by the `foods.barcode` index → USDA
+  `usdaIdsForBarcode` + `fetchUsdaFood` → Open Food Facts `searchOff`), `gtinQueries`, `draftFromUsda`, `mapOffProduct`,
+  `FoodDraft` / `Candidate` (what the review shows). Fetch injectable. Tested in `foodscan.test.ts` (recorded USDA replies
+  in `fixtures/usda`, recorded OFF replies in `fixtures/off`).
+- `src/labels/parseNutrition.ts` (D68): the pure US Nutrition Facts parser (`parseNutritionLabel`, `parseServingSize`,
+  `parseServingsPer`). Tested in `nutritionlabel.test.ts`. `src/screens/FoodBarcode.tsx` (the scan flow),
+  `NutritionLabelReader.tsx` (the review sheet; reuses `CropBox` from `LabelReader.tsx` and the Tesseract engine).
 - `src/supplements/dsld.ts` (D67): pure DSLD mapper (`mapDsldLabel`, `dsldRowKey`, `dsldUnit`), the
   search (`searchDsld`, fetch injectable), `lookupBarcode` (library first, then DSLD).
   `src/screens/BarcodeLookup.tsx` – the flow from the item editor. Tested in `dsld.test.ts` with
@@ -632,9 +659,56 @@ The decisions are D49–D52 (see Decisions). Details:
   3h 12m left", after → "closed". Overnight fast = last entry of the day before → today's
   first entry ("Last night's fast 15h 05m"); nothing today yet → "Fasting 13h so far";
   nothing the day before → not shown. Only shown while the window is on.
-- Out of scope (Food v2/v3): barcode scanning, nutrition-label scanning, Open Food Facts,
-  recipes and saved meals, favorites, plant-diversity count, olive oil and dairy tracking,
-  notifications. (Logging on past days came with D70.)
+- Out of scope (Food v2b/v3): saved meals (D72), recipes, favorites, plant-diversity count, olive oil and dairy
+  tracking, notifications. "Add several" (logging many foods in one sheet) is dropped in favor of Add another (D71)
+  and saved meals (D72). (Logging on past days came with D70; barcodes and label scanning with D68.)
+
+## Food barcodes, Nutrition Facts labels, Add another (D66–D69, D71)
+
+The decisions are D66–D69 and D71 (see Decisions). Details:
+- Codes: `normalizeBarcode` (D66) → the canonical code, stored in `foods.barcode` (indexed, v15). USDA's `gtinUpc`
+  ("0016000160583", 12/13/14 digits) is stored canonical too (`canonicalBarcode`); migrateToV15 rewrote old rows.
+- Lookup order (`lookupFoodBarcode`), the first source with a match wins: 1) your foods with that barcode (offline
+  too; hidden ones included, logging unhides) → straight to the amount step; 2) USDA Branded (needs the key; none →
+  skipped with a note): `foods/search?dataType=Branded&query=` the UPC-A, then GTIN-13, then GTIN-14 form, stopping
+  at the first that matches; the search is free text, so a hit counts only if its `gtinUpc` normalizes to the scanned
+  code; newest first, details for at most 5 (`USDA_MAX_DETAILS`). A match already in the library by fdcId gets the
+  barcode and goes to the amount step. 3) Open Food Facts (also when USDA failed; its error then shows as a note).
+  Offline with no saved match: a message, no calls.
+- Drafts (per serving, for the review = Create food prefilled): USDA per-serving foods keep the household label
+  without the "(42 g)" part (ml stays in the label, e.g. "8 oza (240 ml)", so linked drinks read it) + serving grams;
+  per-100 g foods get a "100 g" serving. OFF: `_serving` values, else `_100g` × serving quantity / 100, else per 100 g
+  / 100 ml ("Package serving: 2 Bars (no weight given…)" note); mass values arrive in grams → mg / mcg; energy kJ only
+  → ÷ 4.184; vitamins and minerals only when OFF's `_unit` is a mass (IU → "not converted" note); vitamin K (K1/K2)
+  and folate (DFE) never taken. Saved with kind 'usda' + fdcId (USDA) or 'custom' (OFF), source 'USDA' /
+  'Open Food Facts', and the barcode; an ml serving with no grams adds a "fl oz" portion.
+- Nutrition Facts parser (`parseNutritionLabel`): rows = a known name (anchored; the longest name wins, so "Saturated
+  Fat" isn't Fat; names inside "( )" don't count) + the first amount after it. Names: Calories, Total Fat, Saturated /
+  Sat. Fat, Trans Fat, Cholesterol, Sodium, Total Carbohydrate / Total Carb., Dietary Fiber, Total Sugars, "Includes N g
+  Added Sugars", Protein, and the vitamins / minerals of the D47 list ("Vitamin K" = K1). Read but listed as Not
+  recognized: polyunsaturated / monounsaturated fat, soluble / insoluble fiber, sugar alcohol, net carbs, phosphorus,
+  chloride… Ignored: "Calories from Fat", "Amount per serving", "% Daily Value", the dual-column header; everything
+  after the footnote ("The % Daily Value (DV) tells you…", "Percent Daily Values are based…", "Calories: 2,000 2,500",
+  "Ingredients") until the next "Nutrition Facts" (old labels' DV table would read as nutrients). %DV is ignored when an
+  amount is printed; a vitamin/mineral with only "%DV" → Not converted ("10% DV only"), never guessed. Units →
+  food units: g / mg / mcg exact; "mcg RAE" = mcg; vitamin D IU ÷ 40 (noted); other IU and folate not in "mcg DFE" →
+  Not converted. Dual-column labels (per serving / per container, or as packaged / as prepared): the first amount is
+  used, the rest noted "also 24 g in the next column"; also when Live Text puts the second column on its own line.
+  Side-by-side rows ("Total Fat 4.5g 7% Total Carb. 29g 10%") give two rows. A name alone on a line takes the next
+  numbers-only line(s), in order. "<1 g" / "less than 1 g" → 1 g, amber, "label says less than 1 g". Serving: "Serving
+  size 2/3 cup (55g)" → household "2/3 cup" + 55 g (or ml), also on the next line; "8 servings per container",
+  "Servings Per Container about 4", "Servings 6". OCR fixes (amber "Check"): O/o → 0 and l/I → 1 in numbers (also a
+  lone O before a unit: "Omg"), "m9" → mg, "mc9"/"meg"/"µg" → mcg, a grams nutrient's unitless number ending in 9 → the
+  9 was the "g" ("89" → 8 g, noted), a unitless amount otherwise "no unit printed"; serving "(559)" → 55 g (flagged);
+  lines under 70% OCR confidence (`LOW_CONFIDENCE`).
+- Review → "Use these values" fills Create food (included rows overwrite those fields; vitamins/minerals are added to
+  the form); nothing is stored until Save.
+- Add another (D71): after Add on Add food (or Quick estimate), the page shows what was added with "Add another to
+  <meal>" and "Done" (Undo toast as before). Add another keeps the date, meal and time for every following entry of
+  that visit (also through Create food / a barcode review / Quick estimate). Done = back to where "+ Add" was tapped.
+- Meal time default (D69, `latestMealTime`): a new entry whose meal already has entries that day starts at that
+  meal's latest entry time (the day shown, or the date picked); picking another meal moves the time to its latest
+  entry (or back to now) until the time is changed by hand. Not when Add another carried a time.
 
 ## Food goals, nutrient panel, upper limits, display names (D58–D61)
 
@@ -1205,6 +1279,10 @@ food logs `caffeineEntryId: null`) (D65):
 - `caffeineEntries` gets an index on foodLogId. `drinks.foodLink` {foodId, portionLabel, amount, mg,
   portion? (added later, no version bump)} | null; `foodLogs.caffeineEntryId` (no index).
 
+Version 15 adds (migrateToV15: each food's barcode rewritten in canonical form, unreadable → null) (D68):
+- `foods` gets an index on barcode (`'++id, name, fdcId, lastUsedAt, barcode'`). `foods.source` can also be
+  'Open Food Facts'. An older backup restores with its barcodes made canonical.
+
 Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - `supplementItems` gets an index on barcode (`'++id, name, barcode'`); `barcode` = the canonical code
   (src/barcode/barcode.ts) | null. In every backup; an older backup restores with null.
@@ -1221,8 +1299,8 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D3 Built with Claude Code cloud sessions. Each prompt: branch → PR → Claude Code squash-merges itself if tests and build pass → confirms deploy. Never merge on failure.
 - D4 React + TypeScript + Vite, Vitest tests.
 - D5 IndexedDB via Dexie, versioned schema with migrations; the schema list is shared so restore can migrate old backups. navigator.storage.persist() is requested.
-- D6 Service worker; works offline except syncing, food lookups and NIH DSLD barcode lookups (a saved item's barcode is found offline).
-- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), NIH DSLD (supplement labels by barcode, D67), the FIT download links COROS hands out (during the sync for new workouts, D63, and on the workout screen on request), and later Open Food Facts. (The OCR files and the barcode decoder are served from our own site, D48, D66.)
+- D6 Service worker; works offline except syncing, food lookups and barcode lookups in USDA / Open Food Facts / NIH DSLD (a saved food's or item's barcode is found offline).
+- D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), NIH DSLD (supplement labels by barcode, D67), Open Food Facts (food by barcode, read-only, D67), the FIT download links COROS hands out (during the sync for new workouts, D63, and on the workout screen on request). (The OCR files and the barcode decoder are served from our own site, D48, D66.)
 - D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
 - D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
 - D16 Every logged or synced data record stores its source (manual, COROS, etc.). Config tables (settings, tags) and raw COROS response logs don't need one.
@@ -1271,8 +1349,12 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D62 Heart-rate zones: COROS's docs list no zones, max HR or threshold HR in queryUserInfo (only height, weight, birthday, gender), so zones come from a max HR typed in Settings: the standard 5 zones at 50/60/70/80/90% of max HR. If a real queryUserInfo reply shows COROS's zones, switch to them. Time in zones per workout from the FIT heart rate. Training's weekly Zone 2 minutes count only workouts whose FIT is loaded (D63 loads new ones during the sync), strength excluded (D23 low trust while lifting).
 - D63 Automatic FIT loading: each sync loads the FIT file of new workouts (all sports; from the last 7 days, never tried before), newest first, at most 10 a day (COROS allows 50), after the lap data. One automatic try per workout; a failure is a sync warning and the workout screen's button stays for it and for older workouts.
 - D64 Time axes show at most ~5–6 readable labels, thinned, short format; the x-range fits the data present.
-- D66 Barcode scanner: in-app live camera scanner, bundled and self-hosted library (zxing-wasm; iOS Safari has no BarcodeDetector), UPC-A/UPC-E/EAN-13/EAN-8. Built reusable so Food v2 can use it. Barcodes stored on supplement items so a rescan hits the library first (works offline).
-- D67 (supplements part) Supplement barcode lookup: supplement items by barcode, then NIH DSLD (no key). Not found → the existing Scan label / Paste from label. Every result goes through the review screen before saving.
+- D66 Barcode scanner: in-app live camera scanner, bundled and self-hosted library (zxing-wasm; iOS Safari has no BarcodeDetector), UPC-A/UPC-E/EAN-13/EAN-8. One scanner for supplements and food. Barcodes stored on supplement items and foods (canonical form) so a rescan hits the library first (works offline).
+- D67 Barcode lookup order. Supplements: your items, then NIH DSLD (no key). Food: your food library, then USDA Branded by GTIN (leading zeros normalized; UPC-A, GTIN-13 and GTIN-14 forms tried), then Open Food Facts (read-only, no account, app named per its API rules; browser calls allowed, checked Dec 20 2026). Several matches → pick one. Every result goes through a review screen before it's saved; not found → create it (food: Create food with the barcode + Scan label; supplements: Scan label / Paste from label).
+- D68 Food barcode and Nutrition Facts scanning: "Scan barcode" on Add food; a reviewed result is saved to the library with its barcode and goes to the amount step; rescanning a saved food goes straight to the amount step. Create food has "Scan label" (on-device OCR, D48's reader) and "Paste from label" (Live Text): a tested US Nutrition Facts parser (serving size with grams, servings per container, every macro, listed vitamins/minerals; per serving, dual-column labels use the first column; %DV ignored when an amount is printed; %DV-only nutrients listed as "not converted", never guessed; OCR fixes flagged), every row reviewed, unrecognized lines shown. Existing nutrient keys only.
+- D69 Adding to a meal that already has entries that day defaults the time to that meal's latest entry time.
+- D71 Add another: after saving a food entry the sheet stays, "Added X to Dinner", with "Add another to Dinner" (same date, meal and time) and "Done". "Add several" (many foods in one sheet) is dropped in favor of Add another and saved meals (D72).
+- D72 Saved meals (planned, Food v2b): save a group of foods and log it in one tap. Not built yet.
 - D70 Every add/edit sheet (food, quick estimate, water, caffeine, linked drinks, supplements, weigh-ins) has a date + time picker with a 'Yesterday' chip; no future dates. The Food tab has a ‹ date › day switcher so Food/Water/Caffeine show and add to the chosen day; Today tiles stay on today. Moving an entry re-files it to the new day; linked drink pairs move together. All per-day math uses the entry's own date. Between midnight and 4 AM, add sheets default to yesterday (same idea as D34).
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.

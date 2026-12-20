@@ -82,7 +82,9 @@ export interface AmountValues {
  */
 export function AmountForm(props: {
   food: Scalable;
-  initial: { portionLabel: string; amount: number; meal: Meal | null; when: When; lateNight?: boolean };
+  initial: { portionLabel: string; amount: number; meal: Meal | null; when: When; lateNight?: boolean; baseTime?: string };
+  /** New entries (D69): the latest time already logged for a meal on a date. Picking that meal moves the time there (until the time is changed by hand). */
+  mealTime?: (meal: Meal, date: string) => string | null;
   saveLabel: string;
   /** Hide the meal and time (linking a drink to a food, D65). */
   noMealTime?: boolean;
@@ -95,6 +97,7 @@ export function AmountForm(props: {
   const [when, setWhen] = useState<When>(props.initial.when);
   const [meal, setMeal] = useState<Meal>(props.initial.meal ?? mealForTime(props.initial.when.time));
   const [mealTouched, setMealTouched] = useState(props.initial.meal != null);
+  const [timeTouched, setTimeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const portion = food.portions.find((p) => p.label === portionLabel) ?? food.portions[0];
@@ -147,12 +150,14 @@ export function AmountForm(props: {
         onChange={(m) => {
           setMeal(m);
           setMealTouched(true);
+          if (props.mealTime && !timeTouched) setWhen({ ...when, time: props.mealTime(m, when.date) ?? props.initial.baseTime ?? when.time });
         }}
       />
       <WhenField
         value={when}
         lateNight={props.initial.lateNight}
         onChange={(w) => {
+          if (w.time !== when.time) setTimeTouched(true);
           setWhen(w);
           if (!mealTouched && /^\d{2}:\d{2}$/.test(w.time)) setMeal(mealForTime(w.time));
         }}

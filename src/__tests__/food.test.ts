@@ -89,7 +89,7 @@ describe('USDA mapper (recorded responses)', () => {
 
   it('Branded: per serving from labelNutrients (servingSize in GRM), the rest scaled from per 100 g', () => {
     const f = mapUsdaFood(GRANOLA)!;
-    expect(f).toMatchObject({ name: 'Crunchy Granola Bars', brand: 'Nature Valley', basis: 'perServing', servingGrams: 42, barcode: '0016000160583' });
+    expect(f).toMatchObject({ name: 'Crunchy Granola Bars', brand: 'Nature Valley', basis: 'perServing', servingGrams: 42, barcode: '016000160583' });
     expect(f.nutrients).toMatchObject({ energy_kcal: 190, fat: 7, sat_fat: 1, carbs: 29, fiber: 2.02, sugars: 11, added_sugars: 11, protein: 3, sodium: 140, iron: 1 });
     expect(f.portions[0]).toEqual({ label: '1 serving (42 g)', grams: 42, servings: 1 });
     expect(f.portions.slice(1).map((p) => p.label)).toEqual(['g', 'oz']);
