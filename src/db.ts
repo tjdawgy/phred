@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
+import type { Load, PlanRow, RepUnit, SessionItem } from './workouts/program';
 import { migrateToV10, migrateToV12, migrateToV13, migrateToV14, migrateToV15, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
@@ -594,6 +595,68 @@ export interface ProviderApproval {
   createdAt: string;
 }
 
+// ---- Version 16: training program and lifting log (D73, D76–D78)
+export type ProgramStatus = 'active' | 'retired';
+
+/** An imported training program (D73). One is active at a time. Re-importing replaces `rows`; logged history is linked by exercise name. */
+export interface Program {
+  id?: number;
+  name: string;
+  /** Week 1 starts on this date (YYYY-MM-DD). */
+  startDate: string;
+  status: ProgramStatus;
+  rows: PlanRow[];
+  /** The CSV as pasted (the last import). */
+  csv: string;
+  retiredAt: string | null;
+  source: 'import';
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One lifting session (D76). `startedAt` / `endedAt` (Start / Finish taps) let v1b link it to a COROS workout. */
+export interface WorkoutSession {
+  id?: number;
+  date: string; // local day of startedAt
+  status: 'active' | 'done';
+  startedAt: string; // ISO with offset
+  endedAt: string | null;
+  programId: number | null;
+  programName: string;
+  week: number;
+  phase: string;
+  dayName: string;
+  weekday: number;
+  /** The week's notes shown at the top ("Find your weights"). */
+  weekNotes: string[];
+  items: SessionItem[];
+  source: 'manual';
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One set row (D76). Saved as it's typed; only `done` sets count (history, volume, sets.csv). */
+export interface WorkoutSet {
+  id?: number;
+  sessionId: number;
+  date: string; // the session's date
+  itemId: string;
+  /** The name it's logged under (a swap's own name). */
+  exercise: string;
+  exerciseKey: string;
+  idx: number; // order within the item
+  weightLb: number | null;
+  reps: number | null;
+  /** Reps left (0–4; 4 = "4+"); null = not given. */
+  repsLeft: number | null;
+  unit: RepUnit;
+  load: Load | null;
+  perSide: boolean;
+  done: boolean;
+  loggedAt: string | null;
+  source: 'manual';
+}
+
 /**
  * The schema of each version (only what changed). Never edit a shipped version:
  * add a new one. Backups use this to rebuild an older database and migrate it.
@@ -648,6 +711,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   14: { supplementItems: '++id, name, barcode' },
   // v15: barcodes on foods (D66, D68). migrateToV15 rewrites each food's barcode in canonical form (or null).
   15: { foods: '++id, name, fdcId, lastUsedAt, barcode' },
+  // v16: training program and lifting log (D73, D76–D78). New empty tables, nothing to move.
+  16: {
+    programs: '++id, status',
+    workoutSessions: '++id, date, status',
+    workoutSets: '++id, sessionId, exerciseKey, date',
+  },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
@@ -684,6 +753,9 @@ export class HealthDB extends Dexie {
   labSettings!: EntityTable<LabSettings, 'id'>;
   nutrientGoals!: EntityTable<NutrientGoal, 'id'>;
   providerApprovals!: EntityTable<ProviderApproval, 'key'>;
+  programs!: EntityTable<Program, 'id'>;
+  workoutSessions!: EntityTable<WorkoutSession, 'id'>;
+  workoutSets!: EntityTable<WorkoutSet, 'id'>;
 
   constructor(name = 'health') {
     super(name);

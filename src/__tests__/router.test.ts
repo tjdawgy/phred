@@ -124,6 +124,13 @@ describe('launch', () => {
   it('a page the app navigated to itself (reload / relaunch) opens Today', () => {
     expect(launchRoute('#/health/weight', { phred: true, backLabel: 'Health' }).href).toBe('#/today');
   });
+
+  it('a lifting session in progress reopens (D76); an explicit deep link still wins', () => {
+    expect(launchRoute('', null, '7').href).toBe('#/training/session/7');
+    expect(launchRoute('#/today', null, '7').href).toBe('#/training/session/7');
+    expect(launchRoute('#/health/weight', { phred: true }, '7').href).toBe('#/training/session/7');
+    expect(launchRoute('#/supplements', null, '7').href).toBe('#/supplements');
+  });
 });
 
 describe('navigation', () => {

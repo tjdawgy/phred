@@ -1,0 +1,741 @@
+// Lifting log (D76, D77): Training's "Today's workout" card, the live log (every change saved
+// at once), past sessions, and an exercise's history.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { db, type WorkoutSession, type WorkoutSet } from '../db';
+import { clock12, dayOf, hhmmOf } from '../logging/day';
+import { dayText, whenIso, whenProblem, type When } from '../logging/when';
+import { goBack, navigate } from '../router';
+import { isoDate } from '../util/time';
+import { useToast } from '../ui/Toast';
+import { ChevronRight } from '../ui/icons';
+import {
+  bestSet,
+  dayPlan,
+  daysOfWeek,
+  dayTitle,
+  groupItems,
+  lastText,
+  lbText,
+  LOADS,
+  loggedName,
+  programWeek,
+  repsPlaceholder,
+  setsText,
+  setVolume,
+  shortDay,
+  startText,
+  targetText,
+  weekdayOf,
+  weightHint,
+  WEEKDAY_SHORT,
+  type Load,
+  type RepUnit,
+  type SessionItem,
+} from '../workouts/program';
+import {
+  addExtra,
+  addSet,
+  applyWeight,
+  deleteSession,
+  exerciseHistory,
+  finishSession,
+  lastSetsFor,
+  loadSession,
+  loggedExerciseNames,
+  moveSession,
+  removeExtra,
+  removeSet,
+  restoreSession,
+  setItemDone,
+  setItemNote,
+  setSkipped,
+  startSession,
+  swapItem,
+  updateSet,
+  useLifting,
+  LIFTING_EVENT,
+  type HistoryEntry,
+  type SessionData,
+} from '../workouts/store';
+import { BackBar } from './BackBar';
+import { WhenField } from './WhenField';
+
+const minutesBetween = (a: string, b: string | null) => (b ? Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000)) : null);
+const sessionVolume = (sets: WorkoutSet[]) => sets.filter((s) => s.done).reduce((t, s) => t + setVolume(s), 0);
+
+/** Training tab: today's day from the program (by weekday), Start, or pick another day; the workout in progress; this week's lb. */
+export function TodaysWorkoutCard() {
+  const data = useLifting(db);
+  const today = isoDate(new Date());
+  const [picked, setPicked] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!data) return null;
+  const p = data.program;
+  const doneToday = data.sessions.filter((s) => s.status === 'done' && s.date === today);
+  const footer = (
+    <div className="lift-footer">
+      <span className="small-text">
+        This week: <strong className="num">{lbText(data.weekLb)} lb</strong> lifted
+      </span>
+      <span className="lift-links">
+        {data.sessions.length > 0 && (
+          <button className="text-link" onClick={() => navigate({ name: 'sessions' })}>
+            Sessions
+          </button>
+        )}
+        <button className="text-link" onClick={() => navigate({ name: 'program' })}>
+          Program
+        </button>
+      </span>
+    </div>
+  );
+  if (data.active) {
+    const a = data.active;
+    return (
+      <section className="card">
+        <h2 className="card-title">Workout in progress</h2>
+        <p className="lift-day">{dayTitle(a.dayName, a.week, a.phase)}</p>
+        <p className="small-text muted">Started {dayText(a.date, today) === 'Today' ? '' : `${dayText(a.date, today)} `}{clock12(a.startedAt)}</p>
+        <button className="button primary" onClick={() => navigate({ name: 'session', id: String(a.id) })}>
+          Resume
+        </button>
+        {footer}
+      </section>
+    );
+  }
+  if (!p)
+    return (
+      <section className="card">
+        <h2 className="card-title">Today's workout</h2>
+        <p className="muted">No program yet. Import one to get a workout for each day.</p>
+        <button className="button secondary" onClick={() => navigate({ name: 'programImport' })}>
+          Import program
+        </button>
+        {footer}
+      </section>
+    );
+  const pw = programWeek(p.rows, p.startDate, today);
+  const weekday = picked ?? weekdayOf(today);
+  const day = dayPlan(p.rows, pw.planWeek, weekday);
+  const days = daysOfWeek(p.rows, pw.planWeek);
+  const exercises = day?.rows.filter((r) => r.kind === 'exercise') ?? [];
+  const others = day?.rows.filter((r) => r.kind !== 'exercise') ?? [];
+  return (
+    <section className="card">
+      <h2 className="card-title">{picked == null ? "Today's workout" : `${WEEKDAY_SHORT[weekday]}'s workout`}</h2>
+      {pw.beforeStart && <p className="small-text lift-note">Starts {startText(p.startDate)} · you can try any day now</p>}
+      {day ? (
+        <>
+          <p className="lift-day">{dayTitle(day.dayName, pw.week, day.phase)}</p>
+          <p className="small-text muted clamp-2">
+            {exercises.map((r) => r.name).join(' · ')}
+            {others.length > 0 && ` · ${others.map((r) => `${r.name} ${r.minutes} min`).join(' · ')}`}
+          </p>
+          {day.settings.easy && <p className="small-text lift-note">Easy: half the sets, about 10% lighter</p>}
+          {day.settings.notes.map((n, i) => (
+            <p className="small-text muted" key={i}>
+              {n}
+            </p>
+          ))}
+          {doneToday.length > 0 && picked == null && <p className="small-text good-text">Done today ✓ {doneToday.map((s) => s.dayName).join(', ')}</p>}
+          <button
+            className="button primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const id = await startSession(db, p, weekday);
+                navigate({ name: 'session', id: String(id) });
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Start
+          </button>
+        </>
+      ) : (
+        <p className="lift-day">Rest day · Week {pw.week}</p>
+      )}
+      {error && <p className="error small-text">{error}</p>}
+      {days.length > 0 && (
+        <>
+          <p className="label">Do another day instead</p>
+          <div className="chips">
+            {days.map((d) => (
+              <button key={d.weekday} className={`chip${weekday === d.weekday ? ' on' : ''}`} onClick={() => setPicked(d.weekday === weekdayOf(today) ? null : d.weekday)}>
+                {WEEKDAY_SHORT[d.weekday]} · {d.dayName}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {footer}
+    </section>
+  );
+}
+
+// ---- the live log
+
+type Lasts = Record<string, { date: string; sets: WorkoutSet[] } | null>;
+
+export function SessionScreen({ id }: { id: string }) {
+  const toast = useToast();
+  const sid = Number(id);
+  const [data, setData] = useState<SessionData | null | undefined>(undefined);
+  const [lasts, setLasts] = useState<Lasts>({});
+  const [rev, setRev] = useState(0);
+  const today = isoDate(new Date());
+
+  const reload = useCallback(async () => {
+    const d = await loadSession(db, sid);
+    setData(d);
+    setRev((r) => r + 1);
+    if (!d) return;
+    const out: Lasts = {};
+    for (const i of d.session.items) if (i.kind === 'exercise') out[i.id] = await lastSetsFor(db, loggedName(i), sid);
+    setLasts(out);
+  }, [sid]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  // lb lifted so far, kept current as sets are typed and ticked (without redrawing the rows).
+  const [liveLb, setLiveLb] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => db.workoutSets.where('sessionId').equals(sid).toArray().then((s) => setLiveLb(sessionVolume(s)));
+    update();
+    window.addEventListener(LIFTING_EVENT, update);
+    return () => window.removeEventListener(LIFTING_EVENT, update);
+  }, [sid]);
+
+  if (data === undefined) return <main><BackBar title="Workout" /></main>;
+  if (data === null)
+    return (
+      <main>
+        <BackBar title="Workout" />
+        <p className="muted">This workout isn't here any more.</p>
+      </main>
+    );
+  const { session, sets } = data;
+  const active = session.status === 'active';
+  const groups = groupItems(session.items);
+  const lb = liveLb ?? sessionVolume(sets);
+  return (
+    <main className="lift-page">
+      <BackBar title={session.dayName || 'Workout'} />
+      <p className="small-text muted">
+        {dayTitle('', session.week, session.phase)}
+        {session.programName && ` · ${session.programName}`}
+      </p>
+      <p className="small-text muted">
+        {active ? `Started ${clock12(session.startedAt)}` : `${dayText(session.date, today)} · ${clock12(session.startedAt)}–${session.endedAt ? clock12(session.endedAt) : '?'}`}
+        {!active && session.endedAt && ` · ${minutesBetween(session.startedAt, session.endedAt)} min`} · {lbText(lb)} lb lifted
+      </p>
+      {session.weekNotes.map((n, i) => (
+        <p className="small-text lift-note" key={i}>
+          {n}
+        </p>
+      ))}
+      {groups.map((g) =>
+        g.pair && g.items.length > 1 ? (
+          <section className="card lift-pair" key={g.pair}>
+            <p className="label">Pair {g.pair} · alternate sets</p>
+            {g.items.map((i) => (
+              <ItemBlock key={i.id} item={i} session={session} sets={sets.filter((s) => s.itemId === i.id)} last={lasts[i.id] ?? null} rev={rev} reload={reload} today={today} />
+            ))}
+          </section>
+        ) : (
+          <section className="card" key={g.items[0].id}>
+            <ItemBlock item={g.items[0]} session={session} sets={sets.filter((s) => s.itemId === g.items[0].id)} last={lasts[g.items[0].id] ?? null} rev={rev} reload={reload} today={today} />
+          </section>
+        ),
+      )}
+      <AddExercise sessionId={sid} onAdded={reload} />
+      {active ? (
+        <button
+          className="button primary big"
+          onClick={async () => {
+            await finishSession(db, sid);
+            const fresh = await db.workoutSets.where('sessionId').equals(sid).toArray();
+            const done = fresh.filter((s) => s.done).length;
+            toast(`Workout saved · ${done} set${done === 1 ? '' : 's'} · ${lbText(sessionVolume(fresh))} lb`);
+            goBack();
+          }}
+        >
+          Finish workout
+        </button>
+      ) : (
+        <SessionTimes key={`${session.startedAt}-${session.endedAt}`} session={session} onSaved={reload} />
+      )}
+      <DeleteSession session={session} />
+    </main>
+  );
+}
+
+function ItemBlock({
+  item,
+  session,
+  sets,
+  last,
+  rev,
+  reload,
+  today,
+}: {
+  item: SessionItem;
+  session: WorkoutSession;
+  sets: WorkoutSet[];
+  last: { date: string; sets: WorkoutSet[] } | null;
+  rev: number;
+  reload: () => void;
+  today: string;
+}) {
+  const sid = session.id!;
+  const [noteOpen, setNoteOpen] = useState(item.note !== '');
+  const [note, setNote] = useState(item.note);
+  const [done, setDone] = useState(item.done);
+  if (item.kind !== 'exercise')
+    return (
+      <div className="lift-item">
+        <label className="toggle lift-check">
+          <input
+            type="checkbox"
+            checked={done}
+            onChange={(e) => {
+              setDone(e.target.checked);
+              setItemDone(db, sid, item.id, e.target.checked);
+            }}
+          />
+          <span className="row-text">
+            <strong>{item.name}</strong> <span className="muted">· {item.minutes} min</span>
+            {item.optional && <span className="tag">optional</span>}
+          </span>
+        </label>
+        {item.notes && <p className="small-text muted lift-cue">{item.notes}</p>}
+      </div>
+    );
+  const name = loggedName(item);
+  const hint = weightHint(item, last);
+  const hintApplies = hint && sets.some((s) => !s.done && (s.weightLb ?? 0) < hint.to);
+  const lt = lastText(last, today);
+  return (
+    <div className={`lift-item${item.skipped ? ' skipped' : ''}`}>
+      <div className="lift-head">
+        <button className="lift-name" onClick={() => navigate({ name: 'exercise', id: name })}>
+          {name}
+        </button>
+        {item.optional && <span className="tag">optional</span>}
+        {item.extra && <span className="tag">added</span>}
+      </div>
+      {item.swapped && <p className="small-text muted">Swapped for {item.name}{item.swapReason && ` (${item.swapReason})`}</p>}
+      {!item.extra && <p className="small-text lift-target">{targetText(item)}</p>}
+      {item.notes && !item.swapped && <p className="small-text muted lift-cue">{item.notes}</p>}
+      {lt && <p className="small-text faint">{lt}</p>}
+      {hintApplies && (
+        <button
+          className="chip lift-hint"
+          onClick={async () => {
+            await applyWeight(db, sid, item.id, hint!.to);
+            reload();
+          }}
+        >
+          Try +{hint!.step} lb → {hint!.to}
+        </button>
+      )}
+      {item.skipped ? (
+        <p className="small-text muted">Skipped</p>
+      ) : (
+        sets.map((s, n) => <SetRow key={`${s.id}-${rev}`} set={s} n={n + 1} item={item} />)
+      )}
+      <div className="lift-actions">
+        {!item.skipped && (
+          <>
+            <button
+              className="text-link"
+              onClick={async () => {
+                await addSet(db, sid, item.id);
+                reload();
+              }}
+            >
+              + Set
+            </button>
+            {sets.length > 0 && (
+              <button
+                className="text-link"
+                onClick={async () => {
+                  await removeSet(db, sets[sets.length - 1].id!);
+                  reload();
+                }}
+              >
+                − Set
+              </button>
+            )}
+          </>
+        )}
+        {item.swapName && (
+          <button
+            className="text-link"
+            onClick={async () => {
+              await swapItem(db, sid, item.id, !item.swapped);
+              reload();
+            }}
+          >
+            {item.swapped ? `Back to ${item.name}` : `Swap: ${item.swapName}`}
+          </button>
+        )}
+        {item.extra ? (
+          <button
+            className="text-link danger"
+            onClick={async () => {
+              await removeExtra(db, sid, item.id);
+              reload();
+            }}
+          >
+            Remove
+          </button>
+        ) : (
+          <button
+            className="text-link"
+            onClick={async () => {
+              await setSkipped(db, sid, item.id, !item.skipped);
+              reload();
+            }}
+          >
+            {item.skipped ? 'Unskip' : 'Skip'}
+          </button>
+        )}
+        {!noteOpen && (
+          <button className="text-link" onClick={() => setNoteOpen(true)}>
+            Note
+          </button>
+        )}
+      </div>
+      {noteOpen && (
+        <textarea
+          className="text lift-note-box"
+          rows={2}
+          value={note}
+          placeholder="Note for this exercise"
+          onChange={(e) => {
+            setNote(e.target.value);
+            setItemNote(db, sid, item.id, e.target.value);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+const unitLabel = (u: RepUnit) => (u === 'sec' ? 'sec' : u);
+const numOrNull = (s: string) => {
+  const t = s.trim().replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+/** One set: weight (lb), reps, reps-left chips, ✓. Every keystroke is saved. */
+function SetRow({ set, n, item }: { set: WorkoutSet; n: number; item: SessionItem }) {
+  const [weight, setWeight] = useState(set.weightLb == null ? '' : String(set.weightLb));
+  const [reps, setReps] = useState(set.reps == null ? '' : String(set.reps));
+  const [left, setLeft] = useState<number | null>(set.repsLeft);
+  const [done, setDone] = useState(set.done);
+  const hasWeight = set.load !== 'band';
+  return (
+    <div className={`set-row${done ? ' done' : ''}`}>
+      <div className="set-main">
+        <span className="set-n muted">{n}</span>
+        {hasWeight ? (
+          <label className="set-field">
+            <input
+              className="text set-input"
+              inputMode="decimal"
+              value={weight}
+              placeholder={set.load === 'bodyweight' ? '0' : 'lb'}
+              aria-label={`Set ${n} ${set.load === 'bodyweight' ? 'added weight' : 'weight'} lb`}
+              onChange={(e) => {
+                setWeight(e.target.value);
+                updateSet(db, set.id!, { weightLb: numOrNull(e.target.value) ?? (set.load === 'bodyweight' ? 0 : null) });
+              }}
+            />
+            <span className="muted small-text">{set.load === 'bodyweight' ? '+lb' : 'lb'}</span>
+          </label>
+        ) : (
+          <span className="muted small-text set-field">band</span>
+        )}
+        <label className="set-field">
+          <input
+            className="text set-input"
+            inputMode="numeric"
+            value={reps}
+            placeholder={repsPlaceholder(item) || '—'}
+            aria-label={`Set ${n} ${unitLabel(set.unit)}`}
+            onChange={(e) => {
+              setReps(e.target.value);
+              const v = numOrNull(e.target.value);
+              updateSet(db, set.id!, { reps: v == null ? null : Math.round(v) });
+            }}
+          />
+          <span className="muted small-text">{unitLabel(set.unit)}</span>
+        </label>
+        <button
+          className={`set-check${done ? ' on' : ''}`}
+          aria-label={done ? `Set ${n} logged; tap to undo` : `Log set ${n}`}
+          aria-pressed={done}
+          onClick={() => {
+            setDone(!done);
+            updateSet(db, set.id!, { done: !done });
+          }}
+        >
+          ✓
+        </button>
+      </div>
+      {set.unit === 'reps' && (
+        <div className="rir-chips" role="group" aria-label={`Set ${n} reps left`}>
+          <span className="muted small-text">left</span>
+          {[0, 1, 2, 3, 4].map((v) => (
+            <button
+              key={v}
+              className={`rir${left === v ? ' on' : ''}`}
+              onClick={() => {
+                const next = left === v ? null : v;
+                setLeft(next);
+                updateSet(db, set.id!, { repsLeft: next });
+              }}
+            >
+              {v === 4 ? '4+' : v}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddExercise({ sessionId, onAdded }: { sessionId: number; onAdded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [load, setLoad] = useState<Load>('dumbbells');
+  const [unit, setUnit] = useState<RepUnit>('reps');
+  const [perSide, setPerSide] = useState(false);
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    if (open) loggedExerciseNames(db).then(setNames);
+  }, [open]);
+  if (!open)
+    return (
+      <button className="button secondary" onClick={() => setOpen(true)}>
+        + Add an exercise
+      </button>
+    );
+  return (
+    <section className="card">
+      <h3>Add an exercise</h3>
+      <label className="field">
+        <span className="label">Name</span>
+        <input className="text" list="lift-names" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <datalist id="lift-names">
+          {names.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      </label>
+      <div className="field-row">
+        <label className="field">
+          <span className="label">Load</span>
+          <select className="text" value={load} onChange={(e) => setLoad(e.target.value as Load)}>
+            {LOADS.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="label">Count</span>
+          <select className="text" value={unit} onChange={(e) => setUnit(e.target.value as RepUnit)}>
+            <option value="reps">reps</option>
+            <option value="steps">steps</option>
+            <option value="sec">seconds</option>
+          </select>
+        </label>
+      </div>
+      <label className="toggle">
+        <input type="checkbox" checked={perSide} onChange={(e) => setPerSide(e.target.checked)} /> Per side
+      </label>
+      <div className="button-row">
+        <button
+          className="button small primary"
+          disabled={!name.trim()}
+          onClick={async () => {
+            await addExtra(db, sessionId, { name, load, unit, perSide, sets: 3 });
+            setOpen(false);
+            setName('');
+            onAdded();
+          }}
+        >
+          Add with 3 sets
+        </button>
+        <button className="button small secondary" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** A finished session's start and end (D70 picker). */
+function SessionTimes({ session, onSaved }: { session: WorkoutSession; onSaved: () => void }) {
+  const toast = useToast();
+  const [start, setStart] = useState<When>({ date: session.date, time: hhmmOf(session.startedAt) });
+  const [end, setEnd] = useState<When>(session.endedAt ? { date: dayOf(session.endedAt), time: hhmmOf(session.endedAt) } : { date: session.date, time: hhmmOf(session.startedAt) });
+  const startIso = whenIso(start);
+  const endIso = whenIso(end);
+  const changed = startIso.slice(0, 16) !== session.startedAt.slice(0, 16) || endIso.slice(0, 16) !== (session.endedAt ?? '').slice(0, 16);
+  const order = new Date(endIso) < new Date(startIso) ? 'The end is before the start.' : null;
+  const ok = !whenProblem(start) && !whenProblem(end) && !order;
+  return (
+    <section className="card">
+      <WhenField label="Started" value={start} onChange={setStart} />
+      <WhenField label="Finished" value={end} onChange={setEnd} />
+      {order && <p className="error small-text">{order}</p>}
+      {changed && (
+        <button
+          className="button small primary"
+          disabled={!ok}
+          onClick={async () => {
+            const before = { startedAt: session.startedAt, endedAt: session.endedAt };
+            await moveSession(db, session.id!, startIso, endIso);
+            onSaved();
+            toast('Times saved', async () => {
+              await moveSession(db, session.id!, before.startedAt, before.endedAt);
+              onSaved();
+            });
+          }}
+        >
+          Save times
+        </button>
+      )}
+    </section>
+  );
+}
+
+function DeleteSession({ session }: { session: WorkoutSession }) {
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  if (!confirm)
+    return (
+      <button className="button danger-text" onClick={() => setConfirm(true)}>
+        Delete workout
+      </button>
+    );
+  return (
+    <div className="confirm-box">
+      <p>Delete this workout and every set logged in it?</p>
+      <div className="button-row">
+        <button
+          className="button small primary"
+          onClick={async () => {
+            const undo = await deleteSession(db, session.id!);
+            goBack();
+            toast('Workout deleted', undo ? () => restoreSession(db, undo) : undefined);
+          }}
+        >
+          Delete
+        </button>
+        <button className="button small secondary" onClick={() => setConfirm(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---- past sessions and exercise history
+
+export function SessionsScreen() {
+  const data = useLifting(db);
+  const [sets, setSets] = useState<WorkoutSet[]>([]);
+  useEffect(() => {
+    db.workoutSets.toArray().then(setSets);
+  }, [data]);
+  const bySession = useMemo(() => {
+    const m = new Map<number, WorkoutSet[]>();
+    for (const s of sets) m.set(s.sessionId, [...(m.get(s.sessionId) ?? []), s]);
+    return m;
+  }, [sets]);
+  const today = isoDate(new Date());
+  return (
+    <main>
+      <BackBar title="Lifting sessions" />
+      {data?.sessions.length === 0 && <p className="muted">No sessions yet.</p>}
+      {data?.sessions.map((s) => {
+        const ss = bySession.get(s.id!) ?? [];
+        const done = ss.filter((x) => x.done).length;
+        return (
+          <section className="card small" key={s.id}>
+            <button className="list-row" onClick={() => navigate({ name: 'session', id: String(s.id) })}>
+              <span className="row-text">
+                <strong className="clamp-2">{s.dayName || 'Workout'}</strong>
+                <span className="muted block small-text">
+                  {shortDay(s.date, today)} · {clock12(s.startedAt)}
+                  {s.status === 'active' ? ' · in progress' : s.endedAt ? ` · ${minutesBetween(s.startedAt, s.endedAt)} min` : ''} · {done} set{done === 1 ? '' : 's'}
+                </span>
+              </span>
+              <span className="row-nums">{lbText(sessionVolume(ss))} lb</span>
+              <span className="chevron">
+                <ChevronRight />
+              </span>
+            </button>
+          </section>
+        );
+      })}
+    </main>
+  );
+}
+
+export function ExerciseScreen({ name }: { name: string }) {
+  const [hist, setHist] = useState<HistoryEntry[] | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    exerciseHistory(db, name).then((h) => alive.current && setHist(h));
+    return () => {
+      alive.current = false;
+    };
+  }, [name]);
+  const today = isoDate(new Date());
+  const all = hist?.flatMap((h) => h.sets) ?? [];
+  const best = bestSet(all);
+  return (
+    <main>
+      <BackBar title={hist?.[0]?.sets[0]?.exercise ?? name} />
+      {hist && hist.length === 0 && <p className="muted">Nothing logged for {name} yet.</p>}
+      {best && (
+        <section className="card">
+          <p className="label">Best set</p>
+          <p className="big-value">{setsText([best])}</p>
+          <p className="small-text muted">{shortDay(best.date, today)}</p>
+        </section>
+      )}
+      {hist?.map((h) => {
+        const b = bestSet(h.sets);
+        return (
+          <section className="card small" key={h.session.id}>
+            <button className="list-row" onClick={() => navigate({ name: 'session', id: String(h.session.id) })}>
+              <span className="row-text">
+                <strong>{shortDay(h.session.date, today)}</strong> <span className="muted small-text">· {h.session.dayName}</span>
+                <span className="block small-text">{h.sets.map((s) => setsText([s])).join(', ')}</span>
+                {b && <span className="block small-text muted">Best: {setsText([b])}</span>}
+              </span>
+              <span className="row-nums">{lbText(sessionVolume(h.sets))} lb</span>
+            </button>
+          </section>
+        );
+      })}
+    </main>
+  );
+}

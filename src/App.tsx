@@ -11,6 +11,8 @@ import { LabImportScreen } from './screens/LabImport';
 import { LabMarkerScreen } from './screens/LabMarker';
 import { LabPanelScreen, LabPanelsScreen } from './screens/LabPanels';
 import { LabsScreen, NextLabsScreen } from './screens/Labs';
+import { ExerciseScreen, SessionScreen, SessionsScreen } from './screens/Lifting';
+import { ProgramImportScreen, ProgramScreen } from './screens/ProgramScreens';
 import { Settings } from './screens/Settings';
 import { Supplements } from './screens/Supplements';
 import { SupplementEditor } from './screens/SupplementEditor';
@@ -64,5 +66,10 @@ function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync
   if (p.name === 'labPanel') return <LabPanelScreen key={p.id} id={p.id} />;
   if (p.name === 'labImport') return <LabImportScreen />;
   if (p.name === 'labNext') return <NextLabsScreen />;
+  if (p.name === 'program') return <ProgramScreen />;
+  if (p.name === 'programImport') return <ProgramImportScreen />;
+  if (p.name === 'session') return <SessionScreen key={p.id} id={p.id} />;
+  if (p.name === 'sessions') return <SessionsScreen />;
+  if (p.name === 'exercise') return <ExerciseScreen key={p.id} name={p.id} />;
   return <WorkoutDetail id={p.id} version={sync.version} />;
 }

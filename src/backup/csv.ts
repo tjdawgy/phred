@@ -1,4 +1,6 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
+import type { WorkoutSession, WorkoutSet } from '../db';
+import { setVolume } from '../workouts/program';
 import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, NutrientGoal, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
 import { ingredientsCsvText } from '../supplements/ingredients';
 import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } from '../supplements/supplements';
@@ -7,7 +9,7 @@ import { describeGoal, describeNutrientGoal } from '../goalText';
 import { foodLabel, logLabel } from '../food/food';
 import { LAB_CSV_HEADER } from '../labs/import';
 import { byMarkerOrder } from '../labs/labs';
-import { hhmmOf } from '../logging/day';
+import { dayOf, hhmmOf } from '../logging/day';
 import { displayName, waterFromDrink } from '../logging/store';
 import { hasSleep, isNotWorn } from '../util/display';
 import { isoDate } from '../util/time';
@@ -53,6 +55,8 @@ export interface CsvSource {
   labMarkers?: LabMarker[];
   labPanels?: LabPanel[];
   labResults?: LabResult[];
+  workoutSessions?: WorkoutSession[];
+  workoutSets?: WorkoutSet[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -326,6 +330,67 @@ export function labsCsv(markers: LabMarker[], panels: LabPanel[], results: LabRe
   );
 }
 
+const localTime = (iso: string | null) => (iso ? `${dayOf(iso)} ${hhmmOf(iso)}` : null);
+
+/** One row per lifting session (D76): start/end, the program day, done sets and lb lifted. */
+export function sessionsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string {
+  return toCsv(
+    ['date', 'start', 'end', 'minutes', 'program', 'week', 'phase', 'day', 'status', 'sets_done', 'lb_lifted', 'skipped', 'notes'],
+    [...sessions]
+      .sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1))
+      .map((s) => {
+        const done = sets.filter((x) => x.sessionId === s.id && x.done);
+        return [
+          s.date,
+          localTime(s.startedAt),
+          localTime(s.endedAt),
+          s.endedAt ? Math.round((new Date(s.endedAt).getTime() - new Date(s.startedAt).getTime()) / 60000) : null,
+          s.programName,
+          s.week,
+          s.phase,
+          s.dayName,
+          s.status === 'active' ? 'in progress' : 'done',
+          done.length,
+          Math.round(done.reduce((t, x) => t + setVolume(x), 0)),
+          s.items.filter((i) => i.skipped).map((i) => i.name).join('; '),
+          s.items.filter((i) => i.note.trim()).map((i) => `${i.swapped && i.swapName ? i.swapName : i.name}: ${i.note.trim()}`).join('; '),
+        ];
+      }),
+  );
+}
+
+/** One row per logged (✓) set (D76), oldest first. lb_lifted per D77 (dumbbells ×2, per side ×2, bands and sec 0). */
+export function setsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string {
+  const byId = new Map(sessions.map((s) => [s.id!, s]));
+  return toCsv(
+    ['date', 'session_start', 'day', 'exercise', 'planned_exercise', 'set', 'weight_lb', 'reps', 'unit', 'reps_left', 'load', 'per_side', 'lb_lifted', 'logged_at'],
+    sets
+      .filter((x) => x.done && byId.has(x.sessionId))
+      .sort((a, b) => byId.get(a.sessionId)!.startedAt.localeCompare(byId.get(b.sessionId)!.startedAt) || (a.loggedAt ?? '').localeCompare(b.loggedAt ?? '') || a.idx - b.idx)
+      .map((x) => {
+        const s = byId.get(x.sessionId)!;
+        const item = s.items.find((i) => i.id === x.itemId);
+        const sameItemSets = sets.filter((y) => y.sessionId === x.sessionId && y.itemId === x.itemId).sort((a, b) => a.idx - b.idx);
+        return [
+          s.date,
+          localTime(s.startedAt),
+          s.dayName,
+          x.exercise,
+          item && item.name !== x.exercise ? item.name : '',
+          sameItemSets.indexOf(x) + 1,
+          x.weightLb,
+          x.reps,
+          x.unit,
+          x.repsLeft == null ? null : x.repsLeft >= 4 ? '4+' : x.repsLeft,
+          x.load,
+          x.perSide,
+          Math.round(setVolume(x) * 10) / 10,
+          localTime(x.loggedAt),
+        ];
+      }),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -346,6 +411,8 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'food_log.csv', text: foodLogCsv(s.foodLogs ?? [], s.foods ?? [], s.caffeine) },
     { name: 'food_library.csv', text: foodLibraryCsv(s.foods ?? []) },
     { name: 'labs.csv', text: labsCsv(s.labMarkers ?? [], s.labPanels ?? [], s.labResults ?? []) },
+    { name: 'sessions.csv', text: sessionsCsv(s.workoutSessions ?? [], s.workoutSets ?? []) },
+    { name: 'sets.csv', text: setsCsv(s.workoutSessions ?? [], s.workoutSets ?? []) },
   ];
 }
 
