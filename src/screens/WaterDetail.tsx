@@ -1,5 +1,6 @@
 import { db } from '../db';
-import { clock12 } from '../logging/day';
+import { clock12, dayOf } from '../logging/day';
+import { dayText, onDay } from '../logging/when';
 import { addWater, deleteWater, displayName, updateWater, waterFromDrink } from '../logging/store';
 import { fmt, waterDay } from '../logging/summary';
 import { useLogs, type LogsData } from '../logging/useLogs';
@@ -9,15 +10,17 @@ import { BackBar } from './BackBar';
 import { Bar } from './LogCards';
 import { EditGoalLink, EntryRow, HistoryBars, Section } from './logParts';
 
-export function WaterDetail({ version }: { version: number }) {
-  const data = useLogs(version);
+/** `day`: the Food tab's day (D70); default today. */
+export function WaterDetail({ version, day }: { version: number; day?: string }) {
+  const data = useLogs(version, day);
   if (!data) return <main />;
   return <WaterScreen data={data} />;
 }
 
 function WaterScreen({ data }: { data: LogsData }) {
   const toast = useToast();
-  const { today } = data;
+  const { day: today } = data; // the day shown (today, or the Food tab's past day)
+  const isToday = today === data.today;
   const day = (date: string) => waterDay(date, data.water, data.caffeine, data.goals, data.daily[date]?.exerciseMin);
   const w = day(today);
   const water = data.water.filter((e) => e.date === today);
@@ -34,7 +37,7 @@ function WaterScreen({ data }: { data: LogsData }) {
       <BackBar title="Water" />
       <section className="card">
         <div className="log-value big">
-          {fmt(w.totalOz)} <span className="unit">/ {w.goal.totalOz} oz today</span>
+          {fmt(w.totalOz)} <span className="unit">/ {w.goal.totalOz} oz {isToday ? 'today' : dayText(today, data.today)}</span>
         </div>
         <Bar value={w.totalOz} max={w.goal.totalOz} color="var(--c-accent)" />
         <div className="goal-line">
@@ -46,7 +49,7 @@ function WaterScreen({ data }: { data: LogsData }) {
         <AddWaterButton data={data} className="button primary" />
       </section>
 
-      <Section title="Today">
+      <Section title={dayText(today, data.today)}>
         {rows.length === 0 && <p className="muted">Nothing logged yet.</p>}
         <ul className="entries">
           {rows.map((r) =>
@@ -58,7 +61,11 @@ function WaterScreen({ data }: { data: LogsData }) {
                 amount={r.e.oz}
                 unit="oz"
                 name="Water"
-                onSave={(oz, time) => updateWater(db, r.e.id!, oz, time)}
+                onSave={async (oz, time) => {
+                  const before = { ...r.e };
+                  await updateWater(db, r.e.id!, oz, time);
+                  toast(`Saved ${fmt(oz)} oz${onDay(dayOf(time))}`, () => updateWater(db, before.id!, before.oz, before.time));
+                }}
                 onDelete={async () => {
                   const { oz, time } = r.e;
                   await deleteWater(db, r.e.id!);

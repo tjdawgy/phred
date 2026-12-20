@@ -23,16 +23,17 @@ export function weighInTime(date: string, now = new Date()): string {
 
 /**
  * Saves the weigh-in for a date. If that date already has one it is replaced
- * (the screen asks first; createdAt is kept). Returns the entry's id.
+ * (the screen asks first; createdAt is kept). `time`: "HH:mm" picked on the sheet
+ * (D70); without it, `weighInTime`. Returns the entry's id.
  */
-export async function saveWeight(db: HealthDB, date: string, lb: number, now = new Date()): Promise<number> {
+export async function saveWeight(db: HealthDB, date: string, lb: number, now = new Date(), time?: string): Promise<number> {
   const stamp = isoWithOffset(now);
   const id = await db.transaction('rw', db.weights, async () => {
     const existing = await weightOn(db, date);
     const row: WeightEntry = {
       date,
       lb: round1(lb),
-      time: weighInTime(date, now),
+      time: time ? atLocal(date, time) : weighInTime(date, now),
       source: 'manual',
       createdAt: existing?.createdAt ?? stamp,
       updatedAt: stamp,
@@ -48,10 +49,10 @@ export async function saveWeight(db: HealthDB, date: string, lb: number, now = n
 }
 
 /**
- * Edits a weigh-in (weight and/or date). Moving it onto a date that already
- * has one replaces that one (the screen asks first).
+ * Edits a weigh-in (weight, date and/or time "HH:mm"). Moving it onto a date that
+ * already has one replaces that one (the screen asks first).
  */
-export async function updateWeight(db: HealthDB, id: number, date: string, lb: number, now = new Date()): Promise<void> {
+export async function updateWeight(db: HealthDB, id: number, date: string, lb: number, now = new Date(), time?: string): Promise<void> {
   await db.transaction('rw', db.weights, async () => {
     const row = await db.weights.get(id);
     if (!row) return;
@@ -62,7 +63,7 @@ export async function updateWeight(db: HealthDB, id: number, date: string, lb: n
       ...row,
       date,
       lb: round1(lb),
-      time: moved ? weighInTime(date, now) : row.time,
+      time: time ? atLocal(date, time) : moved ? weighInTime(date, now) : row.time,
       updatedAt: isoWithOffset(now),
     });
   });

@@ -5,6 +5,8 @@ import type { Food, Meal, Nutrients, Portion } from '../db';
 import { entryValues, MEAL_LABEL, MEALS, mealForTime, portionText } from '../food/food';
 import { fmtNutrient, MACROS, MICROS, unitOf } from '../food/nutrients';
 import { parseAmount } from '../logging/store';
+import { whenProblem, type When } from '../logging/when';
+import { WhenField } from './WhenField';
 
 /** Re-renders every minute (clocks and countdowns). */
 export function useMinute() {
@@ -70,7 +72,8 @@ export interface AmountValues {
   portion: Portion;
   amount: number;
   meal: Meal;
-  time: string; // "HH:mm"
+  /** Date + "HH:mm" (D70). */
+  when: When;
 }
 
 /**
@@ -79,7 +82,7 @@ export interface AmountValues {
  */
 export function AmountForm(props: {
   food: Scalable;
-  initial: { portionLabel: string; amount: number; meal: Meal | null; time: string };
+  initial: { portionLabel: string; amount: number; meal: Meal | null; when: When; lateNight?: boolean };
   saveLabel: string;
   /** Hide the meal and time (linking a drink to a food, D65). */
   noMealTime?: boolean;
@@ -89,15 +92,15 @@ export function AmountForm(props: {
   const { food } = props;
   const [portionLabel, setPortionLabel] = useState(props.initial.portionLabel);
   const [amount, setAmount] = useState(String(props.initial.amount));
-  const [time, setTime] = useState(props.initial.time);
-  const [meal, setMeal] = useState<Meal>(props.initial.meal ?? mealForTime(props.initial.time));
+  const [when, setWhen] = useState<When>(props.initial.when);
+  const [meal, setMeal] = useState<Meal>(props.initial.meal ?? mealForTime(props.initial.when.time));
   const [mealTouched, setMealTouched] = useState(props.initial.meal != null);
   const [busy, setBusy] = useState(false);
 
   const portion = food.portions.find((p) => p.label === portionLabel) ?? food.portions[0];
   const n = parseAmount(amount);
   const v = n != null && portion ? entryValues(food, portion, n) : null;
-  const validTime = /^\d{2}:\d{2}$/.test(time);
+  const validTime = props.noMealTime || whenProblem(when) == null;
 
   return (
     <form
@@ -106,7 +109,7 @@ export function AmountForm(props: {
         if (!v || !validTime || busy) return;
         setBusy(true);
         try {
-          await props.onSave({ portion, amount: n!, meal, time });
+          await props.onSave({ portion, amount: n!, meal, when });
         } finally {
           setBusy(false);
         }
@@ -146,18 +149,14 @@ export function AmountForm(props: {
           setMealTouched(true);
         }}
       />
-      <label className="field inline-field">
-        <span className="label">Time</span>
-        <input
-          className="text"
-          type="time"
-          value={time}
-          onChange={(e) => {
-            setTime(e.target.value);
-            if (!mealTouched && /^\d{2}:\d{2}$/.test(e.target.value)) setMeal(mealForTime(e.target.value));
-          }}
-        />
-      </label>
+      <WhenField
+        value={when}
+        lateNight={props.initial.lateNight}
+        onChange={(w) => {
+          setWhen(w);
+          if (!mealTouched && /^\d{2}:\d{2}$/.test(w.time)) setMeal(mealForTime(w.time));
+        }}
+      />
         </>
       )}
       <button type="submit" className="button primary" disabled={!v || !validTime || busy}>

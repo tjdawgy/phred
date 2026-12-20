@@ -1279,9 +1279,14 @@ textarea.text.note {
 }
 .dose-time-edit {
   display: flex;
+  flex-wrap: wrap;
   flex-basis: 100%;
   align-items: center;
   gap: var(--space-2);
+}
+.dose-time-edit .when-field,
+.dose-time-edit .error {
+  flex-basis: 100%;
 }
 .dose-time-edit input {
   flex: 1;
@@ -2323,4 +2328,45 @@ button.result > .clamp-2 {
   gap: var(--space-3);
   align-items: baseline;
   margin: 0 0 var(--space-3);
+}
+
+/* When (D70): the compact "Date · Time" row on add/edit sheets */
+.when-field {
+  margin-bottom: var(--space-3);
+}
+.when-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--c-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.when-row .when-value {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.when-chips {
+  margin-bottom: var(--space-2);
+}
+.when-note {
+  margin-top: calc(-1 * var(--space-2));
+}
+.text-link.inline {
+  min-height: 0;
+}
+.food-day .back-today {
+  display: block;
+  margin: calc(-1 * var(--space-2)) auto var(--space-2);
+}
+.when-row .text-link {
+  min-height: 0;
+  display: inline-flex;
+  align-items: center;
 }

@@ -37,7 +37,7 @@ export default function App() {
 function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync> }) {
   const p = route.page;
   if (!p) {
-    if (route.tab === 'food') return <Food s={sync} />;
+    if (route.tab === 'food') return <Food s={sync} day={route.day} />;
     if (route.tab === 'supplements') return <Supplements />;
     if (route.tab === 'training') return <Training s={sync} />;
     if (route.tab === 'health') return <Health s={sync} />;
@@ -50,12 +50,12 @@ function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync
   if (p.name === 'weight') return <WeightDetail />;
   if (p.name === 'items') return <SupplementItems />;
   if (p.name === 'item') return <SupplementEditor key={p.id} id={p.id} />;
-  if (p.name === 'water') return <WaterDetail version={sync.version} />;
-  if (p.name === 'caffeine') return <CaffeineDetail version={sync.version} />;
-  if (p.name === 'foodAdd') return <FoodAdd key={p.meal ?? ''} meal={p.meal} />;
+  if (p.name === 'water') return <WaterDetail version={sync.version} day={route.day} />;
+  if (p.name === 'caffeine') return <CaffeineDetail version={sync.version} day={route.day} />;
+  if (p.name === 'foodAdd') return <FoodAdd key={p.meal ?? ''} meal={p.meal} day={route.day} />;
   if (p.name === 'foodEntry') return <FoodEntryScreen key={p.id} id={p.id} />;
   if (p.name === 'customFood') return <CustomFoodScreen key={`${p.id}-${p.forDrink ?? ''}`} id={p.id} forDrink={p.forDrink} />;
-  if (p.name === 'estimate') return <EstimateScreen key={p.meal ?? ''} meal={p.meal} />;
+  if (p.name === 'estimate') return <EstimateScreen key={p.meal ?? ''} meal={p.meal} day={route.day} />;
   if (p.name === 'library') return <FoodLibrary />;
   if (p.name === 'drinkLink') return <FoodAdd key={`link-${p.id}`} linkDrinkId={Number(p.id)} />;
   if (p.name === 'labs') return <LabsScreen />;

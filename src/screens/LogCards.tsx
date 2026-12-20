@@ -9,13 +9,14 @@ import { AddCaffeineButton, AddWaterButton } from './AddSheets';
 
 export const CAP_COLOR = { ok: 'var(--c-accent)', near: 'var(--c-moderate)', over: 'var(--c-low)' } as const;
 
-export function LogCards({ version, tiles = false }: { version: number; tiles?: boolean }) {
-  const data = useLogs(version);
+/** `day`: the Food tab's day (D70); Today's tiles always show today. */
+export function LogCards({ version, tiles = false, day }: { version: number; tiles?: boolean; day?: string }) {
+  const data = useLogs(version, tiles ? undefined : day);
   if (!data) return null;
   const open = (name: 'water' | 'caffeine') => (tiles ? goTab('food') : navigate({ name }));
-  const { today } = data;
-  const w = waterDay(today, data.water, data.caffeine, data.goals, data.daily[today]?.exerciseMin);
-  const c = caffeineDay(today, data.caffeine, data.goals);
+  const shown = data.day;
+  const w = waterDay(shown, data.water, data.caffeine, data.goals, data.daily[shown]?.exerciseMin);
+  const c = caffeineDay(shown, data.caffeine, data.goals);
 
   return (
     <>
@@ -40,7 +41,7 @@ export function LogCards({ version, tiles = false }: { version: number; tiles?: 
             {fmt(c.totalMg)} <span className="unit">/ {c.capMg} mg</span>
           </div>
           <Bar value={c.totalMg} max={c.capMg} color={CAP_COLOR[c.status]} />
-          <div className="log-note">{c.last ? `Last ${clock12(c.last)}` : 'None today'}</div>
+          <div className="log-note">{c.last ? `Last ${clock12(c.last)}` : shown === data.today ? 'None today' : 'None'}</div>
         </button>
         <AddCaffeineButton data={data} />
       </section>

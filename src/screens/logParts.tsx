@@ -1,11 +1,13 @@
 // Shared pieces of the Water and Caffeine screens.
 import { useState, type ReactNode } from 'react';
-import { atLocal, clock12, hhmmOf } from '../logging/day';
+import { clock12, hhmmOf } from '../logging/day';
+import { whenIso, whenProblem, type When } from '../logging/when';
 import { parseAmount } from '../logging/store';
 import { fmt } from '../logging/summary';
 import { navigate } from '../router';
 import { isoWithOffset } from '../util/time';
 import { Bar } from './LogCards';
+import { WhenField } from './WhenField';
 
 export const nowHHMM = () => hhmmOf(isoWithOffset());
 
@@ -36,7 +38,7 @@ export function EntryRow(props: {
 }) {
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState(String(props.amount));
-  const [time, setTime] = useState(hhmmOf(props.time));
+  const [when, setWhen] = useState<When>({ date: props.date, time: hhmmOf(props.time) });
   const value = positive(amount);
 
   if (!editing)
@@ -46,7 +48,7 @@ export function EntryRow(props: {
           className="entry"
           onClick={() => {
             setAmount(String(props.amount));
-            setTime(hhmmOf(props.time));
+            setWhen({ date: props.date, time: hhmmOf(props.time) });
             setEditing(true);
           }}
         >
@@ -65,22 +67,17 @@ export function EntryRow(props: {
 
   return (
     <li className="entry-edit">
-      <div className="field-row">
-        <label>
-          <span className="label">Amount ({props.unit})</span>
-          <input className="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <label>
-          <span className="label">Time</span>
-          <input className="text" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-        </label>
-      </div>
+      <label className="field">
+        <span className="label">Amount ({props.unit})</span>
+        <input className="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </label>
+      <WhenField value={when} onChange={setWhen} />
       <div className="button-row">
         <button
           className="button primary small"
-          disabled={value == null || !time}
+          disabled={value == null || whenProblem(when) != null}
           onClick={async () => {
-            await props.onSave(value!, atLocal(props.date, time));
+            await props.onSave(value!, whenIso(when));
             setEditing(false);
           }}
         >

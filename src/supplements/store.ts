@@ -186,6 +186,39 @@ export async function setDoseLogTime(db: HealthDB, date: string, itemId: number,
   return old.at;
 }
 
+/**
+ * Changes when a Taken or Skipped dose was logged, date and time (D70). A new date
+ * re-files the log to that day's dose (so the old day's dose is open again and the
+ * new day's counts as logged); status, amount and on hand stay as they are.
+ * Returns the log before (for Undo with `restoreMovedDoseLog`), or an error when
+ * there is no log, the date/time isn't valid, or that day already has this dose logged.
+ */
+export async function moveDoseLog(
+  db: HealthDB,
+  date: string,
+  itemId: number,
+  doseId: string,
+  to: { date: string; time: string },
+): Promise<{ before: SupplementLog } | { error: string }> {
+  const iso = /^\d{2}:\d{2}$/.test(to.time) ? localToIso(`${to.date}T${to.time}`) : null;
+  if (!iso) return { error: 'Pick a date and time.' };
+  const out = await db.transaction('rw', db.supplementLogs, async () => {
+    const old = await findLog(db, date, itemId, doseId);
+    if (!old) return { error: 'This dose is no longer logged.' };
+    if (to.date !== date && (await findLog(db, to.date, itemId, doseId))) return { error: 'That day already has this dose logged.' };
+    await db.supplementLogs.update(old.id!, { date: to.date, at: iso });
+    return { before: { ...old } };
+  });
+  if ('before' in out) notify();
+  return out;
+}
+
+/** Undo of `moveDoseLog`: the log goes back to its old date and time. */
+export async function restoreMovedDoseLog(db: HealthDB, before: SupplementLog) {
+  await db.supplementLogs.update(before.id!, { date: before.date, at: before.at });
+  notify();
+}
+
 /** Puts a log's old `at` back (Undo of a time change). */
 export async function restoreDoseLogAt(db: HealthDB, date: string, itemId: number, doseId: string, at: string) {
   const old = await findLog(db, date, itemId, doseId);

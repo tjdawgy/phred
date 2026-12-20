@@ -4,7 +4,8 @@ import { amountText, foodLabel } from '../food/food';
 import { navigate } from '../router';
 import { linkProblem } from '../logging/drinkLink';
 import { activeAt, bedtimeOn, isLate, usualBedtimeMinutes, HALF_LIFE_HOURS } from '../logging/caffeine';
-import { clock12 } from '../logging/day';
+import { clock12, dayOf } from '../logging/day';
+import { dayText, onDay } from '../logging/when';
 import { deleteCaffeine, deleteDrink, displayName, editDrink, parseAmount, restoreCaffeine, setDrinkLink, updateCaffeine } from '../logging/store';
 import { caffeineDay, cutoffLabel, fmt } from '../logging/summary';
 import { useLogs, type LogsData } from '../logging/useLogs';
@@ -15,15 +16,17 @@ import { BackBar } from './BackBar';
 import { Bar, CAP_COLOR } from './LogCards';
 import { EditGoalLink, EntryRow, HistoryBars, NumberField, Section } from './logParts';
 
-export function CaffeineDetail({ version }: { version: number }) {
-  const data = useLogs(version);
+/** `day`: the Food tab's day (D70); default today. */
+export function CaffeineDetail({ version, day }: { version: number; day?: string }) {
+  const data = useLogs(version, day);
   if (!data) return <main />;
   return <CaffeineScreen data={data} />;
 }
 
 function CaffeineScreen({ data }: { data: LogsData }) {
   const toast = useToast();
-  const { today } = data;
+  const { day: today } = data; // the day shown (today, or the Food tab's past day)
+  const isToday = today === data.today;
   const c = caffeineDay(today, data.caffeine, data.goals);
   const bedMin = usualBedtimeMinutes(data.nights);
   const bedtime = bedMin == null ? null : bedtimeOn(today, bedMin);
@@ -34,13 +37,13 @@ function CaffeineScreen({ data }: { data: LogsData }) {
       <BackBar title="Caffeine" />
       <section className="card">
         <div className="log-value big">
-          {fmt(c.totalMg)} <span className="unit">/ {c.capMg} mg today</span>
+          {fmt(c.totalMg)} <span className="unit">/ {c.capMg} mg {isToday ? 'today' : dayText(today, data.today)}</span>
           {c.late && <span className="tag late">Late</span>}
         </div>
         <Bar value={c.totalMg} max={c.capMg} color={CAP_COLOR[c.status]} />
         <div className="goal-line">
           <span className="muted small-text">
-            {c.last ? `Last ${clock12(c.last)}` : 'None today'} · late after {cutoffLabel(c.cutoff)}
+            {c.last ? `Last ${clock12(c.last)}` : isToday ? 'None today' : 'None'} · late after {cutoffLabel(c.cutoff)}
           </span>
           <EditGoalLink />
         </div>
@@ -60,7 +63,7 @@ function CaffeineScreen({ data }: { data: LogsData }) {
         </div>
       </section>
 
-      <Section title="Today">
+      <Section title={dayText(today, data.today)}>
         {c.entries.length === 0 && <p className="muted">Nothing logged yet.</p>}
         <ul className="entries">
           {c.entries.map((e) => (
@@ -73,7 +76,11 @@ function CaffeineScreen({ data }: { data: LogsData }) {
               name={displayName(e)}
               late={isLate(e, c.cutoff)}
               marker={e.foodLogId != null ? '+ food' : undefined}
-              onSave={(mg, time) => updateCaffeine(db, e.id!, mg, time)}
+              onSave={async (mg, time) => {
+                const before = { entry: { ...e }, foodLog: e.foodLogId != null ? await db.foodLogs.get(e.foodLogId) : undefined };
+                await updateCaffeine(db, e.id!, mg, time);
+                toast(`Saved ${displayName(e)}${onDay(dayOf(time))}${before.foodLog ? ' and its food entry' : ''}`, () => restoreCaffeine(db, before));
+              }}
               onDelete={async () => {
                 const removed = await deleteCaffeine(db, e.id!);
                 if (removed) toast(`Deleted ${displayName(e)}${removed.foodLog ? ' and its food entry' : ''}`, () => restoreCaffeine(db, removed));

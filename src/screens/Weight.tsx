@@ -6,6 +6,9 @@ import { goTab, navigate } from '../router';
 import { useToast } from '../ui/Toast';
 import { rangeOf, sparkGeometry, sparkPoints } from '../ui/sparkline';
 import { isoDate } from '../util/time';
+import { hhmmOf } from '../logging/day';
+import { defaultWhen, whenProblem, type When } from '../logging/when';
+import { WhenField } from './WhenField';
 import { deleteWeight, restoreWeight, saveWeight, updateWeight, useWeights } from '../weight/store';
 import {
   addDays,
@@ -242,18 +245,22 @@ function WeightSheetButton(props: {
   const sheet = useSheet();
   const toast = useToast();
   const [amount, setAmount] = useState('');
-  const [date, setDate] = useState('');
+  const [when, setWhen] = useState<When>({ date: '', time: '' });
+  const [lateNight, setLateNight] = useState(false);
   const [asking, setAsking] = useState(false);
   const today = isoDate(new Date());
 
   const lb = parseWeight(amount);
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const date = when.date;
+  const validDate = whenProblem(when) == null;
   const clash = weights.find((w) => w.date === date && w.id !== entry?.id);
   const unusual = lb != null && needsConfirm(lb);
 
   const open = () => {
     setAmount(entry ? lb1(entry.lb) : '');
-    setDate(entry?.date ?? today);
+    const start = defaultWhen(null);
+    setWhen(entry ? { date: entry.date, time: hhmmOf(entry.time) } : { date: start.date, time: start.time });
+    setLateNight(!entry && start.lateNight);
     setAsking(false);
     sheet.show();
   };
@@ -263,15 +270,15 @@ function WeightSheetButton(props: {
     sheet.close();
     if (entry) {
       const before = { ...entry };
-      await updateWeight(db, entry.id!, date, lb);
+      await updateWeight(db, entry.id!, date, lb, new Date(), when.time);
       const replaced = clash ? { ...clash } : null;
       toast(`Saved ${lb1(lb)} lb (${dayLabel(date, today)})`, async () => {
-        await updateWeight(db, entry.id!, before.date, before.lb); // frees the date it moved to…
+        await updateWeight(db, entry.id!, before.date, before.lb, new Date(), hhmmOf(before.time)); // frees the date it moved to…
         if (replaced) await restoreWeight(db, replaced); // …so the weigh-in it replaced can come back
       });
     } else {
       const replaced = clash ? { ...clash } : null;
-      const id = await saveWeight(db, date, lb);
+      const id = await saveWeight(db, date, lb, new Date(), when.time);
       toast(`${replaced ? 'Replaced with' : 'Added'} ${lb1(lb)} lb (${dayLabel(date, today)})`, async () => {
         await deleteWeight(db, id);
         if (replaced) await restoreWeight(db, replaced);
@@ -317,19 +324,14 @@ function WeightSheetButton(props: {
               <span className="amount-unit">lb</span>
             </label>
             <p className="muted small-text">{HINT}</p>
-            <label className="field inline-field">
-              <span className="label">Date</span>
-              <input
-                className="text"
-                type="date"
-                value={date}
-                max={today}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                  setAsking(false);
-                }}
-              />
-            </label>
+            <WhenField
+              value={when}
+              lateNight={lateNight}
+              onChange={(w) => {
+                setWhen(w);
+                setAsking(false);
+              }}
+            />
             {asking && (
               <div className="confirm-box">
                 {unusual && <p>{lb1(lb!)} lb is outside 80–500 lb. Is that right?</p>}
