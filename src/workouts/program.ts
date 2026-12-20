@@ -437,6 +437,29 @@ export function sessionItems(day: DayPlan): SessionItem[] {
   });
 }
 
+export interface DayPreview {
+  /** The week shown (and stored on a session started from it). */
+  week: number;
+  /** The plan's week used (after the last week, the last week repeats). */
+  planWeek: number;
+  /** null = nothing planned that weekday (rest day). */
+  day: DayPlan | null;
+  /** Exactly the items Start would put in the session. */
+  items: SessionItem[];
+}
+
+/**
+ * The day for a weekday in a program week (default: the week `today` falls in; before the start
+ * date, week 1). Shared by the read-only preview and Start, so the preview is what Start creates.
+ */
+export function dayPreview(rows: PlanRow[], startDate: string, today: string, weekday: number, week?: number): DayPreview {
+  const pw = programWeek(rows, startDate, today);
+  const w = week != null && week >= 1 ? Math.floor(week) : pw.week;
+  const planWeek = Math.min(w, pw.lastWeek);
+  const day = dayPlan(rows, planWeek, weekday);
+  return { week: w, planWeek, day, items: day ? sessionItems(day) : [] };
+}
+
 /** Items in order; exercises with the same pair letter are one group (placed where the first one is). */
 export function groupItems(items: SessionItem[]): { pair: string; items: SessionItem[] }[] {
   const groups: { pair: string; items: SessionItem[] }[] = [];

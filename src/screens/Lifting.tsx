@@ -11,6 +11,7 @@ import { ChevronRight } from '../ui/icons';
 import {
   bestSet,
   dayPlan,
+  dayPreview,
   daysOfWeek,
   dayTitle,
   groupItems,
@@ -67,9 +68,6 @@ const sessionVolume = (sets: WorkoutSet[]) => sets.filter((s) => s.done).reduce(
 export function TodaysWorkoutCard() {
   const data = useLifting(db);
   const today = isoDate(new Date());
-  const [picked, setPicked] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   if (!data) return null;
   const p = data.program;
   const doneToday = data.sessions.filter((s) => s.status === 'done' && s.date === today);
@@ -116,18 +114,20 @@ export function TodaysWorkoutCard() {
       </section>
     );
   const pw = programWeek(p.rows, p.startDate, today);
-  const weekday = picked ?? weekdayOf(today);
+  const weekday = weekdayOf(today);
   const day = dayPlan(p.rows, pw.planWeek, weekday);
   const days = daysOfWeek(p.rows, pw.planWeek);
   const exercises = day?.rows.filter((r) => r.kind === 'exercise') ?? [];
   const others = day?.rows.filter((r) => r.kind !== 'exercise') ?? [];
   return (
     <section className="card">
-      <h2 className="card-title">{picked == null ? "Today's workout" : `${WEEKDAY_SHORT[weekday]}'s workout`}</h2>
+      <h2 className="card-title">Today's workout</h2>
       {pw.beforeStart && <p className="small-text lift-note">Starts {startText(p.startDate)} · you can try any day now</p>}
       {day ? (
         <>
-          <p className="lift-day">{dayTitle(day.dayName, pw.week, day.phase)}</p>
+          <button className="lift-day lift-day-link" onClick={() => navigate({ name: 'dayPreview', weekday })}>
+            {dayTitle(day.dayName, pw.week, day.phase)} <ChevronRight />
+          </button>
           <p className="small-text muted clamp-2">
             {exercises.map((r) => r.name).join(' · ')}
             {others.length > 0 && ` · ${others.map((r) => `${r.name} ${r.minutes} min`).join(' · ')}`}
@@ -138,36 +138,18 @@ export function TodaysWorkoutCard() {
               {n}
             </p>
           ))}
-          {doneToday.length > 0 && picked == null && <p className="small-text good-text">Done today ✓ {doneToday.map((s) => s.dayName).join(', ')}</p>}
-          <button
-            className="button primary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                const id = await startSession(db, p, weekday);
-                navigate({ name: 'session', id: String(id) });
-              } catch (err) {
-                setError(err instanceof Error ? err.message : String(err));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Start
-          </button>
+          {doneToday.length > 0 && <p className="small-text good-text">Done today ✓ {doneToday.map((s) => s.dayName).join(', ')}</p>}
+          <StartButton programId={p.id!} weekday={weekday} />
         </>
       ) : (
         <p className="lift-day">Rest day · Week {pw.week}</p>
       )}
-      {error && <p className="error small-text">{error}</p>}
       {days.length > 0 && (
         <>
-          <p className="label">Do another day instead</p>
+          <p className="label">Preview or do another day</p>
           <div className="chips">
             {days.map((d) => (
-              <button key={d.weekday} className={`chip${weekday === d.weekday ? ' on' : ''}`} onClick={() => setPicked(d.weekday === weekdayOf(today) ? null : d.weekday)}>
+              <button key={d.weekday} className={`chip${weekday === d.weekday ? ' on' : ''}`} onClick={() => navigate({ name: 'dayPreview', weekday: d.weekday })}>
                 {WEEKDAY_SHORT[d.weekday]} · {d.dayName}
               </button>
             ))}
@@ -176,6 +158,140 @@ export function TodaysWorkoutCard() {
       )}
       {footer}
     </section>
+  );
+}
+
+/** Start a program day (its week: the current one unless given) and open the log. */
+function StartButton({ programId, weekday, week, label = 'Start' }: { programId: number; weekday: number; week?: number; label?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        className="button primary"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            const program = await db.programs.get(programId);
+            if (!program) throw new Error('That program is gone.');
+            const id = await startSession(db, program, weekday, new Date(), week);
+            navigate({ name: 'session', id: String(id) });
+          } catch (err) {
+            setError(err instanceof Error ? err.message : String(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {label}
+      </button>
+      {error && <p className="error small-text">{error}</p>}
+    </>
+  );
+}
+
+// ---- read-only day preview
+
+/** A program day for a week, as Start would create it. Opening it never creates or changes a session. */
+export function DayPreviewScreen({ weekday, week }: { weekday: number; week?: number }) {
+  const data = useLifting(db);
+  const today = isoDate(new Date());
+  if (!data) return <main><BackBar title="Workout day" /></main>;
+  const p = data.program;
+  if (!p)
+    return (
+      <main>
+        <BackBar title="Workout day" />
+        <p className="muted">No active program.</p>
+      </main>
+    );
+  const current = programWeek(p.rows, p.startDate, today);
+  const pv = dayPreview(p.rows, p.startDate, today, weekday, week);
+  const day = pv.day;
+  const isCurrentWeek = pv.week === current.week;
+  const groups = groupItems(pv.items);
+  return (
+    <main className="lift-page">
+      <BackBar title={day ? day.dayName : `${WEEKDAY_SHORT[weekday]} · Week ${pv.week}`} />
+      {day ? (
+        <>
+          <p className="small-text muted">
+            {WEEKDAY_SHORT[weekday]} · {dayTitle('', pv.week, day.phase)}
+            {pv.planWeek !== pv.week && ` (repeats week ${pv.planWeek})`}
+            {isCurrentWeek ? ' · this week' : ''}
+          </p>
+          {day.settings.easy && <p className="small-text lift-note">Easy: half the sets, about 10% lighter</p>}
+          {day.settings.notes.map((n, i) => (
+            <p className="small-text lift-note" key={i}>
+              {n}
+            </p>
+          ))}
+          {groups.map((g) =>
+            g.pair && g.items.length > 1 ? (
+              <section className="card lift-pair" key={g.pair}>
+                <p className="label">Pair {g.pair} · alternate sets</p>
+                {g.items.map((i) => (
+                  <PreviewItem key={i.id} item={i} />
+                ))}
+              </section>
+            ) : (
+              <section className="card" key={g.items[0].id}>
+                <PreviewItem item={g.items[0]} />
+              </section>
+            ),
+          )}
+          {data.active ? (
+            <>
+              <p className="small-text muted">A workout is in progress. Finish it before starting another.</p>
+              <button className="button secondary" onClick={() => navigate({ name: 'session', id: String(data.active!.id) })}>
+                Resume workout
+              </button>
+            </>
+          ) : (
+            <>
+              {!isCurrentWeek && <p className="small-text muted">You're in week {current.week}. Starting this logs it as week {pv.week}.</p>}
+              <StartButton programId={p.id!} weekday={weekday} week={pv.week} label={isCurrentWeek ? 'Start' : `Start week ${pv.week}`} />
+            </>
+          )}
+        </>
+      ) : (
+        <p className="muted">Nothing planned on {WEEKDAY_SHORT[weekday]} in week {pv.week}.</p>
+      )}
+    </main>
+  );
+}
+
+function PreviewItem({ item }: { item: SessionItem }) {
+  if (item.kind !== 'exercise')
+    return (
+      <div className="lift-item">
+        <div className="lift-head">
+          <strong>{item.name}</strong>
+          <span className="muted">· {item.minutes} min</span>
+          {item.optional && <span className="tag">optional</span>}
+        </div>
+        {item.notes && <p className="small-text muted lift-cue">{item.notes}</p>}
+      </div>
+    );
+  return (
+    <div className="lift-item">
+      <div className="lift-head">
+        <button className="lift-name" onClick={() => navigate({ name: 'exercise', id: item.name })}>
+          {item.name}
+        </button>
+        {item.optional && <span className="tag">optional</span>}
+      </div>
+      <p className="small-text lift-target">{targetText(item)}</p>
+      {item.notes && <p className="small-text muted lift-cue">{item.notes}</p>}
+      {item.swapName && (
+        <p className="small-text faint">
+          Swap: {item.swapName}
+          {item.swapReason && ` (${item.swapReason})`}
+        </p>
+      )}
+    </div>
   );
 }
 

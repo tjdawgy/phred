@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -25,7 +25,7 @@ sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weig
 `#/supplements/item/new`, `#/supplements/item/<id>`, `#/food/add/lunch`, `#/food/entry/<id>`,
 `#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/food/drink/<id>/link`, `#/health/labs`, `#/health/labs/marker/<id>`,
 `#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`,
-`#/training/program`, `#/training/program/import`, `#/training/session/<id>`, `#/training/sessions`, `#/training/exercise/<name>`). Any route may
+`#/training/program`, `#/training/program/import`, `#/training/day/<mon…sun>[/week/<n>]`, `#/training/session/<id>`, `#/training/sessions`, `#/training/exercise/<name>`). Any route may
 end in `/on/YYYY-MM-DD` (D70): the Food tab's day (`#/food/on/2026-12-18`, `#/food/add/lunch/on/2026-12-18`). Old routes (`#/`, `#/water`,
 `#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
 Screens:
@@ -120,7 +120,8 @@ Screens:
 - **Training** (tab): first the "Today's workout" card (D76; see "Training program and lifting log"): no program →
   "Import program"; a workout in progress → "Resume"; else the program's day for today's weekday ("Leg Day 1 · Week 3 ·
   Phase 1", its exercises, easy-day and week notes; "Starts Mon Jan 4 · you can try any day now" before the start date;
-  "Rest day · Week 3" when nothing is planned), Start, "Do another day instead" chips (each day of this week), and
+  "Rest day · Week 3" when nothing is planned; the day name → its preview), Start, "Preview or do another day" chips (each
+  day of this week → its preview, D79), and
   "This week: N lb lifted" (Mon–Sun) with Sessions / Program links. Then Activity, Training load (COROS EvoLab: short-term, long-term, ratio, COROS's
   word, "As of" when not today; 28-day lines of short- and long-term; "Recovery 97% · Fresh · full in 8h
   (COROS estimate, trend only)" from the latest recovery snapshot; hidden until either exists), Weekly (this week's count and minutes; uPlot bars of minutes
@@ -136,7 +137,15 @@ Screens:
   Note. Cardio and stretch: a checkbox with minutes and notes. "+ Add an exercise" (name with suggestions, load, count,
   per side; 3 sets), Finish workout (in progress) or the Started / Finished When rows (D70, Save times, Undo) for a
   finished one; Delete workout (in-page confirm, Undo).
-- **Program** (`#/training/program`): name, start date (Save), "Week 3 of 12 · …", this week's days, "Import a new plan",
+- **Workout day** (`#/training/day/<weekday>[/week/<n>]`, D79): read-only preview of a program day for a week (no week =
+  the current one; before the start date week 1): day name, "Mon · Week 8 · Phase 2 · this week", easy and week notes, every
+  item in order (pairs in one card): name (→ history), optional tag, target ("2 × 5–7 · 2 reps left · about 10% lighter",
+  per side, steps/sec), cue, "Swap: …"; cardio/stretch with minutes. Start at the bottom ("Start week 8" + "You're in week 3.
+  Starting this logs it as week 8." for another week); a workout in progress → "Resume workout" instead. Opening it never
+  creates or changes a session.
+- **Program** (`#/training/program`): name, start date (Save), "Week 3 of 12 · …", a ‹ Week N › switcher (starts on the
+  current week, week 1 before the start date; 1…last week; phase and "easy week" under it) and that week's days (→ Workout
+  day for that week; "easy" tag), "Import a new plan",
   Retire program (confirm, Undo), Retired programs (Make active). **Import program** (`#/training/program/import`):
   paste → preview (rows, weeks, days, exercises, phases; problems row by row with every reason; Import disabled until
   none) → Replace "<name>" plan / New program, name, start date → import.
@@ -385,10 +394,12 @@ Screens:
 - `src/workouts/program.ts` (D73, D76, D77) – pure: the program CSV parser (`parseProgramCsv`, row-by-row reasons),
   week → phase → day (`weekNumber`, `programWeek`, `daysOfWeek`, `weekSettings`, `dayPlan`), session items
   (`sessionItems`, easy halving, `groupItems`, `targetText`), `setsText` / `lastText`, `weightHint`, `setVolume`, `bestSet`,
-  `weekRange`. `src/workouts/store.ts` – Dexie: import / replace / retire / activate programs, start a session (blank
+  `weekRange`, `dayPreview` (D79: the day + session items for a weekday and week, shared by the preview and Start).
+  `src/workouts/store.ts` – Dexie: import / replace / retire / activate programs, start a session (blank
   set rows, weights from last time), set and item edits (each written at once), swap, add/remove sets and extra
   exercises, finish, move, delete / restore, `lastSetsFor`, `exerciseHistory`, `weekVolume`, `useLifting`.
-  `src/screens/Lifting.tsx` (Training card, log, sessions, exercise history), `ProgramScreens.tsx` (Program, Import).
+  `src/screens/Lifting.tsx` (Training card, day preview, log, sessions, exercise history), `ProgramScreens.tsx` (Program
+  with the week switcher, Import).
   Tested in `workouts.test.ts`.
 - `src/screens/Weight.tsx` – Today's Weight tile, Health's Weight card, the Weight screen, the
   add/edit sheet, the weight sparkline (trend line + scale dots).
@@ -851,6 +862,9 @@ The decisions are D73, D76, D77 and D78 (see Decisions). Details:
   week the last week repeats. The weekday picks the day; the day's rows give its name and phase. Week rows: those for
   every day first, then ones naming this weekday; they set the default reps left (rep sets only; a row's own reps_left
   always wins), easy and notes. Easy = sets ÷ 2 rounded up, "about 10% lighter" on the target, no weight hint.
+- Preview (D79): `dayPreview(rows, startDate, today, weekday, week?)` → {week, planWeek, day, items}; `startSession(db,
+  program, weekday, now, week?)` uses it, so the preview is exactly what Start creates. A session started from another week's
+  preview stores that week.
 - Session (`workoutSessions`): startedAt = the Start tap, endedAt = the Finish tap (kept for COROS linking in v1b),
   date = startedAt's local day; items = the plan snapshot + skipped / note / done / swapped / extra. Sets
   (`workoutSets`): created blank at Start (one per set), every keystroke / ✓ / chip saved at once; only ✓ (`done`) sets
@@ -1447,6 +1461,10 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D76 Live lifting log: Training's "Today's workout" card (any other day can be picked; before the start date it says "Starts …" but any day can be tried), one screen with every exercise in order and pairs together, target, cue and "Last:"; weight prefilled from last time, reps typed (target as placeholder), optional reps-left chips, ✓ per set; missed reps are never an error. Add/remove set, skip, swap (logged under the swap's own name and history), extra exercises, a note per exercise, cardio/stretch checkboxes. Every change is saved at once and a workout in progress reopens at launch. Start and Finish taps are stored (for COROS linking in v1b). Past sessions can be opened, edited (D70 picker) or deleted with Undo. No rest timer.
 - D77 Progression and volume: "Try +step lb" when every set last time hit the top of the rep range (tap applies it). Exercise history (date, each set, best set). Lb lifted = weight × reps, × 2 for dumbbells, × 2 per side; bodyweight counts only added weight; bands 0 (timed sets 0). Training shows this week's (Mon–Sun) lb lifted; month/year totals wait for Insights.
 - D78 Workouts data: programs, sessions and sets are new tables with a source (D16), in every backup (older backups still restore), with sessions.csv and sets.csv. COROS still records time and heart rate; linking COROS workouts and manual workouts come in v1b, tests in v1c.
+- D79 Workout day preview: tapping a day (Training's day chips or the card's day name; the Program page's week switcher and
+  its days, any week) opens a read-only preview for that program week: everything Start would create (pairs, sets × range,
+  per side, reps left, cue, swap, optional, cardio/stretch minutes; easy weeks halved). Start at the bottom starts that day
+  (for another week: logged as that week); Back leaves without a session. Previewing never creates or changes a session.
 - D75 Night check-in "Grateful for…": an optional multi-line text box after the 1–5 scales and before the note (tags sit between them, as before), skippable and editable like the rest. Shown as a one-line preview on night check-ins in the Check-ins list and in full when opened. In backups and checkins.csv (`grateful` column); no schema bump (older backups restore without it). No reminders or prompts.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
