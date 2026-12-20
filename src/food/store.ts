@@ -5,6 +5,8 @@ import type { CaffeineEntry, Food, FoodLog, HealthDB, Meal, Nutrients, Portion, 
 import { SUPPLEMENTS_EVENT } from '../supplements/store';
 import { GOALS_EVENT, loadGoals, type Goals } from '../goals';
 import { dayOf } from '../logging/day';
+import { viewDay } from '../logging/when';
+import { addDays } from '../weight/weight';
 import { isoDate, isoWithOffset } from '../util/time';
 import { entryValues } from './food';
 import type { FoodData } from './usda';
@@ -328,36 +330,39 @@ export async function usedFoodIds(db: HealthDB): Promise<Set<number>> {
 // ---- loading
 export interface FoodScreenData {
   today: string;
+  /** The day shown and added to (D70): today, or a past day picked on the Food tab. */
+  day: string;
   foods: Food[];
-  /** Today's and yesterday's logs (yesterday for the overnight fast). */
+  /** The day's logs and the day before's (for the overnight fast). */
   logs: FoodLog[];
   goals: Goals;
   usdaKey: string;
-  /** Today's supplement logs and every item (for supplements in totals). */
+  /** The day's supplement logs and every item (for supplements in totals). */
   supplementLogs: SupplementLog[];
   supplementItems: SupplementItem[];
   approvals: ProviderApproval[];
   includeSupplements: boolean;
 }
 
-export async function loadFood(db: HealthDB, now = new Date()): Promise<FoodScreenData> {
+export async function loadFood(db: HealthDB, now = new Date(), day?: string): Promise<FoodScreenData> {
   const today = isoDate(now);
-  const yesterday = isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const shown = viewDay(day, now);
+  const before = addDays(shown, -1);
   const [foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements] = await Promise.all([
     db.foods.toArray(),
-    db.foodLogs.where('date').between(yesterday, today, true, true).toArray(),
+    db.foodLogs.where('date').between(before, shown, true, true).toArray(),
     loadGoals(db),
     getUsdaKey(db),
-    db.supplementLogs.where('date').equals(today).toArray(),
+    db.supplementLogs.where('date').equals(shown).toArray(),
     db.supplementItems.toArray(),
     db.providerApprovals.toArray(),
     getIncludeSupplements(db),
   ]);
-  return { today, foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements };
+  return { today, day: shown, foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements };
 }
 
-/** Food data, reloaded when foods, logs or goals change. */
-export function useFood(db: HealthDB, version = 0): FoodScreenData | null {
+/** Food data, reloaded when foods, logs or goals change. `day`: the day shown (D70; default today). */
+export function useFood(db: HealthDB, version = 0, day?: string): FoodScreenData | null {
   const [data, setData] = useState<FoodScreenData | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -370,10 +375,10 @@ export function useFood(db: HealthDB, version = 0): FoodScreenData | null {
   }, []);
   useEffect(() => {
     let live = true;
-    loadFood(db).then((d) => live && setData(d));
+    loadFood(db, new Date(), day).then((d) => live && setData(d));
     return () => {
       live = false;
     };
-  }, [db, version, tick]);
+  }, [db, version, tick, day]);
   return data;
 }

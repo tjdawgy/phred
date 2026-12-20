@@ -11,6 +11,9 @@
 // Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
 // their home tab (see HOME_TAB) and the address is rewritten.
 // Each screen change is a real history entry (pushState), so back works.
+// The Food tab can show another day (D70): any route may end in /on/YYYY-MM-DD
+// (#/food/on/2026-12-18, #/food/add/lunch/on/2026-12-18); sub-pages opened in
+// the same tab keep that day, other tabs start on today.
 import { useEffect, useState } from 'react';
 import type { Meal } from './db';
 
@@ -53,6 +56,8 @@ export type Page =
 export interface Route {
   tab: Tab;
   page?: Page;
+  /** The day shown (YYYY-MM-DD, D70); none = today. Screens clamp it (no future days). */
+  day?: string;
 }
 
 /** Where a sub-page lives when the URL doesn't say (old links). */
@@ -144,7 +149,13 @@ function parsePage(path: string): Page | null {
 
 /** Any hash → a route. Unknown → Today. */
 export function parseHash(hash: string): Route {
-  const path = hash.replace(/^#\/?/, '').replace(/\/$/, '');
+  const raw = hash.replace(/^#\/?/, '').replace(/\/$/, '');
+  const on = raw.match(/^(.*?)\/?on\/(\d{4}-\d{2}-\d{2})$/);
+  const r = parseRoute(on ? on[1] : raw);
+  return on ? { ...r, day: on[2] } : r;
+}
+
+function parseRoute(path: string): Route {
   const [first, ...rest] = path.split('/');
   if (isTab(first)) {
     if (rest.length === 0) return { tab: first };
@@ -175,7 +186,8 @@ function pagePath(p: Page): string {
 }
 
 export function hrefFor(r: Route): string {
-  return r.page ? `#/${r.tab}/${pagePath(r.page)}` : `#/${r.tab}`;
+  const on = r.day ? `/on/${r.day}` : '';
+  return r.page ? `#/${r.tab}/${pagePath(r.page)}${on}` : `#/${r.tab}${on}`;
 }
 
 export function titleOf(r: Route): string {
@@ -195,12 +207,22 @@ function push(r: Route) {
 
 /** Open a sub-page in the current tab (or the given one). Adds a history entry. */
 export function navigate(page: Page, tab: Tab = currentRoute().tab) {
-  push({ tab, page });
+  const r = currentRoute();
+  push({ tab, page, ...(tab === r.tab && r.day ? { day: r.day } : {}) });
 }
 
 /** Show another sub-page in place of this one (no new history entry), e.g. a saved "new" form. */
 export function replacePage(page: Page) {
-  history.replaceState(history.state, '', hrefFor({ tab: currentRoute().tab, page }));
+  const r = currentRoute();
+  history.replaceState(history.state, '', hrefFor({ tab: r.tab, page, ...(r.day ? { day: r.day } : {}) }));
+  fire();
+}
+
+/** Show another day on this screen (D70; null = today). Replaces the address, so Back still leaves the screen. */
+export function setDay(day: string | null) {
+  const r = currentRoute();
+  const next: Route = { tab: r.tab, ...(r.page ? { page: r.page } : {}), ...(day ? { day } : {}) };
+  history.replaceState(history.state, '', hrefFor(next));
   fire();
 }
 
@@ -220,7 +242,7 @@ export function tapTab(tab: Tab): 'switch' | 'top' | 'scroll' {
     return 'switch';
   }
   if (r.page) {
-    goTab(tab);
+    push({ tab, ...(r.day ? { day: r.day } : {}) }); // the tab's top page, same day
     return 'top';
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -231,7 +253,8 @@ export function tapTab(tab: Tab): 'switch' | 'top' | 'scroll' {
 export function goBack() {
   if (history.state?.phred) history.back();
   else {
-    history.replaceState(null, '', hrefFor({ tab: currentRoute().tab }));
+    const r = currentRoute();
+    history.replaceState(null, '', hrefFor({ tab: r.tab, ...(r.day ? { day: r.day } : {}) }));
     fire();
   }
 }

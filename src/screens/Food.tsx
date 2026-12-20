@@ -29,7 +29,10 @@ import { approveUpperLimit, removeApproval, restoreApproval, setIncludeSupplemen
 import { formatAmount } from '../supplements/ingredients';
 import { shortDate } from '../supplements/supplements';
 import { clock12 } from '../logging/day';
-import { goTab, navigate } from '../router';
+import { goTab, navigate, setDay } from '../router';
+import { dayText, viewDay } from '../logging/when';
+import { isoDate } from '../util/time';
+import { DateControl } from './DateControl';
 import { ChevronRight } from '../ui/icons';
 import { useToast } from '../ui/Toast';
 import { useMinute } from './FoodParts';
@@ -39,18 +42,27 @@ const g = (v: number | undefined) => fmtNutrient(v ?? 0, 'g');
 const fmtKey = (v: number | null | undefined, key: string) => fmtNutrient(v, (unitOf(key) ?? 'g') as FoodUnit);
 const shortName = (key: string) => (foodNutrient(key)?.name ?? key).toLowerCase();
 
-/** Today's food + supplement nutrition (the totals every card uses). */
+/** The shown day's food + supplement nutrition (the totals every card uses). */
 export function nutritionOf(data: FoodScreenData): DayNutrition {
-  return dayNutrition(data.logs, data.supplementLogs, data.supplementItems, data.today, { includeSupplements: data.includeSupplements, approvals: data.approvals });
+  return dayNutrition(data.logs, data.supplementLogs, data.supplementItems, data.day, { includeSupplements: data.includeSupplements, approvals: data.approvals });
 }
 
-export function Food({ s }: { s: SyncController }) {
-  const data = useFood(db, s.version);
+/** The Food tab, on today or a past day (`day`, from the address: D70). */
+export function Food({ s, day: routeDay }: { s: SyncController; day?: string }) {
   useMinute();
+  const today = isoDate(new Date());
+  const day = viewDay(routeDay);
+  const data = useFood(db, s.version, day);
   return (
-    <main className="tab-page">
+    <main className="tab-page food-day">
       <h1>Food</h1>
-      {data && <FoodToday data={data} version={s.version} />}
+      <DateControl date={day} today={today} onChange={(d) => setDay(d >= today ? null : d)} />
+      {day !== today && (
+        <button className="text-link back-today" onClick={() => setDay(null)}>
+          Back to today
+        </button>
+      )}
+      {data && data.day === day && <FoodToday data={data} version={s.version} />}
       <section className="card small">
         <button className="workout" onClick={() => navigate({ name: 'library' })}>
           <span className="row-text">
@@ -68,12 +80,12 @@ export function Food({ s }: { s: SyncController }) {
 
 function FoodToday({ data, version }: { data: FoodScreenData; version: number }) {
   const nutrition = nutritionOf(data);
-  const day = foodDay(data.today, data.logs, data.goals, nutrition.totals);
+  const day = foodDay(data.day, data.logs, data.goals, nutrition.totals);
   return (
     <>
       <TotalsCard day={day} data={data} nutrition={nutrition} />
       <div className="food-cards">
-        <LogCards version={version} />
+        <LogCards version={version} day={data.day} />
       </div>
       {MEALS.map((m) => (
         <MealSection key={m} meal={m} day={day} data={data} />
@@ -85,13 +97,13 @@ function FoodToday({ data, version }: { data: FoodScreenData; version: number })
 function TotalsCard({ day, data, nutrition }: { day: FoodDay; data: FoodScreenData; nutrition: DayNutrition }) {
   const [open, setOpen] = useState(false);
   const t = nutrition.totals;
-  const w = windowOn(data.goals, data.today);
+  const w = windowOn(data.goals, data.day);
   const supp = nutrition.supplements;
   const suppText = supplementLine(supp.nutrients, (v, key) => fmtKey(v, key));
   const above = nutrition.aboveUpper.length;
   return (
     <section className="card food-totals">
-      <h2 className="card-title">Today</h2>
+      <h2 className="card-title">{dayText(data.day, data.today)}</h2>
       <div className="log-value big">
         {fmtNutrient(t.energy_kcal ?? 0, 'kcal')} <span className="unit">kcal</span>
       </div>
@@ -163,7 +175,7 @@ function NutrientPanel({ data, nutrition }: { data: FoodScreenData; nutrition: D
           <span>Include supplements</span>
         </label>
       )}
-      {nutrition.rows.length === 0 && <p className="muted small-text">Nothing logged yet today.</p>}
+      {nutrition.rows.length === 0 && <p className="muted small-text">Nothing logged yet.</p>}
       {rowsBySection(nutrition.rows).map(({ section, rows }) => (
         <div key={section}>
           <h3 className="panel-section">{section}</h3>
@@ -193,7 +205,7 @@ function NutrientPanel({ data, nutrition }: { data: FoodScreenData; nutrition: D
       {supp.notConverted.length > 0 && (
         <>
           <h3 className="panel-section">Not converted</h3>
-          <p className="muted small-text">Taken today but not added to the totals: the unit can't be converted exactly.</p>
+          <p className="muted small-text">Taken but not added to the totals: the unit can't be converted exactly.</p>
           <ul className="parts nutrient-rows">
             {supp.notConverted.map((n) => (
               <li key={`${n.key ?? n.name}|${n.unit}`} className="list-row">
@@ -244,7 +256,7 @@ function NutrientRow({ r, today, open, onToggle }: { r: PanelRow; today: string;
             <>
               <p>
                 Adult upper limit: {fmtNutrient(r.upper.limit.amount, unit)} {unit} a day
-                {r.upper.limit.supplementsOnly ? ', from supplements only' : ''}. Counted today: {fmtNutrient(r.upper.counted, unit)} {unit}.
+                {r.upper.limit.supplementsOnly ? ', from supplements only' : ''}. Counted this day: {fmtNutrient(r.upper.counted, unit)} {unit}.
               </p>
               {r.upper.limit.note && <p className="muted">{r.upper.limit.note}</p>}
               <label className="toggle">
@@ -276,17 +288,24 @@ function NutrientRow({ r, today, open, onToggle }: { r: PanelRow; today: string;
 /** "Window 10:30–6:30 · open, 3h 12m left" and the overnight fast. */
 function WindowLine({ data, start, end }: { data: FoodScreenData; start: string; end: string }) {
   const now = new Date();
+  const isToday = data.day === data.today;
   const st = windowStatus({ start, end }, now);
   const state = st.state === 'open' ? `open, ${durationText(st.minutes)} left` : st.state === 'before' ? `opens in ${durationText(st.minutes)}` : 'closed';
-  const fast = overnightFast(data.logs, data.today, now);
+  const fast = overnightFast(data.logs, data.day, now);
   return (
     <div className="window-line">
       <div>
-        Window {windowRangeText({ start, end })} · <span style={{ color: st.state === 'open' ? 'var(--c-good)' : undefined }}>{state}</span>
+        Window {windowRangeText({ start, end })}
+        {isToday && (
+          <>
+            {' · '}
+            <span style={{ color: st.state === 'open' ? 'var(--c-good)' : undefined }}>{state}</span>
+          </>
+        )}
       </div>
       {fast && (
         <div className="muted small-text">
-          {fast.ongoing ? `Fasting ${durationText(fast.minutes)} so far` : `Last night's fast ${durationText(fast.minutes)}`}
+          {fast.ongoing ? `Fasting ${durationText(fast.minutes)} so far` : `${isToday ? "Last night's" : 'Overnight'} fast ${durationText(fast.minutes)}`}
         </div>
       )}
     </div>
@@ -363,7 +382,7 @@ export function FoodTile({ version }: { version: number }) {
   const data = useFood(db, version);
   if (!data) return null;
   const nutrition = nutritionOf(data);
-  const day = foodDay(data.today, data.logs, data.goals, nutrition.totals);
+  const day = foodDay(data.day, data.logs, data.goals, nutrition.totals);
   const empty = MEALS.every((m) => day.meals[m].logs.length === 0);
   const shown = day.dayGoals.slice(0, 2);
   const line = shown.length

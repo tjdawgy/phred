@@ -17,14 +17,15 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
 `#/food/water`, `#/today/settings`, `#/food/goals`, `#/supplements/items`,
 `#/supplements/item/new`, `#/supplements/item/<id>`, `#/food/add/lunch`, `#/food/entry/<id>`,
 `#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/food/drink/<id>/link`, `#/health/labs`, `#/health/labs/marker/<id>`,
-`#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`). Old routes (`#/`, `#/water`,
+`#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`). Any route may
+end in `/on/YYYY-MM-DD` (D70): the Food tab's day (`#/food/on/2026-12-18`, `#/food/add/lunch/on/2026-12-18`). Old routes (`#/`, `#/water`,
 `#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
 Screens:
 - **Today** (tab, `#/today`): greeting + date, gear → Settings, "Synced 5m ago",
@@ -40,7 +41,8 @@ Screens:
   sport · start · duration, up to 3, each → its detail; else "N days since" + "Last: Walk ·
   Yesterday" (calendar days, yesterday = 1) → that workout; none synced: "No workouts yet").
   Each tile opens its tab. No sparklines or long lists.
-- **Food** (tab): the Today totals card (calories, protein · fat · carbs, a bar per per-day
+- **Food** (tab): a ‹ date › day switcher (D70; "Today" / "Yesterday" / "Fri, Dec 18", no future days, "Back to
+  today" when not on today; everything below shows that day and its "+ Add"s add to it), the totals card (titled with the day) (calories, protein · fat · carbs, a bar per per-day
   food goal (D58), the "Supplements · 20 kcal · 2 g fat" line when doses were taken, an amber
   "N nutrients above upper limit" link, "All nutrients" (D59: Include supplements toggle, then
   Macros / Vitamins / Minerals / Other rows with total, unit, %DV, "food x / supplements y",
@@ -49,6 +51,11 @@ Screens:
   "closed" and last night's fast), then the full Water and Caffeine cards, then
   Breakfast / Lunch / Dinner / Snack sections (entries, each per-meal goal "32 / 50 g carbs"
   amber when over a max, "+ Add"; entries outside the window get an amber "outside window" tag), then "Food library".
+- **Date + time (D70)**: every add/edit sheet (water, caffeine incl. linked drinks, Add food's amount step, food
+  entry, Quick estimate, weigh-in, a supplement dose's "Edit time") has a compact "When  Yesterday · 11:59 PM  Change"
+  row (`WhenField`); tapped: "Today" / "Yesterday" chips, a date picker (max today) and the time; future dates/times
+  refused ("That's in the future." / "That's later than now."). New entries default to the day shown at the current
+  time; 00:00–04:00 → yesterday 23:59 with "Logging for yesterday · change". Toasts name another day ("· Yesterday").
 - **Add food** (`#/food/add[/<meal>]`): one search box. Empty: Recent (logged or just
   created) and Most used. Typing: Your foods first, then USDA "Whole foods" (Foundation,
   SR Legacy) and "Branded" (debounced). No key / offline / USDA error: your foods only,
@@ -123,7 +130,7 @@ Screens:
   the last 14 days (Morning and Night per date; tap to edit, or "Add").
 - **Check-in** (`#/checkin/morning` or `#/checkin/night`, optional `/YYYY-MM-DD`;
   no date = the current one): items, tags, note, Save.
-- **Water** (`#/water`) and **Caffeine** (`#/caffeine`): today's total with
+- **Water** (`#/water`) and **Caffeine** (`#/caffeine`) (the Food tab's day, D70): that day's total with
   "+ Add" and an "Edit goal" link, today's entries (tap to edit amount/time
   or delete), last 14 days as bars (total vs goal); Caffeine also lists
   "Drinks you've used" (rename, change default mg, fl oz, "Counts toward water", Nutrition
@@ -214,7 +221,8 @@ Screens:
 - `src/App.tsx` – picks the screen for the current route, renders the tab bar; owns the shared sync state.
 - `src/theme.ts` – the design system tokens (see "Design system").
 - `src/router.ts` – hash routing with tabs: `navigate(page)` (sub-page in the current
-  tab), `goTab()`, `tapTab()`, `goBack()`, `backLabel()`, `launchRoute()`/`initRoute()`.
+  tab, keeps its day), `goTab()` (today), `tapTab()`, `goBack()`, `backLabel()`, `setDay()` (D70, replaces the
+  address), `launchRoute()`/`initRoute()`.
   Tested in `router.test.ts`.
 - `src/readiness.ts` – Readiness v1 watch score + v1.1 check-in adjustment
   (tested in `readiness.test.ts` and `checkins.test.ts`).
@@ -226,6 +234,9 @@ Screens:
   `Training.tsx` (Activity, Weekly summary, workouts list + sport chips), `Health.tsx` (Sleep, Heart
   cards), `TabBar.tsx`, `Settings.tsx`, `WorkoutDetail.tsx`, `BackBar.tsx` – screens.
 - `src/today/useTodayData.ts` – loads `loadToday` data; reloads on sync, goal or check-in changes.
+- `src/logging/when.ts` (D70) – pure: `defaultWhen` (day shown, now; 00:00–04:00 → yesterday 23:59), `viewDay`
+  (clamp: no future), `whenProblem`, `whenIso`, `dayText`, `whenText`, `onDay`. `src/screens/WhenField.tsx` – the
+  date + time row; `src/screens/DateControl.tsx` – ‹ date › (Supplements, Food). Tested in `pastdays.test.ts`.
 - `src/ui/axis.ts` (D64) – pure: x-label thinning (`thinIndices`, `labelsThatFit`), `fitToData`,
   `axisDate` ("Dec 11"), `numericTicks`. Used by `Chart.tsx`. Tested in `axis.test.ts`.
 - `src/logging/drinkLink.ts` (D65) – pure: linked entry values (no caffeine), servings from mg,
@@ -484,9 +495,10 @@ The decisions are D41–D45 (see Decisions). Details:
   tapers and replacement included). "Refill or stop?" at on hand ≤ 0; a refill alert
   when days left ≤ the item's alert days.
 - Today tile: taken / total counts only due, non-as-needed doses.
-- Log time: `at` defaults to when Taken/Skip was tapped. "Edit time" (`setDoseLogTime`)
-  sets it to that clock time on the log's own date; only `at` changes (status, amount and
-  on hand stay). Undo puts the old `at` back (`restoreDoseLogAt`).
+- Log time: `at` defaults to when Taken/Skip was tapped. "Edit time" (`moveDoseLog`, D70) sets date + time:
+  only `date`/`at` change (status, amount and on hand stay); a new date re-files the log to that day's dose
+  (the old day's dose is open again / missed), refused when that day already has this dose logged. Undo:
+  `restoreMovedDoseLog`. (`setDoseLogTime` = time only, on the log's own date.)
 
 ## Ingredients (D47)
 
@@ -622,7 +634,7 @@ The decisions are D49–D52 (see Decisions). Details:
   nothing the day before → not shown. Only shown while the window is on.
 - Out of scope (Food v2/v3): barcode scanning, nutrition-label scanning, Open Food Facts,
   recipes and saved meals, favorites, plant-diversity count, olive oil and dairy tracking,
-  logging food on past days, notifications.
+  notifications. (Logging on past days came with D70.)
 
 ## Food goals, nutrient panel, upper limits, display names (D58–D61)
 
@@ -710,9 +722,9 @@ The decisions are D53–D56 (see Decisions). Details:
 
 The decisions are D38, D39 and D40 (see Decisions). Details:
 - Entry: "+ Add" (Today card and Weight screen) opens a sheet: big lb field
-  (decimal keypad, focused in the same tap), the hint text, Date (today by
-  default, changeable, not in the future). Stored rounded to one decimal; time =
-  now for today, else that date at the current clock time. If the date already
+  (decimal keypad, focused in the same tap), the hint text, When (date + time, D70; now by
+  default, 00:00–04:00 → yesterday 23:59; not in the future). Stored rounded to one decimal at the
+  picked time. If the date already
   has a weigh-in, or the value is outside 80–500 lb, an in-page box asks first
   ("Replace" / "Yes, save" or "Change"). Editing (tap an entry on the Weight
   screen) can change weight and date; moving onto a date that has one replaces
@@ -736,12 +748,12 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
 ## Water & caffeine
 
 - Every entry: source "manual", time = ISO with offset, `date` = its local day
-  (a day = local midnight to midnight; editing the time moves it to the right day).
+  (a day = local midnight to midnight; editing the date/time moves it to the right day, D70).
 - Today cards: Water "42 / 75 oz" + mint bar, "+15 oz active day" when the
   bonus applies. Caffeine "140 / 190 mg" + bar (mint, amber at ≥ 80% of the
   cap, coral above the cap), "Last 9:12 AM", "Late" tag if any caffeine is at
   or after the cutoff. Each card has ONE "+ Add" button (no preset buttons).
-  Each add/delete shows a toast with Undo for 5 seconds.
+  Each add/edit/delete shows a toast with Undo for 5 seconds.
 - Water "+ Add" sheet: big number field (inputmode decimal, focused in the
   same tap so the keypad opens), "oz", time (now, editable), Add (Return
   also adds). "Recent" chips: up to 4 most-used amounts from the last 30 days
@@ -836,6 +848,8 @@ owner asks, and update this list and its tests.
   (`DAYS_LEFT_HORIZON`), in `src/supplements/supplements.ts`.
 - Check-in hours: night before 4 AM → previous date; morning prompt 4 AM–noon;
   night prompt from 6 PM (`src/checkins/checkins.ts`).
+- Late-night logging (D70): before 4 AM new entries default to yesterday at 23:59 (`LATE_NIGHT_END_HOUR`,
+  `LATE_NIGHT_TIME` in `src/logging/when.ts`).
 - Label reader: rows from OCR lines under 70% confidence are amber (`LOW_CONFIDENCE` in
   `src/labels/parseLabel.ts`); OCR image scaling 1800–3200 px long side, contrast
   stretch at 1% (`src/labels/image.ts`).
@@ -1259,6 +1273,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D64 Time axes show at most ~5–6 readable labels, thinned, short format; the x-range fits the data present.
 - D66 Barcode scanner: in-app live camera scanner, bundled and self-hosted library (zxing-wasm; iOS Safari has no BarcodeDetector), UPC-A/UPC-E/EAN-13/EAN-8. Built reusable so Food v2 can use it. Barcodes stored on supplement items so a rescan hits the library first (works offline).
 - D67 (supplements part) Supplement barcode lookup: supplement items by barcode, then NIH DSLD (no key). Not found → the existing Scan label / Paste from label. Every result goes through the review screen before saving.
+- D70 Every add/edit sheet (food, quick estimate, water, caffeine, linked drinks, supplements, weigh-ins) has a date + time picker with a 'Yesterday' chip; no future dates. The Food tab has a ‹ date › day switcher so Food/Water/Caffeine show and add to the chosen day; Today tiles stay on today. Moving an entry re-files it to the new day; linked drink pairs move together. All per-day math uses the entry's own date. Between midnight and 4 AM, add sheets default to yesterday (same idea as D34).
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
 

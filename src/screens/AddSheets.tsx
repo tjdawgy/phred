@@ -21,8 +21,22 @@ import {
 } from '../logging/store';
 import { fmt } from '../logging/summary';
 import type { LogsData } from '../logging/useLogs';
+import { defaultWhen, onDay, whenProblem, type When } from '../logging/when';
 import { useToast } from '../ui/Toast';
-import { nowHHMM } from './logParts';
+import { WhenField } from './WhenField';
+
+/** The date + time a sheet starts with (D70): the day shown, now; late at night yesterday 23:59. */
+export function useWhen(day?: string) {
+  const start = defaultWhen(day);
+  const [when, setWhen] = useState<When>({ date: start.date, time: start.time });
+  const [lateNight, setLateNight] = useState(start.lateNight);
+  const reset = () => {
+    const d = defaultWhen(day);
+    setWhen({ date: d.date, time: d.time });
+    setLateNight(d.lateNight);
+  };
+  return { when, setWhen, lateNight, reset, ok: whenProblem(when) == null };
+}
 
 /**
  * Opens a sheet and focuses its first field in the same tap, so iOS shows the
@@ -72,20 +86,21 @@ export function AddWaterButton({ data, className = 'button primary add-button' }
   const sheet = useSheet();
   const toast = useToast();
   const [amount, setAmount] = useState('');
-  const [time, setTime] = useState(nowHHMM());
+  const w = useWhen(data.day);
   const chips = recentAmounts(data.recentWater);
-  const value = waterFromForm({ amount, time }, data.today);
+  const parsed = waterFromForm({ amount, time: w.when.time }, w.when.date);
+  const value = w.ok ? parsed : null;
 
   const open = () => {
     setAmount('');
-    setTime(nowHHMM());
+    w.reset();
     sheet.show();
   };
   const submit = async () => {
     if (!value) return;
     sheet.close();
     const id = await addWater(db, value.oz, value.time);
-    toast(`Added ${fmt(value.oz)} oz water`, () => deleteWater(db, id));
+    toast(`Added ${fmt(value.oz)} oz water${onDay(w.when.date)}`, () => deleteWater(db, id));
   };
 
   return (
@@ -135,10 +150,7 @@ export function AddWaterButton({ data, className = 'button primary add-button' }
                 ))}
               </div>
             )}
-            <label className="field inline-field">
-              <span className="label">Time</span>
-              <input className="text" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-            </label>
+            <WhenField value={w.when} onChange={w.setWhen} lateNight={w.lateNight} />
             <button type="submit" className="button primary" disabled={!value}>
               Add
             </button>
@@ -149,7 +161,7 @@ export function AddWaterButton({ data, className = 'button primary add-button' }
   );
 }
 
-const emptyCaffeine = (): CaffeineForm => ({ name: '', mg: '', oz: '', countsAsWater: false, time: nowHHMM() });
+const emptyCaffeine = (): CaffeineForm => ({ name: '', mg: '', oz: '', countsAsWater: false, time: '00:00' });
 
 export function AddCaffeineButton({ data, className = 'button primary add-button' }: { data: LogsData; className?: string }) {
   const sheet = useSheet();
@@ -157,12 +169,15 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
   const [f, setF] = useState<CaffeineForm>(emptyCaffeine);
   const [nameFocused, setNameFocused] = useState(false);
   const mgRef = useRef<HTMLInputElement>(null);
-  const value = caffeineFromForm(f, data.today);
+  const w = useWhen(data.day);
+  const parsed = caffeineFromForm({ ...f, time: w.when.time }, w.when.date);
+  const value = w.ok ? parsed : null;
   const chips = recentDrinks(data.drinks);
   const suggestions = nameFocused ? suggestDrinks(f.name, data.drinks) : [];
 
   const open = () => {
     setF(emptyCaffeine());
+    w.reset();
     sheet.show();
   };
   /** Typing or picking a known drink name prefills its last values. */
@@ -184,7 +199,7 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
     const entry = await db.caffeineEntries.get(id);
     const withFood = entry?.foodLogId != null;
     const name = entry ? displayName(entry) : displayName(value);
-    toast(`Added ${name} (${fmt(value.mg)} mg)${withFood ? ' + food entry' : linked ? '. No food entry: check its Nutrition link' : ''}`, async () => {
+    toast(`Added ${name} (${fmt(value.mg)} mg)${onDay(w.when.date)}${withFood ? ' + food entry' : linked ? '. No food entry: check its Nutrition link' : ''}`, async () => {
       await deleteCaffeine(db, id);
     });
   };
@@ -267,11 +282,8 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
               />
               <span>Also counts as water{f.oz.trim() === '' ? ' (enter fl oz)' : ''}</span>
             </label>
-            <label className="field inline-field">
-              <span className="label">Time</span>
-              <input className="text" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
-            </label>
-            {linkedDrink && <LinkedFoodNote drink={linkedDrink} mg={value?.mg ?? null} time={f.time} />}
+            <WhenField value={w.when} onChange={w.setWhen} lateNight={w.lateNight} />
+            {linkedDrink && <LinkedFoodNote drink={linkedDrink} mg={parsed?.mg ?? null} time={w.when.time} />}
             <button type="submit" className="button primary" disabled={!value}>
               Add
             </button>

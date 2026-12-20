@@ -27,17 +27,15 @@ import {
   type FoodInput,
 } from '../food/store';
 import { fetchUsdaFood, GRAM_PORTIONS, type FoodData, type UsdaHit } from '../food/usda';
-import { atLocal, hhmmOf } from '../logging/day';
+import { hhmmOf } from '../logging/day';
+import { dayText, defaultWhen, onDay, whenIso, whenProblem, type When } from '../logging/when';
 import { displayName as caffeineName, parseAmount, setDrinkLink } from '../logging/store';
 import { goBack, navigate } from '../router';
 import { useToast } from '../ui/Toast';
-import { isoDate } from '../util/time';
 import { BackBar } from './BackBar';
-import { AmountForm, foodLine, MealPicker, NutrientPreview } from './FoodParts';
-import { nowHHMM } from './logParts';
+import { AmountForm, foodLine, MealPicker, NutrientPreview, type AmountValues } from './FoodParts';
+import { WhenField } from './WhenField';
 import { amountLabel } from './Food';
-
-const today = () => isoDate(new Date());
 
 // ---------------------------------------------------------------- Add food
 /** A food just created from the Link drink screen (D65): that screen picks it when it shows again. */
@@ -45,7 +43,8 @@ let pendingLinkPick: { drinkId: number; foodId: number } | null = null;
 
 type Picked = { food: FoodInput; title: string; subtitle: string };
 
-export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: number }) {
+/** `day`: the Food tab's day (D70): new entries default to it. */
+export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?: number; day?: string }) {
   const data = useFood(db);
   const [drink, setDrink] = useState<Drink | null | undefined>(linkDrinkId == null ? null : undefined);
   useEffect(() => {
@@ -153,9 +152,10 @@ export function FoodAdd({ meal, linkDrinkId }: { meal?: Meal; linkDrinkId?: numb
           <AmountFormFor
             food={picked.food}
             meal={meal ?? null}
+            day={day}
             onSaved={async (v) => {
-              const r = await logFood(db, { food: picked.food, portion: v.portion, amount: v.amount, meal: v.meal, at: atLocal(today(), v.time) });
-              toast(`Added ${picked.title} to ${MEAL_LABEL[v.meal]}`, () => undoLogFood(db, r));
+              const r = await logFood(db, { food: picked.food, portion: v.portion, amount: v.amount, meal: v.meal, at: whenIso(v.when) });
+              toast(`Added ${picked.title} to ${MEAL_LABEL[v.meal]}${onDay(v.when.date)}`, () => undoLogFood(db, r));
               goBack();
             }}
           />
@@ -309,7 +309,7 @@ function DrinkLinkForm({ drink, food, onSaved }: { drink: Drink; food: FoodInput
       <p className="muted small-text">One serving of {drink.name} is:</p>
       <AmountForm
         food={food}
-        initial={{ portionLabel: same?.portionLabel ?? start.portion.label, amount: same?.amount ?? start.amount, meal: null, time: nowHHMM() }}
+        initial={{ portionLabel: same?.portionLabel ?? start.portion.label, amount: same?.amount ?? start.amount, meal: null, when: defaultWhen(null) }}
         saveLabel="Link"
         noMealTime
         onSave={async (v) => {
@@ -321,9 +321,17 @@ function DrinkLinkForm({ drink, food, onSaved }: { drink: Drink; food: FoodInput
   );
 }
 
-function AmountFormFor({ food, meal, onSaved }: { food: FoodInput; meal: Meal | null; onSaved: (v: { portion: Portion; amount: number; meal: Meal; time: string }) => Promise<void> }) {
+function AmountFormFor({ food, meal, day, onSaved }: { food: FoodInput; meal: Meal | null; day?: string; onSaved: (v: AmountValues) => Promise<void> }) {
   const start = defaultPortion(food);
-  return <AmountForm food={food} initial={{ portionLabel: start.portion.label, amount: start.amount, meal, time: nowHHMM() }} saveLabel="Add" onSave={onSaved} />;
+  const w = defaultWhen(day);
+  return (
+    <AmountForm
+      food={food}
+      initial={{ portionLabel: start.portion.label, amount: start.amount, meal, when: { date: w.date, time: w.time }, lateNight: w.lateNight }}
+      saveLabel="Add"
+      onSave={onSaved}
+    />
+  );
 }
 
 // ---------------------------------------------------------------- edit an entry
@@ -376,12 +384,15 @@ export function FoodEntryScreen({ id }: { id: string }) {
       <section className="card">
         <AmountForm
           food={base}
-          initial={{ portionLabel: log.portionLabel, amount: log.amount, meal: log.meal, time: hhmmOf(log.at) }}
+          initial={{ portionLabel: log.portionLabel, amount: log.amount, meal: log.meal, when: { date: log.date, time: hhmmOf(log.at) } }}
           saveLabel="Save"
           onSave={async (v) => {
             const vals = entryValues(base, v.portion, v.amount);
             if (!vals) return;
-            await updateLog(db, log.id!, { ...vals, meal: v.meal, at: atLocal(log.date, v.time) });
+            const before = { log: { ...log }, ...(caffeine ? { caffeine: { ...caffeine } } : {}) };
+            await updateLog(db, log.id!, { ...vals, meal: v.meal, at: whenIso(v.when) });
+            if (v.when.date !== log.date) toast(`Moved ${label} to ${dayText(v.when.date)}${caffeine ? ' with its caffeine log' : ''}`, () => restoreLog(db, before));
+            else toast(`Saved ${label}`, () => restoreLog(db, before));
             goBack();
           }}
         >
@@ -619,12 +630,13 @@ const ESTIMATE_FIELDS = [
   { key: 'fiber', label: 'Fiber (g)' },
 ];
 
-export function EstimateScreen({ meal: routeMeal }: { meal?: Meal }) {
+export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: string }) {
   const toast = useToast();
   const [name, setName] = useState('');
   const [vals, setVals] = useState<Record<string, string>>({});
-  const [time, setTime] = useState(nowHHMM());
-  const [meal, setMeal] = useState<Meal>(routeMeal ?? mealForTime(nowHHMM()));
+  const [start] = useState(() => defaultWhen(day));
+  const [when, setWhen] = useState<When>({ date: start.date, time: start.time });
+  const [meal, setMeal] = useState<Meal>(routeMeal ?? mealForTime(start.time));
   const [touched, setTouched] = useState(routeMeal != null);
   const [save, setSave] = useState(false);
 
@@ -634,7 +646,7 @@ export function EstimateScreen({ meal: routeMeal }: { meal?: Meal }) {
     if (v != null) nutrients[f.key] = v;
   }
   const allValid = ESTIMATE_FIELDS.every((f) => valid(vals[f.key] ?? ''));
-  const ok = allValid && /^\d{2}:\d{2}$/.test(time) && (name.trim() !== '' || Object.keys(nutrients).length > 0);
+  const ok = allValid && whenProblem(when) == null && (name.trim() !== '' || Object.keys(nutrients).length > 0);
 
   return (
     <main>
@@ -658,18 +670,14 @@ export function EstimateScreen({ meal: routeMeal }: { meal?: Meal }) {
             setTouched(true);
           }}
         />
-        <label className="field inline-field">
-          <span className="label">Time</span>
-          <input
-            className="text"
-            type="time"
-            value={time}
-            onChange={(e) => {
-              setTime(e.target.value);
-              if (!touched && /^\d{2}:\d{2}$/.test(e.target.value)) setMeal(mealForTime(e.target.value));
-            }}
-          />
-        </label>
+        <WhenField
+          value={when}
+          lateNight={start.lateNight}
+          onChange={(w) => {
+            setWhen(w);
+            if (!touched && /^\d{2}:\d{2}$/.test(w.time)) setMeal(mealForTime(w.time));
+          }}
+        />
         <label className="toggle">
           <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
           <span>Save to my foods</span>
@@ -678,9 +686,9 @@ export function EstimateScreen({ meal: routeMeal }: { meal?: Meal }) {
           className="button primary"
           disabled={!ok}
           onClick={async () => {
-            const r = await logEstimate(db, { name, nutrients, meal, at: atLocal(today(), time), saveToLibrary: save });
+            const r = await logEstimate(db, { name, nutrients, meal, at: whenIso(when), saveToLibrary: save });
             const label = name.trim() || 'Estimate';
-            toast(`Added ${label} to ${MEAL_LABEL[meal]}`, async () => {
+            toast(`Added ${label} to ${MEAL_LABEL[meal]}${onDay(when.date)}`, async () => {
               if (r.foodId != null) await undoLogFood(db, r as Parameters<typeof undoLogFood>[1]);
               else await deleteLog(db, r.logId);
             });

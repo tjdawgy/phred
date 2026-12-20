@@ -5,6 +5,7 @@ import type { EatingWindowTarget, Food, FoodLog, Meal, Nutrients, NutrientGoal, 
 import { goalOn, type Goals } from '../goals';
 import { goalsOn, goalStatus, type GoalStatus } from './nutrientGoals';
 import { daysBetween } from '../logging/day';
+import { isoDate } from '../util/time';
 import { scaleNutrients, sumNutrients } from './nutrients';
 
 export const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -220,8 +221,9 @@ export function windowRangeText(w: Pick<EatingWindowTarget, 'start' | 'end'>): s
 }
 
 /**
- * Overnight fast: from the last entry before today to today's first entry
- * (minutes). With nothing logged today yet: the fast so far (`ongoing`).
+ * Overnight fast before a day (`today`: the day shown, D70): from the last entry
+ * of the day before to that day's first entry (minutes). With nothing logged that
+ * day yet: the fast so far (`ongoing`), only when that day is the real today.
  * Only entries from the day before count as "last night" (null otherwise).
  */
 export function overnightFast(logs: Pick<FoodLog, 'date' | 'at'>[], today: string, now: Date): { minutes: number; ongoing: boolean } | null {
@@ -230,6 +232,7 @@ export function overnightFast(logs: Pick<FoodLog, 'date' | 'at'>[], today: strin
   const before = sorted.filter((l) => l.date < today);
   const last = before[before.length - 1];
   if (!last || daysBetween(last.date, today) > 1) return null;
+  if (!first && isoDate(now) !== today) return null; // a past day with nothing logged: no fast to show
   const end = first ? new Date(first.at).getTime() : now.getTime();
   const minutes = (end - new Date(last.at).getTime()) / 60000;
   return minutes >= 0 ? { minutes, ongoing: !first } : null;
