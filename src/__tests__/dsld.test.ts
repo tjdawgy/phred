@@ -264,7 +264,7 @@ describe('barcode on supplement items (version 14)', () => {
     await old.table('supplementItems').add({ ...v13item, source: 'manual', createdAt: 'x', updatedAt: 'x' });
     old.close();
     const db = new HealthDB(name);
-    expect(db.verno).toBe(14);
+    expect(db.verno).toBe(15);
     expect((await db.supplementItems.toArray())[0].barcode).toBeNull();
     await saveItem(db, item('New', KAGED.code), null);
     expect((await db.supplementItems.where('barcode').equals(KAGED.code).toArray()).map((i) => i.name)).toEqual(['New']);
@@ -274,7 +274,7 @@ describe('barcode on supplement items (version 14)', () => {
     const db = new HealthDB(`bcb-${Math.random()}`);
     await saveItem(db, item('Kaged Multi', KAGED.code), null);
     const file = parseBackup(backupToJson(await createBackup(db)));
-    expect(file.schemaVersion).toBe(14);
+    expect(file.schemaVersion).toBe(15);
     const fresh = new HealthDB(`bcr-${Math.random()}`);
     await restoreRows(fresh, await migrateBackup(file), file.exportedAt);
     expect((await fresh.supplementItems.toArray())[0].barcode).toBe(KAGED.code);

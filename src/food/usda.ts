@@ -3,6 +3,7 @@
 // open), with the key entered in Settings. Unmapped nutrients are left out,
 // never guessed. Tested with recorded responses in food.test.ts.
 import type { Food, Nutrients, Portion } from '../db';
+import { canonicalBarcode } from '../barcode/barcode';
 import { unitOf, type FoodUnit } from './nutrients';
 
 export const USDA_BASE = 'https://api.nal.usda.gov/fdc/v1';
@@ -224,7 +225,7 @@ export function mapUsdaFood(json: unknown): FoodData | null {
   if (fdcId == null || !description) return null;
   const dataType = str(j.dataType) || null;
   const per100 = mapNutrients(j.foodNutrients);
-  const base = { name: tidyName(description), kind: 'usda' as const, fdcId, usdaDataType: dataType, barcode: str(j.gtinUpc) || null, source: 'USDA' as const };
+  const base = { name: tidyName(description), kind: 'usda' as const, fdcId, usdaDataType: dataType, barcode: canonicalBarcode(str(j.gtinUpc)), source: 'USDA' as const };
 
   if (dataType === 'Branded') {
     const brand = tidyName(str(j.brandName) || str(j.brandOwner)) || null;

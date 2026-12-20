@@ -4,6 +4,7 @@ import type { CaffeineEntry, Drink, DrinkPreset, FoodTarget, Target } from './db
 import { INITIAL_GOALS, INITIAL_GOALS_DATE } from './goals';
 import { starterTags } from './checkins/checkins';
 import { migrateFoodTargets } from './food/nutrientGoals';
+import { canonicalBarcode } from './barcode/barcode';
 
 /** The three example drinks version 4 seeded. */
 export const OLD_SEED_NAMES = ['brewed coffee', 'espresso shot', 'energy drink'];
@@ -158,3 +159,14 @@ export async function migrateToV14(tx: Transaction): Promise<void> {
       if (i.barcode === undefined) i.barcode = null;
     });
 }
+
+/** v15 (D68): foods' barcodes indexed; USDA's gtinUpc ("0016000160583") rewritten in canonical form, unreadable → null. */
+export async function migrateToV15(tx: Transaction): Promise<void> {
+  await tx
+    .table('foods')
+    .toCollection()
+    .modify((f: Record<string, unknown>) => {
+      f.barcode = canonicalBarcode(f.barcode);
+    });
+}
+

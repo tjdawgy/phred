@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import { migrateToV10, migrateToV12, migrateToV13, migrateToV14, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
+import { migrateToV10, migrateToV12, migrateToV13, migrateToV14, migrateToV15, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
 export interface ImportRecord {
@@ -461,12 +461,14 @@ export interface Food {
   portions: Portion[];
   /** Short name shown everywhere instead of `name` (D61); `name` stays on the detail. No index, optional. */
   displayName?: string | null;
-  barcode: string | null; // for Food v2
+  /** Canonical barcode (src/barcode/barcode.ts), indexed since v15 (D68): a rescan finds the food offline. */
+  barcode: string | null;
   /** Hidden from search and Recent (a used food can't be deleted). */
   hidden: boolean;
   lastUsedAt: string; // ISO; '' if never logged
   useCount: number;
-  source: 'USDA' | ManualSource;
+  /** Where its numbers came from: USDA, Open Food Facts (a barcode lookup, D67), or typed / read from a label. */
+  source: 'USDA' | 'Open Food Facts' | ManualSource;
   createdAt: string;
   updatedAt: string;
 }
@@ -642,10 +644,12 @@ export const STORES: Record<number, Record<string, string | null>> = {
   13: { caffeineEntries: '++id, date, time, drinkId, foodLogId' },
   // v14: barcodes on supplement items (D66, D67). migrateToV14 gives existing items barcode: null.
   14: { supplementItems: '++id, name, barcode' },
+  // v15: barcodes on foods (D66, D68). migrateToV15 rewrites each food's barcode in canonical form (or null).
+  15: { foods: '++id, name, fdcId, lastUsedAt, barcode' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
-const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10, 12: migrateToV12, 13: migrateToV13, 14: migrateToV14 };
+const UPGRADES: Record<number, (tx: Transaction) => Promise<void>> = { 5: migrateToV5, 6: migrateToV6, 7: migrateToV7, 9: migrateToV9, 10: migrateToV10, 12: migrateToV12, 13: migrateToV13, 14: migrateToV14, 15: migrateToV15 };
 
 /** The current database version. */
 export const DB_VERSION = Math.max(...Object.keys(STORES).map(Number));

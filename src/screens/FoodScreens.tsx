@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { db, type CaffeineEntry, type Drink, type Food, type FoodLog, type Meal, type Nutrients, type Portion } from '../db';
 import { portionFlOz } from '../logging/drinkLink';
-import { canDeleteFood, defaultPortion, entryValues, foodLabel, isEditableFood, logLabel, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
+import { canDeleteFood, defaultPortion, entryValues, foodLabel, isEditableFood, latestMealTime, logLabel, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
 import { MICROS } from '../food/nutrients';
 import { NOTE_TEXT, searchFoods, type FoodSearch } from '../food/search';
 import {
@@ -26,9 +26,12 @@ import {
   FOOD_EVENT,
   type FoodInput,
 } from '../food/store';
-import { fetchUsdaFood, GRAM_PORTIONS, type FoodData, type UsdaHit } from '../food/usda';
+import { fetchUsdaFood, GRAM_PORTIONS, ML_PER_FL_OZ, type FoodData, type UsdaHit } from '../food/usda';
+import type { FoodDraft } from '../food/barcodeLookup';
+import { formatBarcode } from '../barcode/barcode';
+import { PhotoInput } from '../labels/PhotoInput';
 import { hhmmOf } from '../logging/day';
-import { dayText, defaultWhen, onDay, whenIso, whenProblem, type When } from '../logging/when';
+import { dayText, defaultWhen, onDay, whenIso, whenProblem, whenText, type When } from '../logging/when';
 import { displayName as caffeineName, parseAmount, setDrinkLink } from '../logging/store';
 import { goBack, navigate } from '../router';
 import { useToast } from '../ui/Toast';
@@ -36,16 +39,24 @@ import { BackBar } from './BackBar';
 import { AmountForm, foodLine, MealPicker, NutrientPreview, type AmountValues } from './FoodParts';
 import { WhenField } from './WhenField';
 import { amountLabel } from './Food';
+import { FoodBarcodeFlow, type DraftStart } from './FoodBarcode';
+import { NutritionLabelReader, type LabelValues, type NutritionStart } from './NutritionLabelReader';
 
 // ---------------------------------------------------------------- Add food
 /** A food just created from the Link drink screen (D65): that screen picks it when it shows again. */
 let pendingLinkPick: { drinkId: number; foodId: number } | null = null;
+/** A food just created (or reviewed from a barcode) from Add food: Add food opens its amount step when it shows again. */
+let pendingPick: { foodId: number } | null = null;
+/** Create food opened from Add food: maybe with a barcode draft to review (D68). Read once by Create food. */
+let pendingCreate: { draft: DraftStart | null } | null = null;
+/** "Add another" (D71): the meal, date and time the next entry starts with (Add food and Quick estimate). */
+let carry: { meal: Meal; when: When } | null = null;
 
 type Picked = { food: FoodInput; title: string; subtitle: string };
 
 /** `day`: the Food tab's day (D70): new entries default to it. */
 export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?: number; day?: string }) {
-  const data = useFood(db);
+  const data = useFood(db, 0, day);
   const [drink, setDrink] = useState<Drink | null | undefined>(linkDrinkId == null ? null : undefined);
   useEffect(() => {
     if (linkDrinkId != null) db.drinks.get(linkDrinkId).then((d) => setDrink(d ?? null));
@@ -57,7 +68,23 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
     pendingLinkPick = null;
     db.foods.get(foodId).then((f) => f && setPicked({ food: f, title: foodLabel(f), subtitle: foodLine(f) }));
   }, [linkDrinkId]);
+  // Back from Create food / a reviewed barcode food, or Quick estimate's "Add another".
+  useEffect(() => {
+    if (carry) {
+      setNext(carry);
+      carry = null;
+    }
+    if (linkDrinkId != null || !pendingPick) return;
+    const { foodId } = pendingPick;
+    pendingPick = null;
+    db.foods.get(foodId).then((f) => f && setPicked({ food: f, title: foodLabel(f), subtitle: foodLine(f) }));
+  }, [linkDrinkId]);
   const toast = useToast();
+  const [scanning, setScanning] = useState(false);
+  /** Set by "Add another": the next entry keeps this meal, date and time. */
+  const [next, setNext] = useState<{ meal: Meal; when: When } | null>(null);
+  /** The entry just added (the sheet stays with "Add another" / "Done"). */
+  const [added, setAdded] = useState<{ title: string; meal: Meal; when: When } | null>(null);
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<FoodSearch | null>(null);
   const [searching, setSearching] = useState(false);
@@ -138,6 +165,23 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
       </main>
     );
 
+  if (added)
+    return (
+      <main>
+        <BackBar title={`Add to ${MEAL_LABEL[added.meal]}`} />
+        <AddedCard
+          text={`Added ${added.title} to ${MEAL_LABEL[added.meal]}${onDay(added.when.date)}`}
+          meal={added.meal}
+          onAnother={() => {
+            setNext({ meal: added.meal, when: added.when });
+            setAdded(null);
+            setPicked(null);
+            setQuery('');
+          }}
+        />
+      </main>
+    );
+
   if (picked)
     return (
       <main>
@@ -151,12 +195,14 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
         <section className="card">
           <AmountFormFor
             food={picked.food}
-            meal={meal ?? null}
+            meal={next?.meal ?? meal ?? null}
             day={day}
+            carried={next?.when ?? null}
+            logs={data.logs}
             onSaved={async (v) => {
               const r = await logFood(db, { food: picked.food, portion: v.portion, amount: v.amount, meal: v.meal, at: whenIso(v.when) });
               toast(`Added ${picked.title} to ${MEAL_LABEL[v.meal]}${onDay(v.when.date)}`, () => undoLogFood(db, r));
-              goBack();
+              setAdded({ title: picked.title, meal: v.meal, when: v.when });
             }}
           />
         </section>
@@ -177,28 +223,54 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
     }
   };
 
+  const openCreate = (start: DraftStart | null) => {
+    pendingCreate = { draft: start };
+    if (next) carry = next;
+    navigate(drink ? { name: 'customFood', id: 'new', forDrink: String(drink.id) } : { name: 'customFood', id: 'new' });
+  };
+
   const q = query.trim();
   const { recent, frequent } = recentAndFrequent(data.foods);
   const note = !q ? (!data.usdaKey ? NOTE_TEXT['no-key'] : !online ? NOTE_TEXT.offline : null) : result?.message;
 
   return (
     <main>
-      <BackBar title={drink ? `Link ${drink.name}` : meal ? `Add to ${MEAL_LABEL[meal]}` : 'Add food'} />
+      <BackBar title={drink ? `Link ${drink.name}` : (next?.meal ?? meal) ? `Add to ${MEAL_LABEL[(next?.meal ?? meal)!]}` : 'Add food'} />
+      {scanning && (
+        <FoodBarcodeFlow
+          usdaKey={data.usdaKey}
+          onClose={() => setScanning(false)}
+          onFood={(f) => {
+            setScanning(false);
+            pickLibrary(f);
+          }}
+          onDraft={(start) => {
+            setScanning(false);
+            openCreate(start);
+          }}
+        />
+      )}
+      {next && !drink && (
+        <p className="muted small-text">
+          Next entry: {MEAL_LABEL[next.meal]} · {whenText(next.when)}
+        </p>
+      )}
       {drink && (
         <>
           <p className="muted small-text">
             Pick the food for one serving of {drink.name}, or create it from its label. Logging the drink then also logs this food (its caffeine stays on the
             caffeine log).
           </p>
-          <button className="button secondary link-create" onClick={() => navigate({ name: 'customFood', id: 'new', forDrink: String(drink.id) })}>
+          <button className="button secondary link-create" onClick={() => openCreate(null)}>
             Create food
           </button>
         </>
       )}
+      <div className="search-scan">
       <input
         className="text search-input"
         type="search"
-        autoFocus
+        autoFocus={!next}
         autoComplete="off"
         autoCorrect="off"
         enterKeyHint="search"
@@ -206,6 +278,10 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
+        <button className="button secondary scan-button" onClick={() => setScanning(true)}>
+          Scan barcode
+        </button>
+      </div>
       {note && (
         <p className="muted small-text search-note">
           {note}{' '}
@@ -237,10 +313,16 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
 
       {!drink && (
         <div className="button-row food-add-actions">
-          <button className="button secondary" onClick={() => navigate({ name: 'customFood', id: 'new' })}>
+          <button className="button secondary" onClick={() => openCreate(null)}>
             Create food
           </button>
-          <button className="button secondary" onClick={() => navigate({ name: 'estimate', meal })}>
+          <button
+            className="button secondary"
+            onClick={() => {
+              if (next) carry = next;
+              navigate({ name: 'estimate', meal: next?.meal ?? meal });
+            }}
+          >
             Quick estimate
           </button>
         </div>
@@ -321,16 +403,52 @@ function DrinkLinkForm({ drink, food, onSaved }: { drink: Drink; food: FoodInput
   );
 }
 
-function AmountFormFor({ food, meal, day, onSaved }: { food: FoodInput; meal: Meal | null; day?: string; onSaved: (v: AmountValues) => Promise<void> }) {
-  const start = defaultPortion(food);
-  const w = defaultWhen(day);
+/**
+ * The amount step of a new entry. Starts at the day shown and now (D70), or the
+ * carried meal, date and time ("Add another", D71). A meal that already has
+ * entries that day starts at its latest entry's time (D69).
+ */
+function AmountFormFor(props: { food: FoodInput; meal: Meal | null; day?: string; carried: When | null; logs: FoodLog[]; onSaved: (v: AmountValues) => Promise<void> }) {
+  const start = defaultPortion(props.food);
+  const [w] = useState(() => (props.carried ? { ...props.carried, lateNight: false } : defaultWhen(props.day)));
+  const meal = props.meal ?? mealForTime(w.time);
+  const mealTime = (m: Meal, date: string) => latestMealTime(props.logs, date, m);
+  const t = props.carried ? null : mealTime(meal, w.date);
   return (
     <AmountForm
-      food={food}
-      initial={{ portionLabel: start.portion.label, amount: start.amount, meal, when: { date: w.date, time: w.time }, lateNight: w.lateNight }}
+      food={props.food}
+      initial={{
+        portionLabel: start.portion.label,
+        amount: start.amount,
+        meal: props.meal ?? (t ? meal : null),
+        when: { date: w.date, time: t ?? w.time },
+        lateNight: !t && w.lateNight,
+        baseTime: w.time,
+      }}
+      mealTime={props.carried ? undefined : mealTime}
       saveLabel="Add"
-      onSave={onSaved}
+      onSave={props.onSaved}
     />
+  );
+}
+
+/** After saving (D71): stay here with what was added, "Add another to Dinner" and "Done". */
+function AddedCard({ text, meal, onAnother, onDone = () => goBack() }: { text: string; meal: Meal; onAnother: () => void; onDone?: () => void }) {
+  return (
+    <section className="card added-card" role="status">
+      <p className="added-text">
+        <span className="added-check" aria-hidden>
+          ✓
+        </span>{' '}
+        {text}
+      </p>
+      <button className="button primary" onClick={onAnother}>
+        Add another to {MEAL_LABEL[meal]}
+      </button>
+      <button className="button secondary" onClick={onDone}>
+        Done
+      </button>
+    </section>
   );
 }
 
@@ -486,7 +604,41 @@ export function CustomFoodScreen({ id, forDrink }: { id: string; forDrink?: stri
   const [facts, setFacts] = useState<Record<string, string>>({});
   const [extra, setExtra] = useState<string[]>([]); // micro keys shown
   const [adding, setAdding] = useState(false);
+  const [barcode, setBarcode] = useState<string | null>(null);
+  const [servingMl, setServingMl] = useState<number | null>(null);
+  /** Opened from Add food: after Save, its amount step opens with this food. */
+  const [fromAdd, setFromAdd] = useState(false);
+  /** Reviewing a USDA / Open Food Facts result (D68): saved with its source and id. */
+  const [origin, setOrigin] = useState<FoodDraft['origin']>(null);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [reader, setReader] = useState<NutritionStart | null>(null);
   const loaded = useRef(false);
+
+  const fill = (v: LabelValues) => {
+    if (v.servingLabel) setServing(v.servingLabel);
+    if (v.servingGrams != null) setServingGrams(fieldText(v.servingGrams));
+    if (v.servingMl != null) setServingMl(v.servingMl);
+    setFacts((f) => ({ ...f, ...Object.fromEntries(Object.entries(v.nutrients).map(([k, n]) => [k, fieldText(n)])) }));
+    setExtra((e) => [...e, ...MICROS.filter((m) => v.nutrients[m.key] != null && !e.includes(m.key)).map((m) => m.key)]);
+  };
+
+  // Opened from Add food: maybe a barcode result to review, or a barcode with a label to read.
+  useEffect(() => {
+    if (!isNew || !pendingCreate) return;
+    const start = pendingCreate.draft;
+    pendingCreate = null;
+    setFromAdd(true);
+    if (!start) return;
+    const d = start.draft;
+    setName(d.name);
+    setBrand(d.brand);
+    setBarcode(d.barcode);
+    setOrigin(d.origin);
+    setNotes(d.notes);
+    fill({ servingLabel: d.servingLabel, servingGrams: d.servingGrams, servingMl: d.servingMl, nutrients: d.nutrients });
+    if (start.label) setReader(start.label);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNew]);
 
   useEffect(() => {
     if (isNew || loaded.current) return;
@@ -501,6 +653,9 @@ export function CustomFoodScreen({ id, forDrink }: { id: string; forDrink?: stri
       setServingGrams(f.servingGrams ? fieldText(f.servingGrams) : '');
       setFacts(Object.fromEntries(Object.entries(f.nutrients).map(([k, v]) => [k, fieldText(v)])));
       setExtra(MICROS.filter((m) => f.nutrients[m.key] != null).map((m) => m.key));
+      setBarcode(f.barcode);
+      const fl = f.portions.find((p) => p.label === 'fl oz' && p.servings);
+      setServingMl(!f.servingGrams && fl?.servings ? Math.round((ML_PER_FL_OZ / fl.servings) * 10) / 10 : null);
     });
   }, [id, isNew]);
 
@@ -523,29 +678,88 @@ export function CustomFoodScreen({ id, forDrink }: { id: string; forDrink?: stri
       if (v != null) nutrients[k] = v;
     }
     const label = serving.trim() || '1 serving';
+    const usda = origin?.source === 'USDA';
     const data: FoodData = {
       name: name.trim(),
       brand: brand.trim() || null,
-      kind: food ? food.kind : 'custom',
-      fdcId: null,
-      usdaDataType: null,
+      kind: food ? food.kind : usda ? 'usda' : 'custom',
+      fdcId: food ? food.fdcId : (origin?.fdcId ?? null),
+      usdaDataType: food ? food.usdaDataType : (origin?.usdaDataType ?? null),
       basis: 'perServing',
       servingGrams: grams,
       nutrients,
-      portions: [{ label, grams, servings: 1 }, ...(grams ? GRAM_PORTIONS(grams) : [])],
-      barcode: food ? food.barcode : null,
-      source: 'manual',
+      portions: [
+        { label, grams, servings: 1 },
+        ...(grams ? GRAM_PORTIONS(grams) : servingMl ? [{ label: 'fl oz', grams: null, servings: ML_PER_FL_OZ / servingMl }] : []),
+      ],
+      barcode,
+      source: food ? food.source : (origin?.source ?? 'manual'),
     };
     const savedId = await saveCustomFood(db, isNew ? null : Number(id), data);
     if (isNew && forDrink) pendingLinkPick = { drinkId: Number(forDrink), foodId: savedId };
+    else if (isNew && fromAdd) pendingPick = { foodId: savedId };
     toast(isNew ? `Saved ${data.name} to your foods` : `Saved ${data.name}. Past entries keep their numbers.`);
     goBack();
   };
 
   const remaining = MICROS.filter((m) => !extra.includes(m.key));
+  const pasteLabel = async () => {
+    let text: string | null = null;
+    try {
+      text = (await navigator.clipboard.readText()) || null;
+    } catch {
+      text = null;
+    }
+    setReader({ start: 'paste', text });
+  };
   return (
     <main>
-      <BackBar title={isNew ? 'Create food' : 'Edit food'} />
+      <BackBar title={origin ? 'Check the food' : isNew ? 'Create food' : 'Edit food'} />
+      {reader && (
+        <NutritionLabelReader
+          start={reader}
+          onClose={() => setReader(null)}
+          onUse={(v) => {
+            fill(v);
+            setReader(null);
+            toast(`Filled ${Object.keys(v.nutrients).length} values from the label. Check them, then save.`);
+          }}
+        />
+      )}
+      {origin && (
+        <>
+          <p className="source-line small-text">
+            From {origin.source}: <strong>{origin.product}</strong>
+          </p>
+          <p className="muted small-text">Check it against your package and fix anything that's off. Nothing is saved until you save.</p>
+          {notes.map((n) => (
+            <p key={n} className="muted small-text">
+              {n}
+            </p>
+          ))}
+        </>
+      )}
+      {barcode && (
+        <p className="muted small-text">
+          Barcode {formatBarcode(barcode)}
+          {!origin && (
+            <>
+              {' · '}
+              <button className="text-link" onClick={() => setBarcode(null)}>
+                Remove
+              </button>
+            </>
+          )}
+        </p>
+      )}
+      <div className="button-row label-buttons">
+        <PhotoInput className="button secondary small" onPhoto={(file) => setReader({ start: 'scan', file })}>
+          Scan label
+        </PhotoInput>
+        <button className="button secondary small" onClick={pasteLabel}>
+          Paste from label
+        </button>
+      </div>
       <section className="card">
         <label className="field">
           <span className="label">Name</span>
@@ -606,7 +820,7 @@ export function CustomFoodScreen({ id, forDrink }: { id: string; forDrink?: stri
         )}
       </section>
       <button className="button primary" disabled={!ok} onClick={save}>
-        {isNew ? 'Save food' : 'Save changes'}
+        {!isNew ? 'Save changes' : forDrink ? 'Save food' : fromAdd ? 'Save and add' : 'Save food'}
       </button>
     </main>
   );
@@ -632,13 +846,50 @@ const ESTIMATE_FIELDS = [
 
 export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: string }) {
   const toast = useToast();
+  const data = useFood(db, 0, day);
   const [name, setName] = useState('');
   const [vals, setVals] = useState<Record<string, string>>({});
-  const [start] = useState(() => defaultWhen(day));
+  // "Add another" from Add food carries its meal, date and time (D71).
+  const [carried] = useState(() => {
+    const c = carry;
+    carry = null;
+    return c;
+  });
+  const [start] = useState(() => (carried ? { ...carried.when, lateNight: false } : defaultWhen(day)));
   const [when, setWhen] = useState<When>({ date: start.date, time: start.time });
-  const [meal, setMeal] = useState<Meal>(routeMeal ?? mealForTime(start.time));
-  const [touched, setTouched] = useState(routeMeal != null);
+  const [meal, setMeal] = useState<Meal>(carried?.meal ?? routeMeal ?? mealForTime(start.time));
+  const [touched, setTouched] = useState(carried != null || routeMeal != null);
+  const [timeTouched, setTimeTouched] = useState(carried != null);
   const [save, setSave] = useState(false);
+  const [added, setAdded] = useState<{ text: string; meal: Meal; when: When } | null>(null);
+  // D69: a meal that already has entries that day starts at its latest time (once the day's logs are loaded).
+  const applied = useRef(false);
+  useEffect(() => {
+    if (!data || applied.current || timeTouched) return;
+    applied.current = true;
+    const t = latestMealTime(data.logs, when.date, meal);
+    if (t) {
+      setWhen({ ...when, time: t });
+      setTouched(true);
+    }
+  }, [data, timeTouched, when, meal]);
+
+  if (added)
+    return (
+      <main>
+        <BackBar title="Quick estimate" />
+        <AddedCard
+          text={added.text}
+          meal={added.meal}
+          onAnother={() => {
+            carry = { meal: added.meal, when: added.when };
+            goBack(); // Add food, which picks up the meal, date and time
+          }}
+          // Done: past Add food, back to where "+ Add" was tapped.
+          onDone={() => (history.state?.phred ? history.go(-2) : goBack())}
+        />
+      </main>
+    );
 
   const nutrients: Nutrients = {};
   for (const f of ESTIMATE_FIELDS) {
@@ -668,12 +919,14 @@ export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: st
           onChange={(m) => {
             setMeal(m);
             setTouched(true);
+            if (!timeTouched && data) setWhen({ ...when, time: latestMealTime(data.logs, when.date, m) ?? start.time });
           }}
         />
         <WhenField
           value={when}
           lateNight={start.lateNight}
           onChange={(w) => {
+            if (w.time !== when.time) setTimeTouched(true);
             setWhen(w);
             if (!touched && /^\d{2}:\d{2}$/.test(w.time)) setMeal(mealForTime(w.time));
           }}
@@ -688,11 +941,12 @@ export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: st
           onClick={async () => {
             const r = await logEstimate(db, { name, nutrients, meal, at: whenIso(when), saveToLibrary: save });
             const label = name.trim() || 'Estimate';
-            toast(`Added ${label} to ${MEAL_LABEL[meal]}${onDay(when.date)}`, async () => {
+            const text = `Added ${label} to ${MEAL_LABEL[meal]}${onDay(when.date)}`;
+            toast(text, async () => {
               if (r.foodId != null) await undoLogFood(db, r as Parameters<typeof undoLogFood>[1]);
               else await deleteLog(db, r.logId);
             });
-            goBack();
+            setAdded({ text, meal, when });
           }}
         >
           Add

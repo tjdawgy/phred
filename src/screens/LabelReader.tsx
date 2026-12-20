@@ -354,7 +354,7 @@ export function LabelReader(props: {
 }
 
 /** The photo with a draggable crop box (default: the whole image). */
-function CropBox({ img, crop, onChange }: { img: HTMLImageElement; crop: CropRect; onChange: (c: CropRect) => void }) {
+export function CropBox({ img, crop, onChange }: { img: HTMLImageElement; crop: CropRect; onChange: (c: CropRect) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ handle: Handle; x: number; y: number; start: CropRect } | null>(null);
   const down = (handle: Handle) => (e: RPointerEvent) => {

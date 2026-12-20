@@ -4,7 +4,7 @@
 import type { EatingWindowTarget, Food, FoodLog, Meal, Nutrients, NutrientGoal, Portion } from '../db';
 import { goalOn, type Goals } from '../goals';
 import { goalsOn, goalStatus, type GoalStatus } from './nutrientGoals';
-import { daysBetween } from '../logging/day';
+import { daysBetween, hhmmOf } from '../logging/day';
 import { isoDate } from '../util/time';
 import { scaleNutrients, sumNutrients } from './nutrients';
 
@@ -277,3 +277,13 @@ export const canDeleteFood = (foodId: number, logs: Pick<FoodLog, 'foodId'>[]) =
 
 /** Editable in the library: your own foods (custom, saved estimates). USDA foods are not. */
 export const isEditableFood = (f: Pick<Food, 'kind'>) => f.kind !== 'usda';
+
+/**
+ * D69: adding to a meal that already has entries that day starts at that meal's
+ * latest entry time ("HH:mm"), so a second dish lands with the first. Null: none yet.
+ */
+export function latestMealTime(logs: Pick<FoodLog, 'meal' | 'date' | 'at'>[], date: string, meal: Meal): string | null {
+  let latest: string | null = null;
+  for (const l of logs) if (l.date === date && l.meal === meal && (latest == null || new Date(l.at) > new Date(latest))) latest = l.at;
+  return latest == null ? null : hhmmOf(latest);
+}

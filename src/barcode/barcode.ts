@@ -123,3 +123,10 @@ export function sameBarcode(a: string | null | undefined, b: string | null | und
   const y = normalizeBarcode(b);
   return x.ok && y.ok && x.barcode.code === y.barcode.code;
 }
+
+/** A stored or received barcode ("0016000160583", "00070847020912") in canonical form, or null (never throws). */
+export function canonicalBarcode(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const n = normalizeBarcode(raw);
+  return n.ok ? n.barcode.code : null;
+}
