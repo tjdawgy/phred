@@ -17,14 +17,15 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
 `#/food/water`, `#/today/settings`, `#/food/goals`, `#/supplements/items`,
 `#/supplements/item/new`, `#/supplements/item/<id>`, `#/food/add/lunch`, `#/food/entry/<id>`,
 `#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/food/drink/<id>/link`, `#/health/labs`, `#/health/labs/marker/<id>`,
-`#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`). Any route may
+`#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`,
+`#/training/program`, `#/training/program/import`, `#/training/session/<id>`, `#/training/sessions`, `#/training/exercise/<name>`). Any route may
 end in `/on/YYYY-MM-DD` (D70): the Food tab's day (`#/food/on/2026-12-18`, `#/food/add/lunch/on/2026-12-18`). Old routes (`#/`, `#/water`,
 `#/settings`, `#/workout/ID`, …) still work and are rewritten to their home tab.
 Screens:
@@ -116,13 +117,31 @@ Screens:
   serving, entered date, off market) → review; "Not found" ("Not in NIH's database. Try Scan label or
   Paste from label." + Scan label / Paste from label / Scan again); offline or error → message, Try
   again + the same fallbacks.
-- **Training** (tab): Activity, Training load (COROS EvoLab: short-term, long-term, ratio, COROS's
+- **Training** (tab): first the "Today's workout" card (D76; see "Training program and lifting log"): no program →
+  "Import program"; a workout in progress → "Resume"; else the program's day for today's weekday ("Leg Day 1 · Week 3 ·
+  Phase 1", its exercises, easy-day and week notes; "Starts Mon Jan 4 · you can try any day now" before the start date;
+  "Rest day · Week 3" when nothing is planned), Start, "Do another day instead" chips (each day of this week), and
+  "This week: N lb lifted" (Mon–Sun) with Sessions / Program links. Then Activity, Training load (COROS EvoLab: short-term, long-term, ratio, COROS's
   word, "As of" when not today; 28-day lines of short- and long-term; "Recovery 97% · Fresh · full in 8h
   (COROS estimate, trend only)" from the latest recovery snapshot; hidden until either exists), Weekly (this week's count and minutes; uPlot bars of minutes
   for the last 8 Monday-start weeks, plus a training-load line when COROS gave one), Zone 2 (D62: this
   week's Zone 2 minutes, 8-week bars, "From N of M workouts this week"), then
   "Workouts (n)": every workout newest first, sport filter chips (All + one per sport with its
   count), each → workout detail.
+- **Lifting log** (`#/training/session/<id>`, D76): "Week 3 · Phase 1 · program", "Started 6:02 PM · 2,160 lb lifted"
+  (kept current), the week's notes, then every item in order, pairs in one card ("Pair A · alternate sets"). An exercise:
+  its name (→ history), "3 × 6–8 · 2 reps left" (easy: "· about 10% lighter"), its cue, grey "Last: 185 × 8, 8, 7 · Jan 5",
+  the "Try +10 lb → 195" chip, set rows (weight lb ("+lb" for bodyweight, none for bands), reps/steps/sec with the target
+  as placeholder, ✓; reps-left chips 0 1 2 3 4+ on rep sets), then + Set / − Set / "Swap: <swap>" ("Back to …") / Skip /
+  Note. Cardio and stretch: a checkbox with minutes and notes. "+ Add an exercise" (name with suggestions, load, count,
+  per side; 3 sets), Finish workout (in progress) or the Started / Finished When rows (D70, Save times, Undo) for a
+  finished one; Delete workout (in-page confirm, Undo).
+- **Program** (`#/training/program`): name, start date (Save), "Week 3 of 12 · …", this week's days, "Import a new plan",
+  Retire program (confirm, Undo), Retired programs (Make active). **Import program** (`#/training/program/import`):
+  paste → preview (rows, weeks, days, exercises, phases; problems row by row with every reason; Import disabled until
+  none) → Replace "<name>" plan / New program, name, start date → import.
+- **Lifting sessions** (`#/training/sessions`): every session newest first (day, date, time, minutes, sets, lb) → its
+  log. **Exercise** (`#/training/exercise/<name>`): best set, then each session's sets ("185 × 8, 190 × 7"), best, lb.
 - **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
   one-line summaries of today's done check-ins, the "Check-ins" row (→ list), and the Labs
   row ("Last panel Nov 25, 2026 · 5 outside range · next ~May 25"; "~" = the default date) → Labs.
@@ -226,6 +245,8 @@ Screens:
   Settings as `api_key`. No proxy, no DEMO_KEY in the app.
 - Vitest unit tests: `npm test`. Build: `npm run build`.
 - Routing (D30, D46): hash routes (`src/router.ts`), route = `{ tab, page? }`.
+  A lifting session in progress (localStorage `phred.activeWorkout`) reopens at launch instead of Today (D76); an explicit
+  deep link still wins.
   Each screen change is a real history entry (pushState) so back works; sub-pages
   have a visible ‹ Back button named after the screen it returns to (iOS
   home-screen apps have no reliable back swipe). Back from a deep link goes to
@@ -361,6 +382,14 @@ Screens:
   `LabMarker.tsx`, `LabPanels.tsx` (list + panel), `LabImport.tsx`, `LabParts.tsx` (dates,
   status chip, range band, result sheet). `src/goalText.ts` – a goal version in words
   (goals.csv and "Changed between draws").
+- `src/workouts/program.ts` (D73, D76, D77) – pure: the program CSV parser (`parseProgramCsv`, row-by-row reasons),
+  week → phase → day (`weekNumber`, `programWeek`, `daysOfWeek`, `weekSettings`, `dayPlan`), session items
+  (`sessionItems`, easy halving, `groupItems`, `targetText`), `setsText` / `lastText`, `weightHint`, `setVolume`, `bestSet`,
+  `weekRange`. `src/workouts/store.ts` – Dexie: import / replace / retire / activate programs, start a session (blank
+  set rows, weights from last time), set and item edits (each written at once), swap, add/remove sets and extra
+  exercises, finish, move, delete / restore, `lastSetsFor`, `exerciseHistory`, `weekVolume`, `useLifting`.
+  `src/screens/Lifting.tsx` (Training card, log, sessions, exercise history), `ProgramScreens.tsx` (Program, Import).
+  Tested in `workouts.test.ts`.
 - `src/screens/Weight.tsx` – Today's Weight tile, Health's Weight card, the Weight screen, the
   add/edit sheet, the weight sparkline (trend line + scale dots).
 - `src/backup/csv.ts` – the CSV exports. `src/backup/share.ts` – iOS share
@@ -802,6 +831,39 @@ The decisions are D53–D56 (see Decisions). Details:
 - Out of scope: PDF/photo extraction of lab reports, charts beyond sparklines and the range
   band, doctor-visit PDF, any interpretation text beyond "discuss with your provider".
 
+## Training program and lifting log (D73, D76–D78)
+
+The decisions are D73, D76, D77 and D78 (see Decisions). Details:
+- Import format (CSV, header required, any column order):
+  `kind,phase,weeks,weekday,day_name,order,name,sets,reps_low,reps_high,unit,per_side,load,pair,step_lb,reps_left,minutes,optional,easy,swap,notes`.
+  kind week | exercise | cardio | stretch. weeks "1-4" or "8". weekday Mon…Sun (any case, 3+ letters); week rows may list
+  several ("Mon,Tue,Wed", in quotes; blank = every day); other rows exactly one. Exercise rows need day_name, order, name,
+  sets, reps_low (reps_high blank = same), load (barbell, dumbbell, dumbbells, cable, machine, kettlebell, bodyweight,
+  band); unit reps (default) | steps | sec; per_side / optional / easy yes|no|blank; pair one letter; step_lb a number
+  (blank = no hint); reps_left "2" / "2-3" / "4+". Cardio/stretch rows need minutes. Every problem of a row is listed
+  (line + reasons); also a weekday named two ways in overlapping weeks, or the same exercise twice on a day. A row with
+  more columns than the header is refused ("a comma inside a field needs quotes"). Nothing imports until no row has a
+  problem.
+- Programs (`programs`): one active; a new import retires it; "Replace plan" keeps the same program (rows, csv, name,
+  start date replaced). Sessions keep a snapshot of their items, and history is linked by exercise name
+  (`exerciseKey`: trimmed, spaces collapsed, any case), so re-importing never touches logged data.
+- Week = floor(days since start / 7) + 1 (calendar days, DST-safe); before the start week 1 (to try it); after the last
+  week the last week repeats. The weekday picks the day; the day's rows give its name and phase. Week rows: those for
+  every day first, then ones naming this weekday; they set the default reps left (rep sets only; a row's own reps_left
+  always wins), easy and notes. Easy = sets ÷ 2 rounded up, "about 10% lighter" on the target, no weight hint.
+- Session (`workoutSessions`): startedAt = the Start tap, endedAt = the Finish tap (kept for COROS linking in v1b),
+  date = startedAt's local day; items = the plan snapshot + skipped / note / done / swapped / extra. Sets
+  (`workoutSets`): created blank at Start (one per set), every keystroke / ✓ / chip saved at once; only ✓ (`done`) sets
+  count anywhere. Weight prefill = last time's set n (else its last set); bodyweight 0; band none. Reps blank.
+- Last time = the latest other session with done sets of the name being logged. Swap logs the item's sets under the
+  swap's name (from swap "Name (reason)"); not-done sets take that name's last weights; swapping back restores the name.
+- Hint "Try +N lb": every done set last time reached reps_high and the row has step_lb; → last time's heaviest + step,
+  applied to not-done sets on tap. Not on easy days or swapped items.
+- Lb lifted per set = weight × reps, × 2 for dumbbells, × 2 per side; bodyweight = the added weight; bands and sec sets
+  0. "This week" = Monday–Sunday. Best set = heaviest weight, more reps break ties.
+- Out of scope now: linking COROS workouts and manual (non-program) workouts (v1b), tests/benchmarks (v1c), month/year
+  totals (Insights), a rest timer.
+
 ## Weight (D38, D39, D40)
 
 The decisions are D38, D39 and D40 (see Decisions). Details:
@@ -1015,11 +1077,16 @@ owner asks, and update this list and its tests.
   caffeine.csv has `linked_food` (the food entry's name); food_log.csv has `linked_caffeine_mg`.
 - Lab markers, panels, results and lab settings are in every backup. An older backup (before
   version 11) restores with none (default prep list). CSV: labs.csv (the import format, above).
+- Programs, lifting sessions and sets are in every backup. An older backup (before version 16) restores with none.
+  CSVs: sessions.csv (date, start, end, minutes, program, week, phase, day, status, sets_done, lb_lifted, skipped, notes)
+  and sets.csv (one row per ✓ set: date, session_start, day, exercise, planned_exercise (when swapped), set, weight_lb,
+  reps, unit, reps_left, load, per_side, lb_lifted, logged_at). A lifting session counts as hand-logged data for the
+  backup reminder.
 - Weigh-ins are in every backup. An older backup (before version 7) restores
   with no weigh-ins and the weight goal's first version (defaults).
 - Reminder: Settings shows "Last backup: Never / Today / Yesterday / N days ago".
   Today shows a dismissible banner "Back up your Phred data" when the last backup
-  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in, a weigh-in, a supplement log, a food entry or a lab panel;
+  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in, a weigh-in, a supplement log, a food entry, a lab panel or a lifting session;
   ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
 ## COROS sync (D21, D22, D24, D25)
@@ -1294,6 +1361,15 @@ Version 15 adds (migrateToV15: each food's barcode rewritten in canonical form, 
 - `foods` gets an index on barcode (`'++id, name, fdcId, lastUsedAt, barcode'`). `foods.source` can also be
   'Open Food Facts'. An older backup restores with its barcodes made canonical.
 
+Version 16 adds (no data to move) (D73, D76–D78):
+- `programs`: ++id, status: name, startDate, status ('active' | 'retired'), rows (parsed plan rows), csv, retiredAt,
+  source 'import', createdAt, updatedAt.
+- `workoutSessions`: ++id, date, status: status ('active' | 'done'), startedAt, endedAt|null (ISO with offset),
+  programId, programName, week, phase, dayName, weekday, weekNotes[], items[] (SessionItem), source 'manual', createdAt,
+  updatedAt.
+- `workoutSets`: ++id, sessionId, exerciseKey, date: itemId, exercise, idx, weightLb|null, reps|null, repsLeft (0–4,
+  4 = "4+")|null, unit, load, perSide, done, loggedAt|null, source 'manual'.
+
 Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - `supplementItems` gets an index on barcode (`'++id, name, barcode'`); `barcode` = the canonical code
   (src/barcode/barcode.ts) | null. In every backup; an older backup restores with null.
@@ -1314,9 +1390,9 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D7 No backend, accounts, analytics, or third-party scripts. Outside calls: COROS MCP, USDA FoodData Central (D49), NIH DSLD (supplement labels by barcode, D67), Open Food Facts (food by barcode, read-only, D67), the FIT download links COROS hands out (during the sync for new workouts, D63, and on the workout screen on request). (The OCR files and the barcode decoder are served from our own site, D48, D66.)
 - D14 US units (lb, fl oz, mi, °F); nutrients in USDA units (g, mg, µg).
 - D15 ISO timestamps with local offset. A day starts at local midnight. Sleep and HRV belong to the wake-up day (matches COROS). Exception: D34's before-4 AM night check-in rule.
-- D16 Every logged or synced data record stores its source (manual, COROS, etc.). Config tables (settings, tags) and raw COROS response logs don't need one.
+- D16 Every logged or synced data record stores its source; config tables and raw COROS logs don't need one.
 - D17 All health data stays on the phone. API keys are entered in Settings, never committed.
-- D18 Backup = phred-backup-YYYY-MM-DD.json via share sheet → Save to Files. Includes all health data and goals, including COROS history (COROS only re-sends ~90 days). Excludes COROS tokens and all other COROS sign-in settings (sign in again after a restore), the USDA API key, and the backup reminder's own settings. Restore previews first, replaces everything in one transaction, migrates older versions, refuses newer ones. CSV export of each data type. Banner if the last backup is older than 7 days and something has been logged by hand (water, caffeine, check-in, weigh-in, supplement log, food).
+- D18 Backup = phred-backup-YYYY-MM-DD.json via share sheet → Save to Files. Includes all health data and goals, including COROS history (COROS only re-sends ~90 days). The backup excludes COROS tokens and all COROS sign-in settings and the backup reminder's own settings (sign in to COROS again after a restore); the USDA API key is also left out (D49). Restore previews first, replaces everything in one transaction, migrates older versions, refuses newer ones. CSV export of each data type. Banner if the last backup is older than 7 days and something has been logged by hand (water, caffeine, check-in, weigh-in, supplement log, food).
 - D19 One feature per prompt, tested on the phone before the next.
 - D20 Every prompt starts with "Read CLAUDE.md first"; Claude Code updates CLAUDE.md when decisions change.
 - D21 Read-only COROS allowlist enforced in code (any other tool throws). Current names (COROS tool list, Dec 17 2026): querySleepOverview, querySleepHrv, queryDailyHealthData, querySportRecords, queryActivitySummary, queryActivityDetail, queryActivityLapData, queryEvoLab (sections overview / recovery / trainingLoad), queryHeartRateTimeSeries; approved Dec 17 2026: queryActivityFitFileDownloadUrls, downloadActivityFitFiles, queryStressTimeSeries, queryHealthCheckTimeSeries, querySleepStages, queryPersonalRecords; approved Dec 18 2026: queryUserInfo (account profile, fetched each sync and kept raw only). Also, a tool the server's own tools/list marks as changing data (readOnlyHint false) is never called, even if allowlisted (`assertNotChangingData`). Older names, kept only for as long as the server's tools/list still offers them: queryRestingHeartRate, queryAvgHeartRate, queryStressLevel, queryRecoveryStatus, queryTrainingLoadAssessment, getActivityDetail. Never write tools (e.g. saveWeight, uploadActivityFile, create/update/schedule workouts and plans, uploadRouteFile, submitFeedback).
@@ -1324,10 +1400,10 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D23 Trust levels: high = resting HR, steady-cardio HR, sleep timing/duration; trend-only = HRV, sleep score, stages, recovery %; low = workout calories and HR during lifting. Watch calories never drive food targets. Lifting effort comes from RPE.
 - D24 Not worn = steps < 1,000 AND no sleep record. Excluded from all averages and baselines.
 - D25 COROS strength laps give per-set reps (approximate), set time, HR, totals, rest. Exercise name is only a body-part category and weight is 0, so lifting details are logged in Phred.
-- D26 Always dark and calm: near-black background, lighter cards, one mint accent, muted green/amber/coral status, system font, tabular numbers. Medium density with comfortable spacing (the current screens are the reference). Theme lives in src/theme.ts.
+- D26 Always dark and calm, near-black background, lighter cards, one mint accent, muted green/amber/coral, system font, tabular numbers, theme in src/theme.ts.
 - D27 Readiness v1 (watch score) = 40% HRV + 35% RHR + 25% sleep, re-weighted if one part is missing, "Not enough data" if 2+ are missing. HRV z vs COROS baseline/range → clamp(70+30z); RHR d vs median of 30 worn days → clamp(85−7d); sleep = asleep / sleep goal. Labels ≥70 Ready, 50–69 Moderate, <50 Take it easy; reasons shown, weakest first. D35 adds the check-in adjustment.
 - D28 Small trend lines are hand-drawn SVG sparklines. Full charts use uPlot, bundled and self-hosted, dark-theme styled.
-- D30 Today is the home tab and opens on every launch. Gear on Today → Settings. Sub-pages keep explicit ‹ Back buttons (the iOS home-screen back swipe is unreliable).
+- D30 Today is the home tab and opens on every launch (except a lifting session in progress, which reopens, D76). Gear on Today → Settings. Sub-pages keep explicit ‹ Back buttons (the iOS home-screen back swipe is unreliable).
 - D31 Starting goal values (the editable, versioned Goals in the app are the source of truth): water 75 oz → 85 (Mon 12-21) → 95 (Mon 12-28), +15 oz on days with ≥45 COROS exercise minutes; caffeine cap 190 mg, late cutoff 2 PM, bedtime estimate with a 5 h half-life labeled an estimate; sleep 7.5 h.
 - D32 Flexibility rule: nothing rigid. Log by tapping "+ Add" and typing the amount; recent chips are optional shortcuts; libraries (drinks) build themselves from what's logged, nothing seeded. Every goal is editable on Settings → Goals and versioned by start date (past days keep their old goal).
 - D33 New Claude Code session for each new feature prompt (CLAUDE.md carries context). Same session only for fixes to what it just built.
@@ -1367,6 +1443,10 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D71 Add another: after saving a food entry the sheet stays, "Added X to Dinner", with "Add another to Dinner" (same date, meal and time) and "Done". "Add several" (many foods in one sheet) is dropped in favor of Add another and saved meals (D72).
 - D72 Saved meals (planned, Food v2b): save a group of foods and log it in one tap. Not built yet.
 - D70 Every add/edit sheet (food, quick estimate, water, caffeine, linked drinks, supplements, weigh-ins) has a date + time picker with a 'Yesterday' chip; no future dates. The Food tab has a ‹ date › day switcher so Food/Water/Caffeine show and add to the chosen day; Today tiles stay on today. Moving an entry re-files it to the new day; linked drink pairs move together. All per-day math uses the entry's own date. Between midnight and 4 AM, add sheets default to yesterday (same idea as D34).
+- D73 Training program: imported as CSV (paste → preview → import, like labs), problems listed row by row and nothing imported until fixed. One active program; programs can be retired (and made active again); re-importing replaces the plan and keeps all history (linked by exercise name). Editable start date; week = weeks since the start date; the week picks the phase and the weekday picks the day. Week rows set default reps left, easy weeks/days (half the sets, rounded up, about 10% lighter) and notes.
+- D76 Live lifting log: Training's "Today's workout" card (any other day can be picked; before the start date it says "Starts …" but any day can be tried), one screen with every exercise in order and pairs together, target, cue and "Last:"; weight prefilled from last time, reps typed (target as placeholder), optional reps-left chips, ✓ per set; missed reps are never an error. Add/remove set, skip, swap (logged under the swap's own name and history), extra exercises, a note per exercise, cardio/stretch checkboxes. Every change is saved at once and a workout in progress reopens at launch. Start and Finish taps are stored (for COROS linking in v1b). Past sessions can be opened, edited (D70 picker) or deleted with Undo. No rest timer.
+- D77 Progression and volume: "Try +step lb" when every set last time hit the top of the rep range (tap applies it). Exercise history (date, each set, best set). Lb lifted = weight × reps, × 2 for dumbbells, × 2 per side; bodyweight counts only added weight; bands 0 (timed sets 0). Training shows this week's (Mon–Sun) lb lifted; month/year totals wait for Insights.
+- D78 Workouts data: programs, sessions and sets are new tables with a source (D16), in every backup (older backups still restore), with sessions.csv and sets.csv. COROS still records time and heart rate; linking COROS workouts and manual workouts come in v1b, tests in v1c.
 - D75 Night check-in "Grateful for…": an optional multi-line text box after the 1–5 scales and before the note (tags sit between them, as before), skippable and editable like the rest. Shown as a one-line preview on night check-ins in the Check-ins list and in full when opened. In backups and checkins.csv (`grateful` column); no schema bump (older backups restore without it). No reminders or prompts.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.

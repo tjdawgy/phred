@@ -6,7 +6,8 @@
 //     items (supplements & meds list), item/new, item/ID (item editor),
 //     add[/<meal>] (Add food), entry/ID (edit a food entry), custom/new, custom/ID
 //     (create / edit your own food), estimate[/<meal>] (Quick estimate), library,
-//     labs, labs/marker/ID, labs/panels, labs/panel/new|ID, labs/import, labs/next
+//     labs, labs/marker/ID, labs/panels, labs/panel/new|ID, labs/import, labs/next,
+//     program, program/import, session/ID (lifting log), sessions, exercise/NAME
 // A sub-page opens in the tab you're in (Goals from Water stays in Food).
 // Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
 // their home tab (see HOME_TAB) and the address is rewritten.
@@ -50,7 +51,12 @@ export type Page =
   | { name: 'labPanels' }
   | { name: 'labPanel'; id: string } // 'new' or the panel's id
   | { name: 'labImport' }
-  | { name: 'labNext' };
+  | { name: 'labNext' }
+  | { name: 'program' }
+  | { name: 'programImport' }
+  | { name: 'session'; id: string }
+  | { name: 'sessions' }
+  | { name: 'exercise'; id: string }; // id = the exercise name
 
 /** A tab, and the sub-page open in it (none = the tab's top page). */
 export interface Route {
@@ -84,6 +90,11 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   labPanel: 'health',
   labImport: 'health',
   labNext: 'health',
+  program: 'training',
+  programImport: 'training',
+  session: 'training',
+  sessions: 'training',
+  exercise: 'training',
 };
 
 const PAGE_TITLE: Record<Page['name'], string> = {
@@ -109,6 +120,11 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   labPanel: 'Panel',
   labImport: 'Import results',
   labNext: 'Next labs',
+  program: 'Program',
+  programImport: 'Import program',
+  session: 'Workout',
+  sessions: 'Lifting sessions',
+  exercise: 'Exercise',
 };
 
 const MEAL_NAMES = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -123,6 +139,19 @@ function parsePage(path: string): Page | null {
   if (path === 'labs/panels') return { name: 'labPanels' };
   if (path === 'labs/import') return { name: 'labImport' };
   if (path === 'labs/next') return { name: 'labNext' };
+  if (path === 'program') return { name: 'program' };
+  if (path === 'program/import') return { name: 'programImport' };
+  if (path === 'sessions') return { name: 'sessions' };
+  const ss = path.match(/^session\/(\d+)$/);
+  if (ss) return { name: 'session', id: ss[1] };
+  const ex = path.match(/^exercise\/(.+)$/);
+  if (ex) {
+    try {
+      return { name: 'exercise', id: decodeURIComponent(ex[1]) };
+    } catch {
+      return null;
+    }
+  }
   const lm = path.match(/^labs\/marker\/(\d+)$/);
   if (lm) return { name: 'labMarker', id: lm[1] };
   const lp = path.match(/^labs\/panel\/(new|\d+)$/);
@@ -179,6 +208,9 @@ function pagePath(p: Page): string {
   if (p.name === 'labPanels') return 'labs/panels';
   if (p.name === 'labImport') return 'labs/import';
   if (p.name === 'labNext') return 'labs/next';
+  if (p.name === 'programImport') return 'program/import';
+  if (p.name === 'session') return `session/${p.id}`;
+  if (p.name === 'exercise') return `exercise/${encodeURIComponent(p.id)}`;
   if (p.name === 'labMarker') return `labs/marker/${p.id}`;
   if (p.name === 'labPanel') return `labs/panel/${p.id}`;
   if (p.name === 'checkin') return `checkin/${p.kind}${p.date ? `/${p.date}` : ''}`;
@@ -271,16 +303,32 @@ export function backLabel(): string {
  * explicit deep link. A page the app itself navigated to (it has our history
  * state, e.g. iOS reloading the app, or an update) is not a deep link.
  * Old routes are rewritten to their new address. Returns the route to show.
+ * A lifting session in progress (D76, `activeWorkout` = its id) reopens instead of Today,
+ * so a workout survives iOS closing the app; an explicit deep link still wins.
  */
-export function launchRoute(hash: string, state: unknown): { route: Route; href: string } {
+export function launchRoute(hash: string, state: unknown, activeWorkout: string | null = null): { route: Route; href: string } {
   const fromApp = !!(state && typeof state === 'object' && (state as { phred?: boolean }).phred);
-  const route: Route = fromApp ? { tab: 'today' } : parseHash(hash);
+  const deep = !fromApp && hash.replace(/^#\/?/, '').replace(/\/$/, '') !== '' ? parseHash(hash) : null;
+  const explicit = deep && (deep.tab !== 'today' || deep.page);
+  const route: Route = explicit
+    ? deep
+    : activeWorkout && /^\d+$/.test(activeWorkout)
+      ? { tab: 'training', page: { name: 'session', id: activeWorkout } }
+      : fromApp
+        ? { tab: 'today' }
+        : parseHash(hash);
   return { route, href: hrefFor(route) };
 }
 
 /** Run once before the first render. */
 export function initRoute() {
-  const { href } = launchRoute(location.hash, history.state);
+  let active: string | null = null;
+  try {
+    active = localStorage.getItem('phred.activeWorkout');
+  } catch {
+    active = null;
+  }
+  const { href } = launchRoute(location.hash, history.state, active);
   if (location.hash !== href || history.state != null) history.replaceState(null, '', href);
 }
 

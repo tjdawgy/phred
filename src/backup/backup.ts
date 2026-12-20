@@ -171,6 +171,9 @@ const LABELS: Record<string, [label: string, dateField: string | null]> = {
   labResults: ['Lab results', null],
   labMarkers: ['Lab markers', null],
   labSettings: ['Next labs & prep', null],
+  programs: ['Training programs', null],
+  workoutSessions: ['Lifting sessions', 'date'],
+  workoutSets: ['Lifting sets', 'date'],
   tags: ['Tags', null],
   settings: ['Settings', null],
   imports: ['Old Shortcut imports', 'importedAt'],
@@ -208,7 +211,8 @@ export async function hasManualData(db: HealthDB): Promise<boolean> {
       (await db.weights.count()) +
       (await db.supplementLogs.count()) +
       (await db.foodLogs.count()) +
-      (await db.labPanels.count()) >
+      (await db.labPanels.count()) +
+      (await db.workoutSessions.count()) >
     0
   );
 }

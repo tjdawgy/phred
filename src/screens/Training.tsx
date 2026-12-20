@@ -1,4 +1,4 @@
-// Training tab (D46): Activity, the weekly summary (last 8 weeks), and every workout
+// Training tab (D46): Today's workout (the program's day, D73/D76), Activity, the weekly summary (last 8 weeks), and every workout
 // (newest first, filter chips by sport); each opens the workout detail.
 import { useEffect, useMemo, useState } from 'react';
 import { db, type DailyMetrics, type Workout } from '../db';
@@ -14,6 +14,7 @@ import { isoDate } from '../util/time';
 import { useTodayData } from '../today/useTodayData';
 import { ChevronRight } from '../ui/icons';
 import { Zone2Card } from './HrZones';
+import { TodaysWorkoutCard } from './Lifting';
 import { formatDuration, kmToMiles } from '../util/units';
 
 const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('en-US'));
@@ -24,6 +25,7 @@ export function Training({ s }: { s: SyncController }) {
   return (
     <main className="tab-page">
       <h1>Training</h1>
+      <TodaysWorkoutCard />
       {data && <ActivityCard data={data} />}
       <LoadCard version={s.version} />
       {workouts && <WeeklySummary workouts={workouts} />}

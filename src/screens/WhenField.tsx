@@ -22,7 +22,7 @@ const nowHHMM = () => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-export function WhenField({ value, onChange, lateNight = false }: { value: When; onChange: (w: When) => void; lateNight?: boolean }) {
+export function WhenField({ value, onChange, lateNight = false, label = 'When' }: { value: When; onChange: (w: When) => void; lateNight?: boolean; label?: string }) {
   const [open, setOpen] = useState(false);
   const sheet = useContext(SheetTopContext);
   const box = useRef<HTMLDivElement>(null);
@@ -67,8 +67,8 @@ export function WhenField({ value, onChange, lateNight = false }: { value: When;
   if (!open)
     return (
       <div className="when-field">
-        <button type="button" className="when-row" onClick={expand} aria-label={`When: ${whenText(value, today)}. Change`}>
-          <span className="label">When</span>
+        <button type="button" className="when-row" onClick={expand} aria-label={`${label}: ${whenText(value, today)}. Change`}>
+          <span className="label">{label}</span>
           <span className="when-value">{whenText(value, today)}</span>
           <span className="text-link">Change</span>
         </button>
