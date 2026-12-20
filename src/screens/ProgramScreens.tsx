@@ -8,6 +8,8 @@ import {
   daysOfWeek,
   dayTitle,
   nextMonday,
+  phaseOf,
+  weekSettings,
   parseProgramCsv,
   programSummary,
   programWeek,
@@ -19,6 +21,7 @@ import {
 import { activateProgram, importProgram, retireProgram, updateProgram, useLifting } from '../workouts/store';
 import { useToast } from '../ui/Toast';
 import { BackBar } from './BackBar';
+import { ChevronLeft, ChevronRight } from '../ui/icons';
 
 export function ProgramScreen() {
   const data = useLifting(db);
@@ -96,7 +99,6 @@ function ProgramDetails({ p, today }: { p: Program; today: string }) {
   const [name, setName] = useState(p.name);
   const [start, setStart] = useState(p.startDate);
   const pw = programWeek(p.rows, p.startDate, today);
-  const days = daysOfWeek(p.rows, pw.planWeek);
   const sum = programSummary(p.rows);
   const changed = name.trim() !== p.name || start !== p.startDate;
   return (
@@ -119,18 +121,48 @@ function ProgramDetails({ p, today }: { p: Program; today: string }) {
         {!pw.beforeStart && pw.week > pw.lastWeek && ` · repeating week ${pw.lastWeek}`} · {sum.weeks} weeks · {sum.phases.length} phase
         {sum.phases.length === 1 ? '' : 's'} · {sum.exercises} exercises
       </p>
-      <h3>{pw.beforeStart ? 'Week 1' : 'This week'}</h3>
-      <ul className="preview-list">
-        {days.map((d) => (
-          <li key={d.weekday}>
-            <span>
-              <span className="muted">{WEEKDAY_SHORT[d.weekday]}</span> {d.dayName}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {days.length > 0 && <p className="small-text muted">{dayTitle('', pw.week, days[0].phase).replace(/^ · /, '')}</p>}
+      <WeekDays p={p} current={pw.week} lastWeek={pw.lastWeek} />
     </section>
+  );
+}
+
+/** ‹ Week N › and that week's days, each → its read-only preview. Starts on the current week (week 1 before the start date). */
+function WeekDays({ p, current, lastWeek }: { p: Program; current: number; lastWeek: number }) {
+  const [week, setWeek] = useState(Math.min(current, lastWeek));
+  const days = daysOfWeek(p.rows, week);
+  const phase = phaseOf(p.rows, week);
+  return (
+    <>
+      <div className="date-control week-control">
+        <button className="icon-button" aria-label="Previous week" disabled={week <= 1} onClick={() => setWeek(week - 1)}>
+          <ChevronLeft />
+        </button>
+        <span className="date-label">
+          Week {week}
+          <span className="muted small-text block">
+            {[phase ? dayTitle('', week, phase).replace(/^Week \d+ · /, '') : '', week === Math.min(current, lastWeek) ? (current > lastWeek ? `this week (week ${current})` : 'this week') : '', weekSettings(p.rows, week, -1).easy ? 'easy week' : '']
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </span>
+        <button className="icon-button" aria-label="Next week" disabled={week >= lastWeek} onClick={() => setWeek(week + 1)}>
+          <ChevronRight />
+        </button>
+      </div>
+      {days.length === 0 && <p className="muted small-text">Nothing planned this week.</p>}
+      {days.map((d) => {
+        const easy = weekSettings(p.rows, week, d.weekday).easy;
+        return (
+          <button key={d.weekday} className="list-row week-day-row" onClick={() => navigate({ name: 'dayPreview', weekday: d.weekday, week })}>
+            <span className="row-text">
+              <span className="muted">{WEEKDAY_SHORT[d.weekday]}</span> {d.dayName}
+              {easy && <span className="tag">easy</span>}
+            </span>
+            <ChevronRight />
+          </button>
+        );
+      })}
+    </>
   );
 }
 

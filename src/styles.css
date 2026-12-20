@@ -2467,6 +2467,32 @@ button.result > .clamp-2 {
 .lift-note {
   color: var(--c-moderate);
 }
+.lift-day-link {
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  min-height: 44px;
+}
+.week-control .date-label {
+  font-size: var(--fs-md);
+}
+.week-day-row {
+  width: 100%;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--c-border);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  align-items: center;
+}
 .good-text {
   color: var(--c-good);
 }

@@ -11,7 +11,7 @@ import { LabImportScreen } from './screens/LabImport';
 import { LabMarkerScreen } from './screens/LabMarker';
 import { LabPanelScreen, LabPanelsScreen } from './screens/LabPanels';
 import { LabsScreen, NextLabsScreen } from './screens/Labs';
-import { ExerciseScreen, SessionScreen, SessionsScreen } from './screens/Lifting';
+import { DayPreviewScreen, ExerciseScreen, SessionScreen, SessionsScreen } from './screens/Lifting';
 import { ProgramImportScreen, ProgramScreen } from './screens/ProgramScreens';
 import { Settings } from './screens/Settings';
 import { Supplements } from './screens/Supplements';
@@ -71,5 +71,6 @@ function Screen({ route, sync }: { route: Route; sync: ReturnType<typeof useSync
   if (p.name === 'session') return <SessionScreen key={p.id} id={p.id} />;
   if (p.name === 'sessions') return <SessionsScreen />;
   if (p.name === 'exercise') return <ExerciseScreen key={p.id} name={p.id} />;
+  if (p.name === 'dayPreview') return <DayPreviewScreen key={`${p.weekday}-${p.week ?? ''}`} weekday={p.weekday} week={p.week} />;
   return <WorkoutDetail id={p.id} version={sync.version} />;
 }

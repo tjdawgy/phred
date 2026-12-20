@@ -7,6 +7,7 @@ import { launchRoute, parseHash, hrefFor } from '../router';
 import {
   bestSet,
   dayPlan,
+  dayPreview,
   daysOfWeek,
   dayTitle,
   easySets,
@@ -211,6 +212,51 @@ describe('week → phase → day', () => {
   });
 });
 
+describe('day preview', () => {
+  const rows = parseProgramCsv(SAMPLE).rows;
+
+  it('defaults to the current program week (week 1 before the start date)', () => {
+    const before = dayPreview(rows, START, '2026-12-20', 1);
+    expect(before).toMatchObject({ week: 1, planWeek: 1 });
+    expect(before.day!.dayName).toBe('Leg Day 1');
+    expect(dayPreview(rows, START, '2027-01-18', 1)).toMatchObject({ week: 3, planWeek: 3 });
+    // After the last week: the shown week stays, the plan's last week is used.
+    expect(dayPreview(rows, START, '2027-04-05', 1)).toMatchObject({ week: 14, planWeek: 12 });
+    expect(dayPreview(rows, START, '2027-01-18', 2).day).toBeNull(); // rest day
+    expect(dayPreview(rows, START, '2027-01-18', 2).items).toEqual([]);
+  });
+
+  it('any week can be looked ahead to: Phase 2 exercises, the week 8 easy week', () => {
+    const wk6 = dayPreview(rows, START, '2026-12-20', 1, 6);
+    expect(wk6.day!.phase).toBe('2');
+    expect(wk6.items.map((i) => i.name)).toEqual(['Back squat', 'Dumbbell lunge']);
+    const wk8 = dayPreview(rows, START, '2026-12-20', 1, 8);
+    expect(wk8.day!.settings.easy).toBe(true);
+    expect(wk8.items.map((i) => [i.name, i.sets, i.easy])).toEqual([
+      ['Back squat', 2, true],
+      ['Dumbbell lunge', 2, true],
+    ]);
+    expect(targetText(wk8.items[0])).toBe('2 × 5–7 · 2 reps left · about 10% lighter');
+    expect(dayPreview(rows, START, '2026-12-20', 1, 7).items[0].sets).toBe(4); // not easy
+  });
+
+  it('shows pairs, per side, reps left, cue, swap, optional, cardio and stretch', () => {
+    const mon = dayPreview(rows, START, START, 1).items;
+    expect(mon[0]).toMatchObject({ name: 'Back squat', swapName: 'Goblet squat to a box', swapReason: 'knee', notes: 'Bar on upper back, thighs level with the floor', repsLeft: '3' });
+    expect(targetText(mon[1])).toBe('2 × 12–15 steps per side');
+    expect(mon.slice(2).map((i) => [i.kind, i.name, i.minutes])).toEqual([
+      ['cardio', 'Bike', 30],
+      ['stretch', 'After-lift stretch', 6],
+    ]);
+    const wed = dayPreview(rows, START, START, 3).items;
+    expect(groupItems(wed).map((g) => [g.pair, g.items.map((i) => i.name)])).toEqual([
+      ['A', ['EZ-bar curl', 'Rope pushdown']],
+      ['', ['Copenhagen plank']],
+    ]);
+    expect(wed.find((i) => i.name === 'Copenhagen plank')!.optional).toBe(true);
+  });
+});
+
 const set = (weightLb: number | null, reps: number | null, extra: Partial<SetLike> = {}): SetLike => ({ weightLb, reps, unit: 'reps', load: 'barbell', perSide: false, ...extra });
 
 describe('last time, hint, volume', () => {
@@ -272,6 +318,31 @@ describe('store: start, autosave, resume, swap, history, backup', () => {
     await importProgram(db, { rows: parsed.rows, csv: SAMPLE, name: 'Plan v1', startDate: START });
     return (await activeProgram(db))!;
   }
+
+  it('the preview is exactly what Start creates, for the current week or a chosen one, and previewing creates nothing', async () => {
+    const p = await program();
+    const now = at('2027-01-18T17:00:00-07:00'); // week 3
+    const pv = dayPreview(p.rows, p.startDate, '2027-01-18', 1);
+    const pv8 = dayPreview(p.rows, p.startDate, '2027-01-18', 1, 8);
+    dayPreview(p.rows, p.startDate, '2027-01-18', 3);
+    expect(await db.workoutSessions.count()).toBe(0);
+    expect(await db.workoutSets.count()).toBe(0);
+    expect(localStorage.getItem('phred.activeWorkout')).toBeNull();
+
+    const id = await startSession(db, p, 1, now);
+    let d = (await loadSession(db, id))!;
+    expect(d.session.items).toEqual(pv.items);
+    expect(d.session).toMatchObject({ week: pv.week, phase: pv.day!.phase, dayName: pv.day!.dayName });
+    for (const i of pv.items) expect(d.sets.filter((s) => s.itemId === i.id)).toHaveLength(i.sets);
+    await deleteSession(db, id);
+
+    // A look-ahead week (the week 8 easy week): Start logs it as that week, with the halved sets.
+    const id8 = await startSession(db, p, 1, now, 8);
+    d = (await loadSession(db, id8))!;
+    expect(d.session.items).toEqual(pv8.items);
+    expect(d.session).toMatchObject({ week: 8, phase: '2' });
+    expect(d.sets.filter((s) => s.exercise === 'Back squat')).toHaveLength(2);
+  });
 
   it('saves every change at once; reopening finds the workout in progress', async () => {
     const p = await program();
@@ -435,6 +506,14 @@ describe('store: start, autosave, resume, swap, history, backup', () => {
 });
 
 describe('routes', () => {
+  it('day previews', () => {
+    expect(parseHash('#/training/day/mon').page).toEqual({ name: 'dayPreview', weekday: 1 });
+    expect(parseHash('#/training/day/sun/week/8').page).toEqual({ name: 'dayPreview', weekday: 0, week: 8 });
+    for (const h of ['#/training/day/wed', '#/training/day/thu/week/12']) expect(hrefFor(parseHash(h))).toBe(h);
+    expect(parseHash('#/training/day/xyz').page).toBeUndefined();
+    expect(parseHash('#/training/day/mon/week/0').page).toBeUndefined();
+  });
+
   it('lifting pages live in Training', () => {
     for (const h of ['#/training/program', '#/training/program/import', '#/training/session/12', '#/training/sessions', '#/training/exercise/Back%20squat'])
       expect(hrefFor(parseHash(h))).toBe(h);

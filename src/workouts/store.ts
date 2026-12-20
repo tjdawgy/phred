@@ -5,11 +5,9 @@ import type { HealthDB, Program, WorkoutSession, WorkoutSet } from '../db';
 import { dayOf } from '../logging/day';
 import { isoDate, isoWithOffset } from '../util/time';
 import {
-  dayPlan,
+  dayPreview,
   exerciseKey,
   loggedName,
-  programWeek,
-  sessionItems,
   setVolume,
   weekRange,
   type Load,
@@ -140,12 +138,10 @@ function newSet(sessionId: number, date: string, item: SessionItem, idx: number,
  * Start: the program's day for the chosen weekday (its plan week from the start date; before the
  * start date, week 1) → the session and a blank set row per set (weights from last time).
  */
-export async function startSession(db: HealthDB, program: Program, weekday: number, now = new Date()): Promise<number> {
+export async function startSession(db: HealthDB, program: Program, weekday: number, now = new Date(), week?: number): Promise<number> {
   const date = isoDate(now);
-  const pw = programWeek(program.rows, program.startDate, date);
-  const day = dayPlan(program.rows, pw.planWeek, weekday);
+  const { week: w, day, items } = dayPreview(program.rows, program.startDate, date, weekday, week);
   if (!day) throw new Error('That day has nothing planned.');
-  const items = sessionItems(day);
   const lasts = new Map<string, WorkoutSet[]>();
   for (const i of items) if (i.kind === 'exercise') lasts.set(i.id, (await lastSetsFor(db, loggedName(i)))?.sets ?? []);
   const at = isoWithOffset(now);
@@ -157,7 +153,7 @@ export async function startSession(db: HealthDB, program: Program, weekday: numb
       endedAt: null,
       programId: program.id ?? null,
       programName: program.name,
-      week: pw.week,
+      week: w,
       phase: day.phase,
       dayName: day.dayName,
       weekday,
