@@ -1094,6 +1094,10 @@ textarea.text.note {
   font-weight: 600;
   color: var(--c-muted);
 }
+.grateful-preview {
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+}
 .checkin-kind {
   display: inline-block;
   width: 76px;

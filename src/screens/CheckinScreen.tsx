@@ -29,6 +29,7 @@ export function CheckinScreen({ kind, date: routeDate }: { kind: CheckinKind; da
   const [answers, setAnswers] = useState<Record<string, number | null>>({});
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [grateful, setGrateful] = useState('');
   const [tags, setTags] = useState<Tag[]>([]);
   const [suggestLate, setSuggestLate] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -43,6 +44,7 @@ export function CheckinScreen({ kind, date: routeDate }: { kind: CheckinKind; da
         setAnswers(c.answers);
         setTagIds(c.tagIds);
         setNote(c.note);
+        setGrateful(c.grateful ?? '');
       }
       if (kind === 'night') {
         const [caffeine, goals] = await Promise.all([caffeineOn(db, [date]), loadGoals(db)]);
@@ -64,7 +66,7 @@ export function CheckinScreen({ kind, date: routeDate }: { kind: CheckinKind; da
   async function onSave() {
     setSaving(true);
     try {
-      await saveCheckin(db, { date, kind, answers, tagIds, note });
+      await saveCheckin(db, { date, kind, answers, tagIds, note, grateful });
       toast(`${KIND_TITLE[kind]} saved`);
       goBack();
     } finally {
@@ -95,6 +97,22 @@ export function CheckinScreen({ kind, date: routeDate }: { kind: CheckinKind; da
             ))}
             <p className="muted small-text">Tap again to clear. Skip anything.</p>
           </section>
+
+          {kind === 'night' && (
+            <>
+              <h2>Grateful for…</h2>
+              <section className="card">
+                <textarea
+                  className="text note"
+                  rows={Math.min(10, Math.max(3, grateful.split('\n').length))}
+                  placeholder="Optional"
+                  aria-label="Grateful for"
+                  value={grateful}
+                  onChange={(e) => setGrateful(e.target.value)}
+                />
+              </section>
+            </>
+          )}
 
           <h2>Tags</h2>
           <section className="card">

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DB_VERSION, HealthDB, STORES, type CaffeineEntry, type CaffeineTarget, type Checkin, type Tag } from '../db';
 import { BACKUP_FORMAT, backupToJson, createBackup, migrateBackup, parseBackup, previewRows, restoreRows, type BackupFile } from '../backup/backup';
 import { allCsvFiles, checkinsCsv } from '../backup/csv';
-import { checkinDateFor, hadLateCaffeine, LATE_CAFFEINE_TAG, promptDue, STARTER_TAGS, summaryText } from '../checkins/checkins';
+import { checkinDateFor, gratefulPreview, hadLateCaffeine, LATE_CAFFEINE_TAG, promptDue, STARTER_TAGS, summaryText } from '../checkins/checkins';
 import { addTag, getCheckin, listTags, renameTag, saveCheckin, setTagHidden } from '../checkins/store';
 import { INITIAL_GOALS, type Goals } from '../goals';
 import { checkinAdjustment, computeReadiness, type ReadinessInputs } from '../readiness';
@@ -197,6 +197,81 @@ describe('check-ins and tags in the database', () => {
   });
 });
 
+// ---- D75: Grateful for… (night)
+describe('grateful for (D75)', () => {
+  const night = { date: '2026-12-16', kind: 'night' as const, answers: { mood: 4 }, tagIds: [], note: '' };
+
+  it('saves trimmed, keeps line breaks, and editing replaces it', async () => {
+    const db = new HealthDB(`gr-${Math.random()}`);
+    await saveCheckin(db, { ...night, grateful: '  Morning sun\nA good talk with Sam  ' });
+    expect((await getCheckin(db, '2026-12-16', 'night'))?.grateful).toBe('Morning sun\nA good talk with Sam');
+    await saveCheckin(db, { ...night, grateful: 'Quiet evening' });
+    expect(await db.checkins.count()).toBe(1);
+    expect((await getCheckin(db, '2026-12-16', 'night'))?.grateful).toBe('Quiet evening');
+    await saveCheckin(db, { ...night, grateful: '' }); // cleared on edit
+    expect((await getCheckin(db, '2026-12-16', 'night'))?.grateful).toBe('');
+  });
+
+  it('empty or blank stays empty; morning check-ins never get one', async () => {
+    const db = new HealthDB(`gr-${Math.random()}`);
+    await saveCheckin(db, { ...night, grateful: '   \n  ' });
+    await saveCheckin(db, { ...night, date: '2026-12-15' });
+    await saveCheckin(db, { ...night, kind: 'morning', answers: {}, grateful: 'ignored' });
+    expect((await getCheckin(db, '2026-12-16', 'night'))?.grateful).toBe('');
+    expect((await getCheckin(db, '2026-12-15', 'night'))?.grateful).toBe('');
+    expect(await getCheckin(db, '2026-12-16', 'morning')).not.toHaveProperty('grateful');
+  });
+
+  it('list preview: one line, whitespace collapsed; none when empty, missing or morning', () => {
+    expect(gratefulPreview({ kind: 'night', grateful: 'Sun\n\n  and   tea ' })).toBe('Sun and tea');
+    expect(gratefulPreview({ kind: 'night', grateful: '  ' })).toBeNull();
+    expect(gratefulPreview({ kind: 'night' })).toBeNull();
+    expect(gratefulPreview({ kind: 'morning', grateful: 'x' })).toBeNull();
+    expect(summaryText({ kind: 'night', answers: { mood: 4 }, tagIds: [], note: '', grateful: 'tea' })).toBe('Mood Good · grateful');
+    expect(summaryText({ kind: 'night', answers: {}, tagIds: [], note: '', grateful: '' })).toBe('Nothing answered');
+  });
+
+  it('backup round trip keeps it; an older backup without it restores fine', async () => {
+    const db = new HealthDB(`grbk-${Math.random()}`);
+    await saveCheckin(db, { ...night, grateful: 'Family dinner\nSunshine' });
+    const json = backupToJson(await createBackup(db));
+    const file = parseBackup(json);
+    const rows = await migrateBackup(file);
+    await db.transaction('rw', db.tables, () => Promise.all(db.tables.map((t) => t.clear())));
+    await restoreRows(db, rows, file.exportedAt);
+    expect((await getCheckin(db, '2026-12-16', 'night'))?.grateful).toBe('Family dinner\nSunshine');
+
+    // A file written before D75 has no grateful key on its check-ins.
+    const oldFile = JSON.parse(json);
+    for (const r of oldFile.tables.checkins) delete r.grateful;
+    const parsed = parseBackup(JSON.stringify(oldFile));
+    await restoreRows(db, await migrateBackup(parsed), parsed.exportedAt);
+    const c = (await getCheckin(db, '2026-12-16', 'night'))!;
+    expect(c.answers).toEqual({ mood: 4 });
+    expect(c.grateful).toBeUndefined();
+    expect(gratefulPreview(c)).toBeNull();
+    expect(summaryText(c)).toBe('Mood Good');
+  });
+
+  it('a version-6 backup (first with check-ins) restores its check-ins with no grateful text', async () => {
+    const v6: BackupFile = {
+      format: BACKUP_FORMAT,
+      schemaVersion: 6,
+      appVersion: '0.1.0',
+      exportedAt: '2026-12-16T16:00:00.000Z',
+      tables: {
+        checkins: [{ id: 1, date: '2026-12-15', kind: 'night', answers: { mood: 3 }, tagIds: [], note: 'ok', source: 'manual', createdAt: 'x', updatedAt: 'x' }],
+      },
+    };
+    const db = new HealthDB(`gr6-${Math.random()}`);
+    const file = parseBackup(JSON.stringify(v6));
+    await restoreRows(db, await migrateBackup(file), file.exportedAt);
+    const c = (await getCheckin(db, '2026-12-15', 'night'))!;
+    expect(c.note).toBe('ok');
+    expect(gratefulPreview(c)).toBeNull();
+  });
+});
+
 // ---- migration from version 5
 describe('migration from version 5', () => {
   it('adds empty check-ins and the starter tags, keeping existing data', async () => {
@@ -287,11 +362,23 @@ describe('checkins.csv', () => {
       c('2026-12-15', 'morning', {}, []),
     ];
     expect(lines(checkinsCsv(rows, tags))).toEqual([
-      'date,kind,rested,energy,mood,soreness,stress,day_rating,tags,note',
-      '2026-12-15,morning,,,,,,,,',
-      '2026-12-16,morning,4,,5,1,,,travel,',
-      '2026-12-16,night,,2,3,,5,1,"late caffeine; Run, long","long ""day"""',
+      'date,kind,rested,energy,mood,soreness,stress,day_rating,tags,note,grateful',
+      '2026-12-15,morning,,,,,,,,,',
+      '2026-12-16,morning,4,,5,1,,,travel,,',
+      '2026-12-16,night,,2,3,,5,1,"late caffeine; Run, long","long ""day""",',
     ]);
+  });
+
+  it('grateful column (D75): the text, quoted when needed; blank when skipped or on older rows', () => {
+    const night = { ...c('2026-12-17', 'night', { mood: 4 }, []), grateful: 'Sun, a walk\nand "tea"' };
+    const empty = { ...c('2026-12-18', 'night', {}, []), grateful: '' };
+    const old = c('2026-12-19', 'night', {}, []); // no grateful key at all
+    expect(checkinsCsv([night, empty, old], tags).replace(/^\uFEFF/, '')).toBe(
+      'date,kind,rested,energy,mood,soreness,stress,day_rating,tags,note,grateful\r\n' +
+        '2026-12-17,night,,,4,,,,,,"Sun, a walk\nand ""tea"""\r\n' +
+        '2026-12-18,night,,,,,,,,,\r\n' +
+        '2026-12-19,night,,,,,,,,,\r\n',
+    );
   });
 
   it('is part of the CSV export', () => {

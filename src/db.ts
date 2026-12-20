@@ -326,6 +326,8 @@ export interface Checkin {
   answers: Record<string, number | null>;
   tagIds: string[];
   note: string;
+  /** Night only (D75): "Grateful for…", trimmed; '' = skipped. Missing on older rows = ''. No index, no version bump. */
+  grateful?: string;
   source: ManualSource;
   createdAt: string; // ISO 8601 with offset
   updatedAt: string;

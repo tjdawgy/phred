@@ -26,6 +26,8 @@ export interface CheckinInput {
   answers: Record<string, number | null>;
   tagIds: string[];
   note: string;
+  /** Night only (D75); ignored for morning. */
+  grateful?: string;
 }
 
 export const getCheckin = (db: HealthDB, date: string, kind: CheckinKind) =>
@@ -41,6 +43,7 @@ export async function saveCheckin(db: HealthDB, c: CheckinInput, now = isoWithOf
       answers: { ...c.answers },
       tagIds: [...new Set(c.tagIds)],
       note: c.note.trim(),
+      ...(c.kind === 'night' ? { grateful: (c.grateful ?? '').trim() } : {}),
       source: 'manual',
       createdAt: old?.createdAt ?? now,
       updatedAt: now,
