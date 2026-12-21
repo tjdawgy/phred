@@ -15,6 +15,7 @@ import { useTodayData } from '../today/useTodayData';
 import { ChevronRight } from '../ui/icons';
 import { Zone2Card } from './HrZones';
 import { TodaysWorkoutCard } from './Lifting';
+import { GoalsCard, ThisWeeksTests } from './ProgramTests';
 import { formatDuration, kmToMiles } from '../util/units';
 
 const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('en-US'));
@@ -26,6 +27,8 @@ export function Training({ s }: { s: SyncController }) {
     <main className="tab-page">
       <h1>Training</h1>
       <TodaysWorkoutCard />
+      <ThisWeeksTests />
+      <GoalsCard />
       {data && <ActivityCard data={data} />}
       <LoadCard version={s.version} />
       {workouts && <WeeklySummary workouts={workouts} />}

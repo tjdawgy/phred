@@ -13,7 +13,7 @@ import {
   parseProgramCsv,
   programSummary,
   programWeek,
-  PROGRAM_CSV_HEADER,
+  PROGRAM_CSV_FULL_HEADER,
   startText,
   WEEKDAY_SHORT,
   type ParsedProgram,
@@ -208,7 +208,7 @@ export function ProgramImportScreen() {
           {s.pasteBox && (
             <section className="card">
               <p className="muted small-text">Long-press the box and choose Paste.</p>
-              <textarea className="text lab-paste" value={s.text} onChange={(e) => setS({ ...s, text: e.target.value })} placeholder={PROGRAM_CSV_HEADER.join(',')} />
+              <textarea className="text lab-paste" value={s.text} onChange={(e) => setS({ ...s, text: e.target.value })} placeholder={PROGRAM_CSV_FULL_HEADER.join(',')} />
               <button className="button primary" disabled={!s.text.trim()} onClick={() => read(s.text)}>
                 Check
               </button>
@@ -267,6 +267,7 @@ function ProgramPreview({
         <h3>
           {parsed.rows.length} row{parsed.rows.length === 1 ? '' : 's'} read · {sum.weeks} week{sum.weeks === 1 ? '' : 's'} · {sum.days} day{sum.days === 1 ? '' : 's'} ·{' '}
           {sum.exercises} exercise{sum.exercises === 1 ? '' : 's'}
+          {sum.tests > 0 && ` · ${sum.tests} test${sum.tests === 1 ? '' : 's'}`}
         </h3>
         {sum.phases.length > 0 && <p className="small-text muted">Phases: {sum.phases.join(', ')}</p>}
         {parsed.bad.length > 0 && (
@@ -338,11 +339,16 @@ function ProgramFormatHelp() {
     <details className="card small lab-format">
       <summary className="muted small-text">Import format</summary>
       <p className="small-text">CSV with this header line:</p>
-      <p className="mono small-text">{PROGRAM_CSV_HEADER.join(',')}</p>
+      <p className="mono small-text">{PROGRAM_CSV_FULL_HEADER.join(',')}</p>
       <p className="muted small-text">
         kind: week, exercise, cardio or stretch. weeks: 1-4 or 8. weekday: Mon … Sun (week rows may list several, in quotes). unit: reps, steps or sec. load:
         barbell, dumbbell, dumbbells, cable, machine, kettlebell, bodyweight or band. pair: a letter (same letter = done together). step_lb: added when the
         hint fires. reps_left: like 2-3 (week rows set the default). easy (week rows): yes = half the sets. swap: “Name (reason)”.
+      </p>
+      <p className="muted small-text">
+        Tests (kind test; the last 7 columns are optional for files without tests): phase, weeks, weekday (blank = any day that week), name, notes.
+        test_key links a baseline to its retest; test_role baseline or retest; measure lb, reps, m, time (mm:ss), in or yesno; better higher or lower;
+        goal_type pct or abs (improve by goal_low–goal_high percent or units), beat (any improvement) or yes (the retest is Yes).
       </p>
     </details>
   );

@@ -2637,3 +2637,64 @@ input.text.set-input {
   border-color: var(--c-accent);
   color: var(--c-on-accent);
 }
+
+/* Program tests and goals (D80) */
+.test-card {
+  border-color: var(--c-accent);
+}
+.lift-test-name {
+  font-size: var(--fs-md);
+}
+.test-input {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.test-input input.text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.test-sign {
+  flex: none;
+  min-width: 44px;
+}
+.tag.test-status.met {
+  color: var(--c-accent);
+  border: 1px solid var(--c-accent);
+}
+.tag.test-status.set {
+  color: var(--c-text);
+  border: 1px solid var(--c-border);
+}
+.tag.test-status.quiet {
+  color: var(--c-muted);
+  border: 1px solid var(--c-border);
+}
+.test-result {
+  border-top: 1px solid var(--c-border);
+  padding-top: var(--space-1);
+  margin-top: var(--space-1);
+}
+.test-target {
+  margin: var(--space-1) 0;
+  font-variant-numeric: tabular-nums;
+}
+.test-edit {
+  margin-top: var(--space-2);
+}
+.week-row {
+  min-height: 36px;
+  border-top: 1px solid var(--c-border);
+}
+.met-text {
+  color: var(--c-accent);
+}
+.test-card .button-row,
+.test-edit .button-row {
+  margin-top: var(--space-2);
+}
+.tag.test-status {
+  flex: none;
+  white-space: nowrap;
+}

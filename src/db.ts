@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
-import type { Load, PlanRow, RepUnit, SessionItem } from './workouts/program';
+import type { Load, PlanRow, RepUnit, SessionItem, TestMeasure } from './workouts/program';
+import type { ConsistencyGoal } from './workouts/tests';
 import { migrateToV10, migrateToV12, migrateToV13, migrateToV14, migrateToV15, migrateToV5, migrateToV6, migrateToV7, migrateToV9 } from './migrations';
 
 // ---- Version 1 (shelved Apple Health Shortcut import; tables kept so existing data isn't lost)
@@ -612,6 +613,32 @@ export interface Program {
   source: 'import';
   createdAt: string;
   updatedAt: string;
+  /** Consistency goals (D80; no index, no version bump). Missing = DEFAULT_CONSISTENCY. */
+  consistency?: ConsistencyGoal;
+}
+
+/**
+ * A program test result (D80, version 17): one per program × test_key × role (entering it again
+ * replaces it). Kept apart from sets, so it never counts toward lb lifted.
+ */
+export interface TestResult {
+  id?: number;
+  programId: number;
+  /** test_key, lowercased. */
+  testKey: string;
+  role: 'baseline' | 'retest';
+  /** The test's name when entered. */
+  name: string;
+  measure: TestMeasure;
+  /** lb / reps / m / in as typed (in may be negative); time in seconds; yes = 1, no = 0. */
+  value: number;
+  date: string; // YYYY-MM-DD, local day of `at`
+  at: string; // ISO with offset
+  /** The lifting session it was entered in; null = Training tab or the goals page. */
+  sessionId: number | null;
+  source: 'manual';
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** One lifting session (D76). `startedAt` / `endedAt` (Start / Finish taps) let v1b link it to a COROS workout. */
@@ -717,6 +744,8 @@ export const STORES: Record<number, Record<string, string | null>> = {
     workoutSessions: '++id, date, status',
     workoutSets: '++id, sessionId, exerciseKey, date',
   },
+  // v17: program test results (D80). New empty table, nothing to move.
+  17: { testResults: '++id, &[programId+testKey+role], programId, date' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
@@ -756,6 +785,7 @@ export class HealthDB extends Dexie {
   programs!: EntityTable<Program, 'id'>;
   workoutSessions!: EntityTable<WorkoutSession, 'id'>;
   workoutSets!: EntityTable<WorkoutSet, 'id'>;
+  testResults!: EntityTable<TestResult, 'id'>;
 
   constructor(name = 'health') {
     super(name);

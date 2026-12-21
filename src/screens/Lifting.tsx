@@ -1,7 +1,7 @@
 // Lifting log (D76, D77): Training's "Today's workout" card, the live log (every change saved
 // at once), past sessions, and an exercise's history.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { db, type WorkoutSession, type WorkoutSet } from '../db';
+import { db, type Program, type WorkoutSession, type WorkoutSet } from '../db';
 import { clock12, dayOf, hhmmOf } from '../logging/day';
 import { dayText, whenIso, whenProblem, type When } from '../logging/when';
 import { goBack, navigate } from '../router';
@@ -58,7 +58,9 @@ import {
   type HistoryEntry,
   type SessionData,
 } from '../workouts/store';
+import { testsForDay } from '../workouts/tests';
 import { BackBar } from './BackBar';
+import { DayTests, sessionResultAt } from './ProgramTests';
 import { WhenField } from './WhenField';
 
 const minutesBetween = (a: string, b: string | null) => (b ? Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000)) : null);
@@ -118,11 +120,13 @@ export function TodaysWorkoutCard() {
   const day = dayPlan(p.rows, pw.planWeek, weekday);
   const days = daysOfWeek(p.rows, pw.planWeek);
   const exercises = day?.rows.filter((r) => r.kind === 'exercise') ?? [];
+  const todaysTests = testsForDay(p.rows, p.startDate, today, weekday, pw.week);
   const others = day?.rows.filter((r) => r.kind !== 'exercise') ?? [];
   return (
     <section className="card">
       <h2 className="card-title">Today's workout</h2>
       {pw.beforeStart && <p className="small-text lift-note">Starts {startText(p.startDate)} · you can try any day now</p>}
+      {todaysTests.length > 0 && <p className="small-text lift-note">Test first: {todaysTests.map((r) => r.name).join(' · ')}</p>}
       {day ? (
         <>
           <button className="lift-day lift-day-link" onClick={() => navigate({ name: 'dayPreview', weekday })}>
@@ -142,7 +146,14 @@ export function TodaysWorkoutCard() {
           <StartButton programId={p.id!} weekday={weekday} />
         </>
       ) : (
-        <p className="lift-day">Rest day · Week {pw.week}</p>
+        <>
+          <p className="lift-day">Rest day · Week {pw.week}</p>
+          {todaysTests.length > 0 && (
+            <button className="button secondary" onClick={() => navigate({ name: 'dayPreview', weekday })}>
+              Enter test result
+            </button>
+          )}
+        </>
       )}
       {days.length > 0 && (
         <>
@@ -212,9 +223,13 @@ export function DayPreviewScreen({ weekday, week }: { weekday: number; week?: nu
   const day = pv.day;
   const isCurrentWeek = pv.week === current.week;
   const groups = groupItems(pv.items);
+  // Tests (D80): from the start date on; results can be entered when this is the current week.
+  const tests = testsForDay(p.rows, p.startDate, today, weekday, pv.week);
+  const canEnter = isCurrentWeek && !current.beforeStart;
   return (
     <main className="lift-page">
       <BackBar title={day ? day.dayName : `${WEEKDAY_SHORT[weekday]} · Week ${pv.week}`} />
+      <DayTests program={p} rows={tests} readOnly={!canEnter} note={canEnter ? undefined : `Enter this result in week ${pv.week}, or any time on Training goals.`} />
       {day ? (
         <>
           <p className="small-text muted">
@@ -304,6 +319,7 @@ export function SessionScreen({ id }: { id: string }) {
   const sid = Number(id);
   const [data, setData] = useState<SessionData | null | undefined>(undefined);
   const [lasts, setLasts] = useState<Lasts>({});
+  const [program, setProgram] = useState<Program | null>(null);
   const [rev, setRev] = useState(0);
   const today = isoDate(new Date());
 
@@ -312,6 +328,7 @@ export function SessionScreen({ id }: { id: string }) {
     setData(d);
     setRev((r) => r + 1);
     if (!d) return;
+    setProgram(d.session.programId != null ? ((await db.programs.get(d.session.programId)) ?? null) : null);
     const out: Lasts = {};
     for (const i of d.session.items) if (i.kind === 'exercise') out[i.id] = await lastSetsFor(db, loggedName(i), sid);
     setLasts(out);
@@ -356,6 +373,7 @@ export function SessionScreen({ id }: { id: string }) {
           {n}
         </p>
       ))}
+      {program && <DayTests program={program} rows={testsForDay(program.rows, program.startDate, session.date, session.weekday, session.week)} at={sessionResultAt(session)} sessionId={session.id!} />}
       {groups.map((g) =>
         g.pair && g.items.length > 1 ? (
           <section className="card lift-pair" key={g.pair}>
