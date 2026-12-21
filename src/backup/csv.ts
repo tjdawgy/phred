@@ -1,6 +1,7 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { WorkoutSession, WorkoutSet } from '../db';
+import type { Program, TestResult, WorkoutSession, WorkoutSet } from '../db';
 import { setVolume } from '../workouts/program';
+import { MEASURE_UNIT, testValueInput } from '../workouts/tests';
 import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, NutrientGoal, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
 import { ingredientsCsvText } from '../supplements/ingredients';
 import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } from '../supplements/supplements';
@@ -57,6 +58,8 @@ export interface CsvSource {
   labResults?: LabResult[];
   workoutSessions?: WorkoutSession[];
   workoutSets?: WorkoutSet[];
+  programs?: Program[];
+  testResults?: TestResult[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -391,6 +394,17 @@ export function setsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string 
   );
 }
 
+/** One row per program test result (D80), oldest first. result = as shown ("225 lb", "7:36", "-1.5 in", "Yes"); value = the number stored (time in seconds, yes 1 / no 0). */
+export function testsCsv(results: TestResult[], programs: Program[]): string {
+  const names = new Map(programs.map((p) => [p.id!, p.name]));
+  return toCsv(
+    ['date', 'time', 'program', 'test', 'test_key', 'role', 'measure', 'result', 'value'],
+    [...results]
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .map((r) => [r.date, localTime(r.at), names.get(r.programId) ?? '', r.name, r.testKey, r.role, r.measure, testValueInput(r.measure, r.value) + (r.measure === 'yesno' || r.measure === 'time' ? '' : ` ${MEASURE_UNIT[r.measure]}`), r.value]),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -413,6 +427,7 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'labs.csv', text: labsCsv(s.labMarkers ?? [], s.labPanels ?? [], s.labResults ?? []) },
     { name: 'sessions.csv', text: sessionsCsv(s.workoutSessions ?? [], s.workoutSets ?? []) },
     { name: 'sets.csv', text: setsCsv(s.workoutSessions ?? [], s.workoutSets ?? []) },
+    { name: 'tests.csv', text: testsCsv(s.testResults ?? [], s.programs ?? []) },
   ];
 }
 

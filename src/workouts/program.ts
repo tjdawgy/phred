@@ -28,14 +28,38 @@ export const PROGRAM_CSV_HEADER = [
   'swap',
   'notes',
 ] as const;
-type Column = (typeof PROGRAM_CSV_HEADER)[number];
+/** Test columns (D80), appended after notes. Optional: older program files without them still import. */
+export const TEST_CSV_COLUMNS = ['test_key', 'test_role', 'measure', 'better', 'goal_type', 'goal_low', 'goal_high'] as const;
+/** The full header, as written by hand or shown in the format help. */
+export const PROGRAM_CSV_FULL_HEADER = [...PROGRAM_CSV_HEADER, ...TEST_CSV_COLUMNS] as const;
+type Column = (typeof PROGRAM_CSV_FULL_HEADER)[number];
 
-export const PLAN_KINDS = ['week', 'exercise', 'cardio', 'stretch'] as const;
+export const PLAN_KINDS = ['week', 'exercise', 'cardio', 'stretch', 'test'] as const;
 export type PlanKind = (typeof PLAN_KINDS)[number];
 export const LOADS = ['barbell', 'dumbbell', 'dumbbells', 'cable', 'machine', 'kettlebell', 'bodyweight', 'band'] as const;
 export type Load = (typeof LOADS)[number];
 export const REP_UNITS = ['reps', 'steps', 'sec'] as const;
 export type RepUnit = (typeof REP_UNITS)[number];
+
+export const TEST_MEASURES = ['lb', 'reps', 'm', 'time', 'in', 'yesno'] as const;
+export type TestMeasure = (typeof TEST_MEASURES)[number];
+export const TEST_GOAL_TYPES = ['pct', 'abs', 'beat', 'yes'] as const;
+export type TestGoalType = (typeof TEST_GOAL_TYPES)[number];
+
+/** A test row's own fields (D80). The baseline and retest of one test share `key`. */
+export interface TestSpec {
+  key: string;
+  role: 'baseline' | 'retest';
+  measure: TestMeasure;
+  better: 'higher' | 'lower';
+  goalType: TestGoalType;
+  /** pct: percent; abs: units of the measure (time: seconds). null for beat / yes. */
+  goalLow: number | null;
+  goalHigh: number | null;
+}
+
+/** Rows that are part of a day's workout (not week settings, not tests). */
+export const isDayItem = (r: Pick<PlanRow, 'kind'>) => r.kind === 'exercise' || r.kind === 'cardio' || r.kind === 'stretch';
 
 /** One row of the program, read and checked. Fields a kind doesn't use are blank/null. */
 export interface PlanRow {
@@ -64,6 +88,8 @@ export interface PlanRow {
   easy: boolean;
   swap: string;
   notes: string;
+  /** Test rows only (D80). Weekday [] = any day that week. */
+  test?: TestSpec;
 }
 
 export interface BadPlanRow {
@@ -142,7 +168,7 @@ export function parseProgramCsv(text: string): ParsedProgram {
         ? `The header line is missing: ${missing.join(', ')}.`
         : `The first line must be the header: ${PROGRAM_CSV_HEADER.join(',')}`,
     };
-  const idx = Object.fromEntries(PROGRAM_CSV_HEADER.map((c) => [c, header.indexOf(c)])) as Record<Column, number>;
+  const idx = Object.fromEntries(PROGRAM_CSV_FULL_HEADER.map((c) => [c, header.indexOf(c)])) as Record<Column, number>;
   const rows: PlanRow[] = [];
   const bad: BadPlanRow[] = [];
   for (const r of all.slice(1)) {
@@ -151,11 +177,11 @@ export function parseProgramCsv(text: string): ParsedProgram {
       bad.push({ line: r.line, text, reasons: [`${r.fields.length} columns, the header has ${header.length} (a comma inside a field needs "quotes")`] });
       continue;
     }
-    const get = (c: Column) => (r.fields[idx[c]] ?? '').trim();
+    const get = (c: Column) => (idx[c] < 0 ? '' : (r.fields[idx[c]] ?? '')).trim();
     const reasons: string[] = [];
     const kind = get('kind').toLowerCase() as PlanKind;
     if (!PLAN_KINDS.includes(kind)) {
-      bad.push({ line: r.line, text, reasons: [`kind "${get('kind')}" isn't week, exercise, cardio or stretch`] });
+      bad.push({ line: r.line, text, reasons: [`kind "${get('kind')}" isn't week, exercise, cardio, stretch or test`] });
       continue;
     }
     const phase = get('phase');
@@ -198,7 +224,12 @@ export function parseProgramCsv(text: string): ParsedProgram {
     const rl = parseRepsLeft(get('reps_left'));
     if (rl == null) reasons.push(`reps_left "${get('reps_left')}" should look like 2 or 2-3`);
     else row.repsLeft = rl;
-    if (kind === 'week') {
+    if (kind === 'test') {
+      if (dayParts.length > 1) reasons.push('a test row can name one weekday (blank = any day that week)');
+      if (!row.name) reasons.push('no name');
+      const spec = readTestSpec(get, reasons, idx.test_key >= 0);
+      if (spec) row.test = spec;
+    } else if (kind === 'week') {
       const easy = yesNo(get('easy'));
       if (easy == null) reasons.push(`easy "${get('easy')}" should be yes, no or blank`);
       else row.easy = easy;
@@ -251,8 +282,9 @@ export function parseProgramCsv(text: string): ParsedProgram {
     if (reasons.length) bad.push({ line: r.line, text, reasons });
     else rows.push(row);
   }
+  checkTestPairs(rows, bad);
   // Rows that disagree with each other (only checked among rows that read fine).
-  const items = rows.filter((r) => r.kind !== 'week');
+  const items = rows.filter(isDayItem);
   for (let i = 0; i < items.length; i++)
     for (let j = 0; j < i; j++) {
       const a = items[j];
@@ -267,6 +299,67 @@ export function parseProgramCsv(text: string): ParsedProgram {
   return { rows: rows.filter((r) => !badLines.has(r.line)), bad };
 }
 
+const nonNegNumber = (s: string) => (/^\d+(\.\d+)?$|^\.\d+$/.test(s.trim()) ? Number(s) : null);
+
+/** A test row's test_key … goal_high, every problem listed. */
+function readTestSpec(get: (c: Column) => string, reasons: string[], hasColumns: boolean): TestSpec | null {
+  if (!hasColumns) {
+    reasons.push(`test rows need the columns ${TEST_CSV_COLUMNS.join(',')} at the end of the header`);
+    return null;
+  }
+  const n = reasons.length;
+  const key = get('test_key');
+  if (!key) reasons.push('no test_key');
+  const role = get('test_role').toLowerCase();
+  if (role !== 'baseline' && role !== 'retest') reasons.push(get('test_role') ? `test_role "${get('test_role')}" should be baseline or retest` : 'no test_role');
+  const measure = get('measure').toLowerCase() as TestMeasure;
+  if (!TEST_MEASURES.includes(measure)) reasons.push(get('measure') ? `unknown measure "${get('measure')}" (use ${TEST_MEASURES.join(', ')})` : 'no measure');
+  const betterText = get('better').toLowerCase();
+  let better: 'higher' | 'lower' = 'higher';
+  if (betterText === 'higher' || betterText === 'lower') better = betterText;
+  else if (betterText || measure !== 'yesno') reasons.push(betterText ? `better "${get('better')}" should be higher or lower` : 'no better (higher or lower)');
+  const goalType = get('goal_type').toLowerCase() as TestGoalType;
+  if (!TEST_GOAL_TYPES.includes(goalType)) reasons.push(get('goal_type') ? `goal_type "${get('goal_type')}" should be pct, abs, beat or yes` : 'no goal_type');
+  let goalLow: number | null = null;
+  let goalHigh: number | null = null;
+  if (goalType === 'pct' || goalType === 'abs') {
+    goalLow = nonNegNumber(get('goal_low'));
+    if (goalLow == null) reasons.push(get('goal_low') ? `goal_low "${get('goal_low')}" isn't a number` : `goal_type ${goalType} needs goal_low`);
+    goalHigh = get('goal_high') ? nonNegNumber(get('goal_high')) : goalLow;
+    if (get('goal_high') && goalHigh == null) reasons.push(`goal_high "${get('goal_high')}" isn't a number`);
+    if (goalLow != null && goalHigh != null && goalHigh < goalLow) reasons.push(`goal_low ${goalLow} is above goal_high ${goalHigh}`);
+    if (goalLow === 0 && (goalHigh ?? 0) === 0) reasons.push('a goal of 0 is no change (use beat for any improvement)');
+  } else if (goalType === 'beat' || goalType === 'yes') {
+    if (get('goal_low') || get('goal_high')) reasons.push(`goal_type ${goalType} takes no goal_low / goal_high`);
+  }
+  if (goalType === 'yes' && TEST_MEASURES.includes(measure) && measure !== 'yesno') reasons.push('goal_type yes needs measure yesno');
+  if (measure === 'yesno' && TEST_GOAL_TYPES.includes(goalType) && goalType !== 'yes') reasons.push('measure yesno needs goal_type yes');
+  if (reasons.length > n) return null;
+  return { key, role: role as TestSpec['role'], measure, better, goalType, goalLow, goalHigh };
+}
+
+const goalWords = (t: TestSpec) => `${t.measure}/${t.better}/${t.goalType}${t.goalLow != null ? ` ${t.goalLow}${t.goalHigh !== t.goalLow ? `-${t.goalHigh}` : ''}` : ''}`;
+
+/** One baseline and at most one retest per test_key; a retest needs its baseline (same measure and goal) and comes after it. */
+function checkTestPairs(rows: PlanRow[], bad: BadPlanRow[]) {
+  const tests = rows.filter((r) => r.kind === 'test' && r.test);
+  const keyOf = (r: PlanRow) => r.test!.key.toLowerCase();
+  for (const r of tests) {
+    const t = r.test!;
+    const same = tests.filter((x) => x !== r && keyOf(x) === keyOf(r));
+    const twin = same.find((x) => x.test!.role === t.role && x.line < r.line);
+    if (twin) addBad(bad, r, `test_key "${t.key}" already has a ${t.role} (line ${twin.line})`);
+    if (t.role !== 'retest') continue;
+    const base = same.find((x) => x.test!.role === 'baseline');
+    if (!base) {
+      addBad(bad, r, `a retest needs a baseline row with test_key "${t.key}"`);
+      continue;
+    }
+    if (goalWords(base.test!) !== goalWords(t)) addBad(bad, r, `measure, better or goal differ from the baseline (line ${base.line}): ${goalWords(base.test!)} there, ${goalWords(t)} here`);
+    if (r.weekFrom < base.weekFrom) addBad(bad, r, `the retest (week ${r.weekFrom}) comes before the baseline (week ${base.weekFrom}, line ${base.line})`);
+  }
+}
+
 function addBad(bad: BadPlanRow[], row: PlanRow, reason: string) {
   const b = bad.find((x) => x.line === row.line);
   if (b) b.reasons.push(reason);
@@ -274,9 +367,10 @@ function addBad(bad: BadPlanRow[], row: PlanRow, reason: string) {
 }
 
 /** A short summary for the import preview. */
-export function programSummary(rows: PlanRow[]): { weeks: number; phases: string[]; days: number; exercises: number } {
-  const items = rows.filter((r) => r.kind !== 'week');
+export function programSummary(rows: PlanRow[]): { weeks: number; phases: string[]; days: number; exercises: number; tests: number } {
+  const items = rows.filter(isDayItem);
   return {
+    tests: new Set(rows.filter((r) => r.kind === 'test' && r.test).map((r) => r.test!.key.toLowerCase())).size,
     weeks: Math.max(0, ...rows.map((r) => r.weekTo)),
     phases: [...new Set(rows.map((r) => r.phase))],
     days: new Set(items.map((r) => `${r.weekdays[0]}|${r.dayName}`)).size,
@@ -316,7 +410,7 @@ const inWeek = (r: PlanRow, week: number) => r.weekFrom <= week && week <= r.wee
 export function daysOfWeek(rows: PlanRow[], planWeek: number): { weekday: number; dayName: string; phase: string }[] {
   const out: { weekday: number; dayName: string; phase: string }[] = [];
   for (const r of rows)
-    if (r.kind !== 'week' && inWeek(r, planWeek) && !out.some((d) => d.weekday === r.weekdays[0])) out.push({ weekday: r.weekdays[0], dayName: r.dayName, phase: r.phase });
+    if (isDayItem(r) && inWeek(r, planWeek) && !out.some((d) => d.weekday === r.weekdays[0])) out.push({ weekday: r.weekdays[0], dayName: r.dayName, phase: r.phase });
   return out.sort((a, b) => WEEK_ORDER.indexOf(a.weekday) - WEEK_ORDER.indexOf(b.weekday));
 }
 
@@ -351,7 +445,7 @@ export interface DayPlan {
 
 /** The plan for one weekday of a plan week; null = rest day. */
 export function dayPlan(rows: PlanRow[], planWeek: number, weekday: number): DayPlan | null {
-  const day = rows.filter((r) => r.kind !== 'week' && inWeek(r, planWeek) && r.weekdays[0] === weekday).sort((a, b) => a.order - b.order || a.line - b.line);
+  const day = rows.filter((r) => isDayItem(r) && inWeek(r, planWeek) && r.weekdays[0] === weekday).sort((a, b) => a.order - b.order || a.line - b.line);
   if (!day.length) return null;
   const settings = weekSettings(rows, planWeek, weekday);
   return { weekday, dayName: day[0].dayName, phase: day[0].phase || settings.phase || '', settings, rows: day };
@@ -359,7 +453,7 @@ export function dayPlan(rows: PlanRow[], planWeek: number, weekday: number): Day
 
 /** The phase of a week (week rows first, else the week's exercises). */
 export function phaseOf(rows: PlanRow[], planWeek: number): string {
-  return rows.find((r) => r.kind === 'week' && inWeek(r, planWeek))?.phase ?? rows.find((r) => inWeek(r, planWeek))?.phase ?? '';
+  return rows.find((r) => r.kind === 'week' && inWeek(r, planWeek))?.phase ?? rows.find((r) => isDayItem(r) && inWeek(r, planWeek))?.phase ?? '';
 }
 
 // ---- session items

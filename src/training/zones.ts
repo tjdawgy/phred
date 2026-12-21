@@ -86,6 +86,27 @@ export function weeklyZone2(workouts: Workout[], today: string, maxHr: number, w
   return out;
 }
 
+/**
+ * Zone 2 minutes of the workouts dated from..to (inclusive), with the same rules as the weekly card:
+ * strength left out, only workouts with FIT heart rate count (D80 uses it per program week).
+ */
+export function zone2Between(workouts: Workout[], from: string, to: string, maxHr: number): { minutes: number | null; workouts: number; withHr: number } {
+  let sec: number | null = null;
+  let count = 0;
+  let withHr = 0;
+  for (const w of workouts) {
+    if (w.isStrength) continue;
+    const d = workoutDate(w);
+    if (d < from || d > to) continue;
+    count++;
+    const hist = w.fit?.hrSeconds;
+    if (!hist) continue;
+    withHr++;
+    sec = (sec ?? 0) + timeInZones(hist, maxHr).zones[1];
+  }
+  return { minutes: sec == null ? null : Math.round(sec / 60), workouts: count, withHr };
+}
+
 /** A typed max HR → bpm, or an error in words. */
 export function parseMaxHr(text: string): { value: number } | { error: string } {
   const t = text.trim();

@@ -8,7 +8,7 @@
 //     (create / edit your own food), estimate[/<meal>] (Quick estimate), library,
 //     labs, labs/marker/ID, labs/panels, labs/panel/new|ID, labs/import, labs/next,
 //     program, program/import, session/ID (lifting log), sessions, exercise/NAME,
-//     day/<mon…sun>[/week/N] (read-only preview of a program day)
+//     day/<mon…sun>[/week/N] (read-only preview of a program day), program/goals (tests and consistency, D80)
 // A sub-page opens in the tab you're in (Goals from Water stays in Food).
 // Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
 // their home tab (see HOME_TAB) and the address is rewritten.
@@ -55,6 +55,7 @@ export type Page =
   | { name: 'labNext' }
   | { name: 'program' }
   | { name: 'programImport' }
+  | { name: 'trainingGoals' }
   | { name: 'session'; id: string }
   | { name: 'sessions' }
   | { name: 'exercise'; id: string } // id = the exercise name
@@ -94,6 +95,7 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   labNext: 'health',
   program: 'training',
   programImport: 'training',
+  trainingGoals: 'training',
   session: 'training',
   sessions: 'training',
   exercise: 'training',
@@ -125,6 +127,7 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   labNext: 'Next labs',
   program: 'Program',
   programImport: 'Import program',
+  trainingGoals: 'Training goals',
   session: 'Workout',
   sessions: 'Lifting sessions',
   exercise: 'Exercise',
@@ -146,6 +149,7 @@ function parsePage(path: string): Page | null {
   if (path === 'labs/next') return { name: 'labNext' };
   if (path === 'program') return { name: 'program' };
   if (path === 'program/import') return { name: 'programImport' };
+  if (path === 'program/goals') return { name: 'trainingGoals' };
   if (path === 'sessions') return { name: 'sessions' };
   const dp = path.match(/^day\/(sun|mon|tue|wed|thu|fri|sat)(?:\/week\/(\d+))?$/);
   if (dp && (!dp[2] || Number(dp[2]) >= 1))
@@ -217,6 +221,7 @@ function pagePath(p: Page): string {
   if (p.name === 'labImport') return 'labs/import';
   if (p.name === 'labNext') return 'labs/next';
   if (p.name === 'programImport') return 'program/import';
+  if (p.name === 'trainingGoals') return 'program/goals';
   if (p.name === 'session') return `session/${p.id}`;
   if (p.name === 'dayPreview') return `day/${WEEKDAY_SLUGS[p.weekday]}${p.week != null ? `/week/${p.week}` : ''}`;
   if (p.name === 'exercise') return `exercise/${encodeURIComponent(p.id)}`;
