@@ -17,13 +17,13 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82) + Food v2b: saved meals and USDA Dishes (D72)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
 `#/food/water`, `#/today/settings`, `#/food/goals`, `#/supplements/items`,
 `#/supplements/item/new`, `#/supplements/item/<id>`, `#/food/add/lunch`, `#/food/entry/<id>`,
-`#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/food/drink/<id>/link`, `#/health/labs`, `#/health/labs/marker/<id>`,
+`#/food/custom/new`, `#/food/estimate/dinner`, `#/food/library`, `#/food/meals`, `#/food/meals/<id>[/add|/estimate]`, `#/food/drink/<id>/link`, `#/health/labs`, `#/health/labs/marker/<id>`,
 `#/health/labs/panels`, `#/health/labs/panel/new|<id>`, `#/health/labs/import`, `#/health/labs/next`,
 `#/training/program`, `#/training/program/import`, `#/training/program/goals`, `#/training/day/<mon…sun>[/week/<n>]`, `#/training/session/<id>`, `#/training/manual/new|<id>`, `#/training/sessions`, `#/training/exercise/<name>`). Any route may
 end in `/on/YYYY-MM-DD` (D70): the Food tab's day (`#/food/on/2026-12-18`, `#/food/add/lunch/on/2026-12-18`). Old routes (`#/`, `#/water`,
@@ -52,7 +52,8 @@ Screens:
   supplement "Other" ingredients and "Not converted" amounts); with the eating window on: "Window 10:30–6:30 · open, 3h 12m left" / "opens in 45m" /
   "closed" and last night's fast), then the full Water and Caffeine cards, then
   Breakfast / Lunch / Dinner / Snack sections (entries, each per-meal goal "32 / 50 g carbs"
-  amber when over a max, "+ Add"; entries outside the window get an amber "outside window" tag), then "Food library".
+  amber when over a max, "+ Add", and "Save as meal" once it has entries (D72: a sheet with the name and the items); entries
+  outside the window get an amber "outside window" tag), then "Saved meals" and "Food library".
 - **Date + time (D70)**: every add/edit sheet (water, caffeine incl. linked drinks, Add food's amount step, food
   entry, Quick estimate, weigh-in, a supplement dose's "Edit time") has a compact "When  Yesterday · 11:59 PM  Change"
   row (`WhenField`); tapped: "Today" / "Yesterday" chips, a date picker (max today) and the time; future dates/times
@@ -63,13 +64,20 @@ Screens:
   value made the row jump; under 16 px iOS zooms). New entries default to the day shown at the current
   time; 00:00–04:00 → yesterday 23:59 with "Logging for yesterday · change". Toasts name another day ("· Yesterday").
 - **Add food** (`#/food/add[/<meal>]`): one search box with "Scan barcode" beside it (D68). Empty: Recent (logged or just
-  created) and Most used. Typing: Your foods first, then USDA "Whole foods" (Foundation,
-  SR Legacy) and "Branded" (debounced). No key / offline / USDA error: your foods only,
+  created) and Most used. Typing: filter chips (All / Whole foods / Dishes / Branded, D72), Your foods first, then USDA "Whole
+  foods" (Foundation, SR Legacy), "Dishes" (Survey FNDDS, each line "Dish · …") and "Branded" (debounced). "Saved meals" (D72)
+  come first in both (typing filters them; hidden under a chip other than All). No key / offline / USDA error: your foods only,
   with a note (+ link to Settings). Pick → the amount step (portion, amount, live
   nutrients, meal, time) → Add (adds the food to the library) → the page stays with "✓ Added Granola Bar to
   Dinner", "Add another to Dinner" (back to search; the next entry keeps that date, meal and time, shown as
   "Next entry: Dinner · Today · 6:40 PM") and "Done" (D71). "Create food" and "Quick estimate" buttons at the
   bottom (Quick estimate also ends with Add another / Done).
+- **Saved meal review** (D72, from Add food): every item with a checkbox, amount and portion (changes are for this time only),
+  "Missing food" rows (skipped), the checked items' totals, meal + When (same defaults as a single food), "Add all" ("Add 2 items"
+  when some are left out) → "✓ Added Usual dinner (2 items) to Dinner", Add another / Done; Undo removes them all.
+- **Saved meals** (`#/food/meals`): search, most used first → **Saved meal** (`#/food/meals/<id>`): name, items (amount, portion,
+  Remove with Undo; every change saved at once), "+ Add item" (`…/add`: Add food's search incl. Create food; Quick estimate →
+  `…/estimate`), "Delete meal" (Undo).
 - **Food entry** (`#/food/entry/<id>`): the amount step for an entry (Save, Delete entry),
   "Rename" (display name; "Original name: …" shown when renamed).
 - **My food** (`#/food/custom/new|<id>`): Create / edit your own food. "Scan label" (camera) and "Paste from
@@ -282,7 +290,8 @@ Screens:
   is opened (`label/<id>`) and kept only if its `upcSku` normalizes to the scanned code.
 - Food data (D49): USDA FoodData Central, called straight from the phone
   (`https://api.nal.usda.gov/fdc/v1`, CORS `*`, checked Dec 2026) with the key from
-  Settings as `api_key`. No proxy, no DEMO_KEY in the app.
+  Settings as `api_key`. No proxy, no DEMO_KEY in the app. Dishes ("Survey (FNDDS)") are searched with a POST
+  (`foods/search`, JSON body): USDA's server answers about half of the GETs for that type with a 400 (checked Dec 21 2026).
 - Vitest unit tests: `npm test`. Build: `npm run build`.
 - Routing (D30, D46): hash routes (`src/router.ts`), route = `{ tab, page? }`.
   A lifting session in progress (localStorage `phred.activeWorkout`) reopens at launch instead of Today (D76); an explicit
@@ -410,6 +419,11 @@ Screens:
   (library first, then USDA; falls back to the library), `store.ts` (Dexie: log, undo,
   estimate, edit, delete, custom foods, hide, USDA key setting, `useFood`). Tested in
   `food.test.ts` with recorded USDA responses in `src/__tests__/fixtures/usda/` (no key in them).
+- Saved meals (D72): `src/food/meals.ts` – pure: `itemsFromLogs` (drinks left out), `resolveItems` (items ↔ library, missing foods,
+  portions), `itemValues`, `searchMeals`. `src/food/mealStore.ts` – Dexie: create, rename, item edits, `logMeal` / `undoLogMeal`,
+  delete / restore. `src/screens/SavedMeals.tsx` – the save sheet, Add food's list and review, the two screens. `FoodParts.tsx`
+  `newEntryStart` / `useMealWhen` = the meal + time defaults shared with single foods. Tested in `savedmeals.test.ts` (with recorded
+  FNDDS replies).
 - `src/screens/Food.tsx` (Food tab, Today's Food tile), `FoodScreens.tsx` (Add food, entry,
   My food, Quick estimate, Food library), `FoodParts.tsx` (amount form, meal picker,
   nutrient preview), `UsdaKeySection.tsx` (Settings).
@@ -761,9 +775,27 @@ The decisions are D49–D52 (see Decisions). Details:
   3h 12m left", after → "closed". Overnight fast = last entry of the day before → today's
   first entry ("Last night's fast 15h 05m"); nothing today yet → "Fasting 13h so far";
   nothing the day before → not shown. Only shown while the window is on.
-- Out of scope (Food v2b/v3): saved meals (D72), recipes, favorites, plant-diversity count, olive oil and dairy
+- Out of scope (Food v3): recipes, favorites, plant-diversity count, olive oil and dairy
   tracking, notifications. "Add several" (logging many foods in one sheet) is dropped in favor of Add another (D71)
   and saved meals (D72). (Logging on past days came with D70; barcodes and label scanning with D68.)
+
+## Saved meals and Dishes (D72)
+
+The decision is D72 (see Decisions). Details:
+- Items: `food` (foodId, amount, portion; numbers come from the library food when it's logged) or `estimate` (its own numbers for
+  one portion; also an entry whose food isn't in the library). Entries with `caffeineEntryId` (D65) are left out with the note
+  "Drinks with caffeine are logged from Caffeine". Default name = meal + first item ("Dinner: Chicken").
+- Portion used = the food's portion with the saved label (`linkPortion`), else the saved portion.
+- `logMeal`: one transaction, one normal `foodLogs` row per checked item (all at the picked time; foodId null for estimates), each
+  with its own snapshot; bumps the foods' and the meal's useCount / lastUsedAt; a hidden food stays hidden. An amount that
+  can't be worked out saves nothing. Later edits of the food, the meal or an entry never change other entries.
+- Missing food: deleting a library food (the confirm names the saved meals that use it) sets its items to `foodId: null` +
+  `lostFoodId`, so a reused id can never stand in; Undo of the delete links them again. A saved meal doesn't block deleting a food,
+  but undoing the entry that created a food keeps the food if a saved meal uses it.
+- Add food lists 5 saved meals, then "Show all saved meals (n)". Search matches the meal's name and its items' names.
+- Dishes: per 100 g with USDA's portions in USDA order (default the first); "Quantity not specified" is skipped. If only the Dishes
+  search fails, the other results stay, with "Dishes didn't load". A dish already in the library shows under Your foods (also under
+  the Dishes chip). They also show when linking a drink or adding an item to a saved meal.
 
 ## Food barcodes, Nutrition Facts labels, Add another (D66–D69, D71)
 
@@ -1194,6 +1226,9 @@ owner asks, and update this list and its tests.
   added sugars, fat, sat fat, sodium; blank = unknown) and food_library.csv (name, display_name, brand,
   kind, USDA id and data type, basis, serving grams, portions, main nutrients per basis,
   uses, last used, hidden).
+- Saved meals (`savedMeals`) are in every backup; an older backup (before version 19) restores with none. CSV: saved_meals.csv (one
+  row per item: meal, uses, last_used, item, food, kind (food / estimate / missing food), amount, portion, grams, kcal, protein_g,
+  carbs_g, fiber_g, fat_g; numbers from the food as it is now). A saved meal counts as hand-logged data for the backup reminder.
 - Food goals (`nutrientGoals`), provider-approved marks and display names are in every backup.
   An older backup (before version 12) restores with its food targets as food goals and no marks.
   goals.csv lists every food goal version ("Food goal,Carbs ≤ 50 g per meal,2026-12-15";
@@ -1218,7 +1253,7 @@ owner asks, and update this list and its tests.
   with no weigh-ins and the weight goal's first version (defaults).
 - Reminder: Settings shows "Last backup: Never / Today / Yesterday / N days ago".
   Today shows a dismissible banner "Back up your Phred data" when the last backup
-  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in, a weigh-in, a supplement log, a food entry, a lab panel, a lifting session, a test result or a manual workout;
+  is over 7 days old (or never) AND there is manually logged water/caffeine, a check-in, a weigh-in, a supplement log, a food entry, a lab panel, a lifting session, a test result, a manual workout or a saved meal;
   ✕ hides it until the next day (`backup.bannerDismissedOn`).
 
 ## COROS sync (D21, D22, D24, D25)
@@ -1514,6 +1549,10 @@ Version 18 adds (no data to move) (D74, D81):
 - `linkDismissals`: ++id, &[sessionId+labelId], sessionId: at.
 - `workoutSessions.corosIds` (labelIds; no index, no version bump; missing = none).
 
+Version 19 adds (no data to move) (D72):
+- `savedMeals`: ++id: name, items[{id, kind 'food' | 'estimate', foodId|null, lostFoodId?, name, amount, portion, nutrients (in one
+  portion; estimates only)|null}], useCount, lastUsedAt, source 'manual', createdAt, updatedAt.
+
 Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - `supplementItems` gets an index on barcode (`'++id, name, barcode'`); `barcode` = the canonical code
   (src/barcode/barcode.ts) | null. In every backup; an older backup restores with null.
@@ -1565,7 +1604,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D45 Refills: if on-hand is set, Taken subtracts the dose amount (un-marking adds it back). Alert when days left (from the current schedule) ≤ 7 (editable per item). At 0, ask "Refill or stop?". No push reminders; #/supplements opens straight to today's doses so an iPhone Reminder or Shortcut can link there.
 - D47 Ingredients per item: name picked from a fixed USDA-style nutrient list (stable key) or 'Other', amount, unit (IU, mcg, mg, g, CFU, other), per one unit. Boron shows a warning. Strength stays an optional label. Food will total these later.
 - D48 Label reading: in-app Scan label (camera photo, crop, Tesseract.js bundled and self-hosted, cached for offline, no outside calls) is primary; Paste from label (iPhone Live Text) is the fallback. One tested parser proposes rows; every row is reviewed before saving; unmatched lines are shown, never guessed. Reused for food labels later.
-- D49 Food data: USDA FoodData Central (Foundation + SR Legacy shown as "whole foods", Branded with brand). Key entered in Settings, stored on the phone, not in backups. Every food keeps its full nutrient profile under the D47 nutrient keys plus macro keys, so later versions can total vitamins. The library builds itself from what's logged (D32). Custom foods (own nutrition facts) and quick estimates (eating out).
+- D49 Food data: USDA FoodData Central (Foundation + SR Legacy shown as "whole foods", Survey FNDDS as "Dishes" (D72), Branded with brand). Key entered in Settings, stored on the phone, not in backups. Every food keeps its full nutrient profile under the D47 nutrient keys plus macro keys, so later versions can total vitamins. The library builds itself from what's logged (D32). Custom foods (own nutrition facts) and quick estimates (eating out).
 - D50 Food logs: date, time, meal (Breakfast / Lunch / Dinner / Snack, defaulted from the time, editable), food, amount + portion, grams when known, and a nutrient snapshot (editing a library food never rewrites past days). Edit/delete with Undo.
 - D51 Food targets (versioned goals) — the fixed-target part is replaced by D58: carbs ≤50 g per meal and ≤150 g per day, fiber 35 g, all editable. Calories, protein, fat, saturated fat, sugars, added sugars, sodium shown without targets. Over a limit = amber, never coral.
 - D52 Eating window (optional, off by default): versioned goal with on/off dates and times (default 10:30 AM–6:30 PM when turned on). Shows open/closed and time left, flags entries outside it, and overnight fasting hours (last entry → first entry).
@@ -1585,7 +1624,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D68 Food barcode and Nutrition Facts scanning: "Scan barcode" on Add food; a reviewed result is saved to the library with its barcode and goes to the amount step; rescanning a saved food goes straight to the amount step. Create food has "Scan label" (on-device OCR, D48's reader) and "Paste from label" (Live Text): a tested US Nutrition Facts parser (serving size with grams, servings per container, every macro, listed vitamins/minerals; per serving, dual-column labels use the first column; %DV ignored when an amount is printed; %DV-only nutrients listed as "not converted", never guessed; OCR fixes flagged), every row reviewed, unrecognized lines shown. Existing nutrient keys only.
 - D69 Adding to a meal that already has entries that day defaults the time to that meal's latest entry time.
 - D71 Add another: after saving a food entry the sheet stays, "Added X to Dinner", with "Add another to Dinner" (same date, meal and time) and "Done". "Add several" (many foods in one sheet) is dropped in favor of Add another and saved meals (D72).
-- D72 Saved meals (planned, Food v2b): save a group of foods and log it in one tap. Not built yet.
+- D72 Saved meals and Dishes (Food v2b): "Save as meal" on a Food tab meal section saves its items (library food + amount + portion, or a quick estimate with its numbers; default name "Dinner: Chicken") — drinks linked to caffeine are left out so caffeine is never counted twice. Add food shows Saved meals at the top (filtered by the search, most used first); one opens a review (amounts and portions editable, items can be unchecked, meal + date + time as for single foods), "Add all" makes one normal entry per item, each with its own snapshot (D50), then Add another / Done (D71). Food → Saved meals: rename, change / add / remove items, delete (Undo). A food deleted from the library shows as "Missing food" and is skipped. USDA Survey (FNDDS) foods are in food search as "Dishes" with their USDA portions, in All and under their own filter chip. New table with a source, in backups (older ones restore), saved_meals.csv.
 - D70 Every add/edit sheet (food, quick estimate, water, caffeine, linked drinks, supplements, weigh-ins) has a date + time picker with a 'Yesterday' chip; no future dates. The Food tab has a ‹ date › day switcher so Food/Water/Caffeine show and add to the chosen day; Today tiles stay on today. Moving an entry re-files it to the new day; linked drink pairs move together. All per-day math uses the entry's own date. Between midnight and 4 AM, add sheets default to yesterday (same idea as D34).
 - D73 Training program: imported as CSV (paste → preview → import, like labs), problems listed row by row and nothing imported until fixed. One active program; programs can be retired (and made active again); re-importing replaces the plan and keeps all history (linked by exercise name). Editable start date; week = weeks since the start date; the week picks the phase and the weekday picks the day. Week rows set default reps left, easy weeks/days (half the sets, rounded up, about 10% lighter) and notes.
 - D76 Live lifting log: Training's "Today's workout" card (any other day can be picked; before the start date it says "Starts …" but any day can be tried), one screen with every exercise in order and pairs together, target, cue and "Last:"; weight prefilled from last time, reps typed (target as placeholder), optional reps-left chips, ✓ per set; missed reps are never an error. Add/remove set, skip, swap (logged under the swap's own name and history), extra exercises, a note per exercise, cardio/stretch checkboxes. Every change is saved at once and a workout in progress reopens at launch. Start and Finish taps are stored (for COROS linking in v1b). Past sessions can be opened, edited (D70 picker) or deleted with Undo. No rest timer.

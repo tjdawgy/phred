@@ -5,7 +5,9 @@ import { db, type CaffeineEntry, type Drink, type Food, type FoodLog, type Meal,
 import { portionFlOz } from '../logging/drinkLink';
 import { canDeleteFood, defaultPortion, entryValues, foodLabel, isEditableFood, latestMealTime, logLabel, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
 import { MICROS } from '../food/nutrients';
-import { NOTE_TEXT, searchFoods, type FoodSearch } from '../food/search';
+import { FOOD_FILTERS, inFilter, NOTE_TEXT, searchFoods, type FoodFilter, type FoodSearch } from '../food/search';
+import { estimateItem, foodItem, searchMeals } from '../food/meals';
+import { addMealItem, removeMealItem } from '../food/mealStore';
 import {
   deleteFood,
   deleteLog,
@@ -26,7 +28,7 @@ import {
   FOOD_EVENT,
   type FoodInput,
 } from '../food/store';
-import { fetchUsdaFood, GRAM_PORTIONS, ML_PER_FL_OZ, type FoodData, type UsdaHit } from '../food/usda';
+import { DISH_TYPE, fetchUsdaFood, GRAM_PORTIONS, ML_PER_FL_OZ, type FoodData, type UsdaHit } from '../food/usda';
 import type { FoodDraft } from '../food/barcodeLookup';
 import { formatBarcode } from '../barcode/barcode';
 import { PhotoInput } from '../labels/PhotoInput';
@@ -36,7 +38,8 @@ import { displayName as caffeineName, parseAmount, setDrinkLink } from '../loggi
 import { goBack, navigate } from '../router';
 import { useToast } from '../ui/Toast';
 import { BackBar } from './BackBar';
-import { AmountForm, foodLine, MealPicker, NutrientPreview, type AmountValues } from './FoodParts';
+import { AmountForm, foodLine, MealPicker, newEntryStart, NutrientPreview, type AmountValues } from './FoodParts';
+import { MealReview, MealSearchList } from './SavedMeals';
 import { WhenField } from './WhenField';
 import { amountLabel } from './Food';
 import { FoodBarcodeFlow, type DraftStart } from './FoodBarcode';
@@ -54,8 +57,11 @@ let carry: { meal: Meal; when: When } | null = null;
 
 type Picked = { food: FoodInput; title: string; subtitle: string };
 
-/** `day`: the Food tab's day (D70): new entries default to it. */
-export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?: number; day?: string }) {
+/**
+ * `day`: the Food tab's day (D70): new entries default to it. `linkDrinkId`: picking a food for a
+ * drink (D65). `savedMealId`: picking a food to add to a saved meal (D72).
+ */
+export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; linkDrinkId?: number; savedMealId?: number; day?: string }) {
   const data = useFood(db, 0, day);
   const [drink, setDrink] = useState<Drink | null | undefined>(linkDrinkId == null ? null : undefined);
   useEffect(() => {
@@ -89,6 +95,8 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
   const [result, setResult] = useState<FoodSearch | null>(null);
   const [searching, setSearching] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [pickedMeal, setPickedMeal] = useState<number | null>(null);
+  const [filter, setFilter] = useState<FoodFilter>('all');
   const [loadingId, setLoadingId] = useState<number | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -112,7 +120,7 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
       setSearching(false);
       return;
     }
-    setResult((r) => ({ library: searchLibrary(data.foods, q), whole: r?.whole ?? [], branded: r?.branded ?? [], note: r?.note ?? null, message: r?.message ?? null }));
+    setResult((r) => ({ library: searchLibrary(data.foods, q), whole: r?.whole ?? [], dishes: r?.dishes ?? [], branded: r?.branded ?? [], dishError: null, note: r?.note ?? null, message: r?.message ?? null }));
     const ctrl = new AbortController();
     setSearching(!!data.usdaKey && online);
     const t = setTimeout(() => {
@@ -135,6 +143,43 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
       <main>
         <BackBar title="Link drink" />
         <p className="muted">This drink no longer exists.</p>
+      </main>
+    );
+
+  const savedMeal = savedMealId != null ? data.savedMeals.find((m) => m.id === savedMealId) : undefined;
+  if (savedMealId != null && !savedMeal)
+    return (
+      <main>
+        <BackBar title="Add item" />
+        <p className="muted">This meal no longer exists.</p>
+      </main>
+    );
+
+  if (picked && savedMeal)
+    return (
+      <main>
+        <header className="back-bar">
+          <button className="back-button" onClick={() => setPicked(null)}>
+            ‹ Search
+          </button>
+          <h1 className="one-line">{picked.title}</h1>
+        </header>
+        {picked.subtitle && <p className="muted small-text">{picked.subtitle}</p>}
+        <section className="card">
+          <AmountForm
+            food={picked.food}
+            initial={{ portionLabel: defaultPortion(picked.food).portion.label, amount: defaultPortion(picked.food).amount, meal: null, when: defaultWhen(null) }}
+            saveLabel="Add to meal"
+            noMealTime
+            onSave={async (v) => {
+              const foodId = await ensureFood(db, picked.food);
+              const item = foodItem((await db.foods.get(foodId))!, v.portion, v.amount);
+              await addMealItem(db, savedMeal.id!, item);
+              toast(`Added ${picked.title} to ${savedMeal.name}`, () => removeMealItem(db, savedMeal.id!, item.id));
+              goBack();
+            }}
+          />
+        </section>
       </main>
     );
 
@@ -176,10 +221,26 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
             setNext({ meal: added.meal, when: added.when });
             setAdded(null);
             setPicked(null);
+            setPickedMeal(null);
             setQuery('');
           }}
         />
       </main>
+    );
+
+  const reviewing = pickedMeal != null ? data.savedMeals.find((m) => m.id === pickedMeal) : undefined;
+  if (reviewing)
+    return (
+      <MealReview
+        saved={reviewing}
+        foods={data.foods}
+        logs={data.logs}
+        meal={next?.meal ?? meal ?? null}
+        day={day}
+        carried={next?.when ?? null}
+        onBack={() => setPickedMeal(null)}
+        onAdded={(title, m, when) => setAdded({ title, meal: m, when })}
+      />
     );
 
   if (picked)
@@ -233,9 +294,19 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
   const { recent, frequent } = recentAndFrequent(data.foods);
   const note = !q ? (!data.usdaKey ? NOTE_TEXT['no-key'] : !online ? NOTE_TEXT.offline : null) : result?.message;
 
+  const logging = !drink && !savedMeal;
+  const openMeal = (m: { id?: number }) => {
+    setPickedMeal(m.id!);
+    window.scrollTo(0, 0);
+  };
+  const show = (f: FoodFilter) => filter === 'all' || filter === f;
+  const yours = result?.library.filter((f) => inFilter(f, filter)) ?? [];
+  const hits = result ? (show('whole') ? result.whole.length : 0) + (show('dish') ? result.dishes.length : 0) + (show('branded') ? result.branded.length : 0) : 0;
+  const mealsShown = logging && filter === 'all' && searchMeals(data.savedMeals, data.foods, q).length > 0;
+
   return (
     <main>
-      <BackBar title={drink ? `Link ${drink.name}` : (next?.meal ?? meal) ? `Add to ${MEAL_LABEL[(next?.meal ?? meal)!]}` : 'Add food'} />
+      <BackBar title={drink ? `Link ${drink.name}` : savedMeal ? `Add to ${savedMeal.name}` : (next?.meal ?? meal) ? `Add to ${MEAL_LABEL[(next?.meal ?? meal)!]}` : 'Add food'} />
       {scanning && (
         <FoodBarcodeFlow
           usdaKey={data.usdaKey}
@@ -250,7 +321,7 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
           }}
         />
       )}
-      {next && !drink && (
+      {next && logging && (
         <p className="muted small-text">
           Next entry: {MEAL_LABEL[next.meal]} · {whenText(next.when)}
         </p>
@@ -296,18 +367,31 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
 
       {!q && (
         <>
+          {logging && <MealSearchList meals={data.savedMeals} foods={data.foods} query="" onPick={openMeal} />}
           <FoodList title="Recent" foods={recent} onPick={pickLibrary} />
           <FoodList title="Most used" foods={frequent} onPick={pickLibrary} />
           {recent.length === 0 && <p className="muted empty">Foods you log show up here.</p>}
         </>
       )}
+      {q && (
+        <div className="chips food-filters" role="radiogroup" aria-label="Show">
+          {FOOD_FILTERS.map((f) => (
+            <button type="button" key={f.id} role="radio" aria-checked={filter === f.id} className={`chip${filter === f.id ? ' on' : ''}`} onClick={() => setFilter(f.id)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
       {q && result && (
         <>
-          <FoodList title="Your foods" foods={result.library} onPick={pickLibrary} />
-          <HitList title="Whole foods" hits={result.whole} loadingId={loadingId} onPick={pickUsda} />
-          <HitList title="Branded" hits={result.branded} loadingId={loadingId} onPick={pickUsda} />
+          {mealsShown && <MealSearchList meals={data.savedMeals} foods={data.foods} query={q} onPick={openMeal} />}
+          <FoodList title="Your foods" foods={yours} onPick={pickLibrary} />
+          {show('whole') && <HitList title="Whole foods" hits={result.whole} loadingId={loadingId} onPick={pickUsda} />}
+          {show('dish') && <HitList title="Dishes" hits={result.dishes} loadingId={loadingId} onPick={pickUsda} />}
+          {show('dish') && result.dishError && <p className="muted small-text">Dishes didn't load: {result.dishError} Search again to retry.</p>}
+          {show('branded') && <HitList title="Branded" hits={result.branded} loadingId={loadingId} onPick={pickUsda} />}
           {searching && <p className="muted small-text">Searching USDA…</p>}
-          {!searching && result.library.length + result.whole.length + result.branded.length === 0 && <p className="muted empty">No matches.</p>}
+          {!searching && !mealsShown && yours.length + hits === 0 && !(show('dish') && result.dishError) && <p className="muted empty">No matches.</p>}
         </>
       )}
 
@@ -320,7 +404,7 @@ export function FoodAdd({ meal, linkDrinkId, day }: { meal?: Meal; linkDrinkId?:
             className="button secondary"
             onClick={() => {
               if (next) carry = next;
-              navigate({ name: 'estimate', meal: next?.meal ?? meal });
+              navigate(savedMeal ? { name: 'savedMealEstimate', id: String(savedMeal.id) } : { name: 'estimate', meal: next?.meal ?? meal });
             }}
           >
             Quick estimate
@@ -364,7 +448,7 @@ function HitList(props: { title: string; hits: UsdaHit[]; loadingId: number | nu
               <button className="result" disabled={props.loadingId != null} onClick={() => props.onPick(h)}>
                 <span className="clamp-2">{h.name}</span>
                 <span className="muted small-text block clamp-2">
-                  {props.loadingId === h.fdcId ? 'Loading…' : [h.brand, h.detail].filter(Boolean).join(' · ')}
+                  {props.loadingId === h.fdcId ? 'Loading…' : [h.dataType === DISH_TYPE ? 'Dish' : h.brand, h.detail].filter(Boolean).join(' · ')}
                 </span>
               </button>
             </li>
@@ -403,29 +487,15 @@ function DrinkLinkForm({ drink, food, onSaved }: { drink: Drink; food: FoodInput
   );
 }
 
-/**
- * The amount step of a new entry. Starts at the day shown and now (D70), or the
- * carried meal, date and time ("Add another", D71). A meal that already has
- * entries that day starts at its latest entry's time (D69).
- */
+/** The amount step of a new entry (where it starts: newEntryStart). */
 function AmountFormFor(props: { food: FoodInput; meal: Meal | null; day?: string; carried: When | null; logs: FoodLog[]; onSaved: (v: AmountValues) => Promise<void> }) {
   const start = defaultPortion(props.food);
-  const [w] = useState(() => (props.carried ? { ...props.carried, lateNight: false } : defaultWhen(props.day)));
-  const meal = props.meal ?? mealForTime(w.time);
-  const mealTime = (m: Meal, date: string) => latestMealTime(props.logs, date, m);
-  const t = props.carried ? null : mealTime(meal, w.date);
+  const [initial] = useState(() => newEntryStart(props));
   return (
     <AmountForm
       food={props.food}
-      initial={{
-        portionLabel: start.portion.label,
-        amount: start.amount,
-        meal: props.meal ?? (t ? meal : null),
-        when: { date: w.date, time: t ?? w.time },
-        lateNight: !t && w.lateNight,
-        baseTime: w.time,
-      }}
-      mealTime={props.carried ? undefined : mealTime}
+      initial={{ ...initial, portionLabel: start.portion.label, amount: start.amount }}
+      mealTime={initial.mealTime}
       saveLabel="Add"
       onSave={props.onSaved}
     />
@@ -844,6 +914,55 @@ const ESTIMATE_FIELDS = [
   { key: 'fiber', label: 'Fiber (g)' },
 ];
 
+/** Quick estimate as an item of a saved meal (D72): just a name and numbers. */
+export function MealEstimateScreen({ id }: { id: string }) {
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const { nutrients, allValid } = estimateNutrients(vals);
+  const ok = allValid && (name.trim() !== '' || Object.keys(nutrients).length > 0);
+  return (
+    <main>
+      <BackBar title="Quick estimate" />
+      <p className="muted small-text">An item for this saved meal: your best guess. Any number can stay blank.</p>
+      <section className="card">
+        <label className="field">
+          <span className="label">What is it?</span>
+          <input className="text" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Side salad" />
+        </label>
+        <div className="facts-grid">
+          {ESTIMATE_FIELDS.map((f) => (
+            <FactField key={f.key} label={f.label} value={vals[f.key] ?? ''} onChange={(v) => setVals({ ...vals, [f.key]: v })} />
+          ))}
+        </div>
+        <button
+          className="button primary"
+          disabled={!ok}
+          onClick={async () => {
+            const item = estimateItem(name, nutrients);
+            await addMealItem(db, Number(id), item);
+            toast(`Added ${item.name} to the meal`, () => removeMealItem(db, Number(id), item.id));
+            // Past the search, back to the saved meal.
+            if (history.state?.phred) history.go(-2);
+            else goBack();
+          }}
+        >
+          Add to meal
+        </button>
+      </section>
+    </main>
+  );
+}
+
+function estimateNutrients(vals: Record<string, string>): { nutrients: Nutrients; allValid: boolean } {
+  const nutrients: Nutrients = {};
+  for (const f of ESTIMATE_FIELDS) {
+    const v = (vals[f.key] ?? '').trim() === '' ? null : zeroOrMore(vals[f.key]);
+    if (v != null) nutrients[f.key] = v;
+  }
+  return { nutrients, allValid: ESTIMATE_FIELDS.every((f) => valid(vals[f.key] ?? '')) };
+}
+
 export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: string }) {
   const toast = useToast();
   const data = useFood(db, 0, day);
@@ -891,12 +1010,7 @@ export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: st
       </main>
     );
 
-  const nutrients: Nutrients = {};
-  for (const f of ESTIMATE_FIELDS) {
-    const v = (vals[f.key] ?? '').trim() === '' ? null : zeroOrMore(vals[f.key]);
-    if (v != null) nutrients[f.key] = v;
-  }
-  const allValid = ESTIMATE_FIELDS.every((f) => valid(vals[f.key] ?? ''));
+  const { nutrients, allValid } = estimateNutrients(vals);
   const ok = allValid && whenProblem(when) == null && (name.trim() !== '' || Object.keys(nutrients).length > 0);
 
   return (
@@ -980,6 +1094,8 @@ export function FoodLibrary() {
   const visible = all.filter((f) => !f.hidden && matches(f));
   const hidden = all.filter((f) => f.hidden && matches(f));
 
+  const inMeals = (f: Food) => data.savedMeals.filter((m) => m.items.some((i) => i.foodId === f.id)).map((m) => m.name);
+
   const row = (f: Food) => {
     const inUse = !canDeleteFood(f.id!, [...used].map((foodId) => ({ foodId })));
     return (
@@ -1008,6 +1124,7 @@ export function FoodLibrary() {
             {confirm === f.id ? (
               <div className="confirm-box">
                 <p>Delete {foodLabel(f)} from your foods?</p>
+                {inMeals(f).length > 0 && <p className="small-text">It's in your saved {inMeals(f).length === 1 ? 'meal' : 'meals'} {inMeals(f).join(', ')}, and will show there as "Missing food".</p>}
                 <div className="button-row">
                   <button
                     className="button destructive small"

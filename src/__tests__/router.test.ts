@@ -188,6 +188,10 @@ describe('food pages (D49–D52)', () => {
       ['#/food/entry/12', { tab: 'food', page: { name: 'foodEntry', id: '12' } }],
       ['#/food/custom/new', { tab: 'food', page: { name: 'customFood', id: 'new' } }],
       ['#/food/custom/7', { tab: 'food', page: { name: 'customFood', id: '7' } }],
+      ['#/food/meals', { tab: 'food', page: { name: 'savedMeals' } }],
+      ['#/food/meals/3', { tab: 'food', page: { name: 'savedMeal', id: '3' } }],
+      ['#/food/meals/3/add', { tab: 'food', page: { name: 'savedMealAdd', id: '3' } }],
+      ['#/food/meals/3/estimate', { tab: 'food', page: { name: 'savedMealEstimate', id: '3' } }],
       ['#/food/library', { tab: 'food', page: { name: 'library' } }],
     ];
     for (const [hash, route] of cases) {

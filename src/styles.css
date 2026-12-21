@@ -1734,9 +1734,6 @@ input.text.serving-n {
 .meal-card .entries {
   margin-top: var(--space-1);
 }
-.button.add-food {
-  margin-top: var(--space-2);
-}
 .food-entry {
   justify-content: space-between;
 }
@@ -2721,4 +2718,71 @@ input.text.set-input {
 .tag.test-status {
   flex: none;
   white-space: nowrap;
+}
+
+/* ---------- Saved meals (D72) ---------- */
+.meal-actions {
+  margin-top: var(--space-2);
+}
+.food-filters {
+  margin-bottom: var(--space-3);
+}
+.food-filters .chip {
+  padding: 0 var(--space-3);
+}
+.save-meal-items {
+  margin-bottom: var(--space-3);
+}
+.parts.save-meal-items li.list-row {
+  display: flex;
+  padding: var(--space-2) 0;
+}
+.save-meal-amount {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+.meal-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.meal-item {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--c-border);
+}
+.meal-item:first-child {
+  padding-top: 0;
+}
+.meal-item.off {
+  opacity: 0.6;
+}
+.meal-item .toggle {
+  margin-bottom: 0;
+}
+.meal-item .toggle input {
+  flex: none;
+}
+.meal-item-amount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.meal-item-amount input.text {
+  flex: none;
+  width: 84px;
+  margin: 0;
+}
+.meal-item-amount select.text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.remove-item {
+  flex: none;
+  min-height: 44px;
+}
+.meal-total {
+  margin: var(--space-3) 0;
 }

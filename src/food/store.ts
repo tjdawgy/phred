@@ -1,7 +1,7 @@
 // Reading and writing foods and food logs (Dexie). The library builds itself
 // from what's logged (D32, D49): saving an entry adds its food automatically.
 import { useEffect, useState } from 'react';
-import type { CaffeineEntry, Food, FoodLog, HealthDB, Meal, Nutrients, Portion, ProviderApproval, SupplementItem, SupplementLog } from '../db';
+import type { CaffeineEntry, Food, FoodLog, HealthDB, Meal, Nutrients, Portion, ProviderApproval, SavedMeal, SavedMealItem, SupplementItem, SupplementLog } from '../db';
 import { SUPPLEMENTS_EVENT } from '../supplements/store';
 import { GOALS_EVENT, loadGoals, type Goals } from '../goals';
 import { dayOf } from '../logging/day';
@@ -12,7 +12,8 @@ import { entryValues } from './food';
 import type { FoodData } from './usda';
 
 export const FOOD_EVENT = 'phred:food-changed';
-const notify = () => typeof window !== 'undefined' && window.dispatchEvent(new Event(FOOD_EVENT));
+export const notifyFood = () => typeof window !== 'undefined' && window.dispatchEvent(new Event(FOOD_EVENT));
+const notify = notifyFood;
 
 /** The USDA key lives in settings on the phone only. Never in a backup (D18, D49). */
 export const USDA_KEY_SETTING = 'usda.apiKey';
@@ -95,11 +96,12 @@ function stripId(f: Food): FoodData {
   return { name, brand, kind, fdcId, usdaDataType, basis, servingGrams, nutrients, portions, barcode, source };
 }
 
-/** Undo of logFood: removes the log, and the food too if the log added it. */
+/** Undo of logFood: removes the log, and the food too if the log added it (and no saved meal uses it by now). */
 export async function undoLogFood(db: HealthDB, r: LogResult): Promise<void> {
-  await db.transaction('rw', db.foods, db.foodLogs, async () => {
+  await db.transaction('rw', db.foods, db.foodLogs, db.savedMeals, async () => {
     await db.foodLogs.delete(r.logId);
-    if (r.createdFood && (await db.foodLogs.where('foodId').equals(r.foodId).count()) === 0) await db.foods.delete(r.foodId);
+    const inMeal = async () => (await db.savedMeals.filter((m) => m.items.some((i) => i.foodId === r.foodId)).count()) > 0;
+    if (r.createdFood && (await db.foodLogs.where('foodId').equals(r.foodId).count()) === 0 && !(await inMeal())) await db.foods.delete(r.foodId);
     else {
       const f = await db.foods.get(r.foodId);
       if (f) await db.foods.update(r.foodId, { useCount: Math.max(0, f.useCount - 1) });
@@ -251,13 +253,23 @@ export async function saveCustomFood(db: HealthDB, id: number | null, data: Food
 
 export class FoodInUseError extends Error {}
 
-/** Deletes a food no log uses (else FoodInUseError: hide it instead). Returns the row for Undo. */
+/** Changes the items of every saved meal that `match` says to (inside the caller's transaction). */
+async function mapMealItems(db: HealthDB, match: (i: SavedMealItem) => boolean, change: (i: SavedMealItem) => SavedMealItem): Promise<void> {
+  for (const m of await db.savedMeals.filter((x) => x.items.some(match)).toArray())
+    await db.savedMeals.update(m.id!, { items: m.items.map((i) => (match(i) ? change(i) : i)) });
+}
+
+/**
+ * Deletes a food no log uses (else FoodInUseError: hide it instead). Returns the row for Undo.
+ * Saved meals keep the item as "Missing food" (D72): its link is cleared, so another food can never take its place.
+ */
 export async function deleteFood(db: HealthDB, id: number): Promise<Food | undefined> {
-  const row = await db.transaction('rw', db.foods, db.foodLogs, db.drinks, async () => {
+  const row = await db.transaction('rw', db.foods, db.foodLogs, db.drinks, db.savedMeals, async () => {
     if ((await db.foodLogs.where('foodId').equals(id).count()) > 0) throw new FoodInUseError('This food is used in your log. Hide it instead.');
     if ((await db.drinks.filter((d) => d.foodLink?.foodId === id).count()) > 0) throw new FoodInUseError('A drink is linked to this food. Unlink it on the Caffeine screen first, or hide it.');
     const r = await db.foods.get(id);
     await db.foods.delete(id);
+    await mapMealItems(db, (i) => i.foodId === id, (i) => ({ ...i, foodId: null, lostFoodId: id }));
     return r;
   });
   notify();
@@ -265,7 +277,10 @@ export async function deleteFood(db: HealthDB, id: number): Promise<Food | undef
 }
 
 export async function restoreFood(db: HealthDB, row: Food): Promise<void> {
-  await db.foods.put(row);
+  await db.transaction('rw', db.foods, db.savedMeals, async () => {
+    await db.foods.put(row);
+    await mapMealItems(db, (i) => i.foodId == null && i.lostFoodId === row.id, ({ lostFoodId, ...i }) => ({ ...i, foodId: lostFoodId! }));
+  });
   notify();
 }
 
@@ -342,13 +357,14 @@ export interface FoodScreenData {
   supplementItems: SupplementItem[];
   approvals: ProviderApproval[];
   includeSupplements: boolean;
+  savedMeals: SavedMeal[];
 }
 
 export async function loadFood(db: HealthDB, now = new Date(), day?: string): Promise<FoodScreenData> {
   const today = isoDate(now);
   const shown = viewDay(day, now);
   const before = addDays(shown, -1);
-  const [foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements] = await Promise.all([
+  const [foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements, savedMeals] = await Promise.all([
     db.foods.toArray(),
     db.foodLogs.where('date').between(before, shown, true, true).toArray(),
     loadGoals(db),
@@ -357,8 +373,9 @@ export async function loadFood(db: HealthDB, now = new Date(), day?: string): Pr
     db.supplementItems.toArray(),
     db.providerApprovals.toArray(),
     getIncludeSupplements(db),
+    db.savedMeals.toArray(),
   ]);
-  return { today, day: shown, foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements };
+  return { today, day: shown, foods, logs, goals, usdaKey, supplementLogs, supplementItems, approvals, includeSupplements, savedMeals };
 }
 
 /** Food data, reloaded when foods, logs or goals change. `day`: the day shown (D70; default today). */

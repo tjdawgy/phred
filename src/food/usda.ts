@@ -185,7 +185,7 @@ export const GRAM_PORTIONS = (perServingGrams?: number | null): Portion[] =>
         ]
       : [];
 
-/** Foundation / SR Legacy foodPortions → portions (RACC reference amounts are skipped). */
+/** Foundation / SR Legacy / Survey (FNDDS) foodPortions → portions (RACC reference amounts are skipped). */
 export function mapPortions(list: unknown): Portion[] {
   if (!Array.isArray(list)) return [];
   const rows = [...(list as Json[])].sort((a, b) => (num(a.sequenceNumber) ?? 0) - (num(b.sequenceNumber) ?? 0));
@@ -197,9 +197,9 @@ export function mapPortions(list: unknown): Portion[] {
     const unit = str((p.measureUnit as Json | undefined)?.name);
     const modifier = str(p.modifier);
     const desc = str(p.portionDescription);
-    if (unit === 'RACC') continue;
+    if (unit === 'RACC' || desc === 'Quantity not specified') continue; // FNDDS's fallback amount isn't a real portion
     let label: string;
-    if (desc && desc !== 'Quantity not specified') label = desc;
+    if (desc) label = desc;
     else if (!unit || unit === 'undetermined') label = modifier ? `${amountText(amount)} ${modifier}` : '';
     else label = `${amountText(amount)} ${unit}${modifier ? ` ${modifier}` : ''}`;
     if (!label || out.some((o) => o.label === label)) continue;
@@ -301,10 +301,10 @@ export class UsdaError extends Error {
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
-async function getJson(url: string, fetchFn: FetchFn, signal?: AbortSignal): Promise<unknown> {
+async function getJson(url: string, fetchFn: FetchFn, signal?: AbortSignal, init?: RequestInit): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetchFn(url, { signal });
+    res = await fetchFn(url, { ...init, signal });
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
     throw new UsdaError("Can't reach USDA (offline?).", 'offline');
@@ -323,24 +323,55 @@ const keyParam = (key: string) => `api_key=${encodeURIComponent(key.trim())}`;
 
 export const WHOLE_TYPES = 'Foundation,SR Legacy';
 export const BRANDED_TYPES = 'Branded';
+/** Home-recipe mixed dishes, shown as "Dish" (D72). */
+export const DISH_TYPE = 'Survey (FNDDS)';
 
 export function searchUrl(query: string, key: string, dataType: string, pageSize: number): string {
   return `${USDA_BASE}/foods/search?${keyParam(key)}&query=${encodeURIComponent(query)}&dataType=${encodeURIComponent(dataType)}&pageSize=${pageSize}`;
 }
 
-/** Two searches at once: whole foods (Foundation + SR Legacy) and Branded. */
+/**
+ * Dishes (Survey FNDDS). Sent as a POST: USDA's server answers about half of the GET
+ * searches for "Survey (FNDDS)" with a 400 (checked Dec 21 2026); POST always works.
+ */
+async function searchDishes(query: string, key: string, pageSize: number, fetchFn: FetchFn, signal?: AbortSignal): Promise<UsdaHit[]> {
+  return mapSearchHits(
+    await getJson(`${USDA_BASE}/foods/search?${keyParam(key)}`, fetchFn, signal, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, dataType: [DISH_TYPE], pageSize }),
+    }),
+  );
+}
+
+export interface UsdaSearch {
+  whole: UsdaHit[];
+  dishes: UsdaHit[];
+  branded: UsdaHit[];
+  /** Why Dishes couldn't load while the other two did, or null. */
+  dishError: string | null;
+}
+
+/** Three searches at once: whole foods (Foundation + SR Legacy), Dishes and Branded. A failed Dishes search never hides the others. */
 export async function searchUsda(
   query: string,
   key: string,
   opts: { fetchFn?: FetchFn; signal?: AbortSignal; pageSize?: number } = {},
-): Promise<{ whole: UsdaHit[]; branded: UsdaHit[] }> {
+): Promise<UsdaSearch> {
   const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
   const size = opts.pageSize ?? 15;
-  const [whole, branded] = await Promise.all([
+  const [whole, branded, dish] = await Promise.all([
     getJson(searchUrl(query, key, WHOLE_TYPES, size), fetchFn, opts.signal),
     getJson(searchUrl(query, key, BRANDED_TYPES, size), fetchFn, opts.signal),
+    searchDishes(query, key, size, fetchFn, opts.signal).then(
+      (hits) => ({ hits, error: null }),
+      (err: unknown) => {
+        if ((err as Error)?.name === 'AbortError') throw err;
+        return { hits: [] as UsdaHit[], error: err instanceof Error ? err.message : String(err) };
+      },
+    ),
   ]);
-  return { whole: mapSearchHits(whole), branded: mapSearchHits(branded) };
+  return { whole: mapSearchHits(whole), dishes: dish.hits, branded: mapSearchHits(branded), dishError: dish.error };
 }
 
 /** One food's full details, mapped. */
