@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CorosSetDetail, StrengthSets } from './CorosSets';
 import { LinkedSessionNote } from './TrainingEntries';
 import { callCorosToolContent } from '../coros/mcp';
 import { browserFetchBytes, loadWorkoutFit } from '../training/fitLoad';
 import { paceText } from '../training/fitSeries';
 import { Chart, TimeChart, type ChartSeries } from '../ui/Chart';
 import { colors } from '../theme';
-import { SHOWN_ABOVE, lapCell, lapHeading, lapPaceMinPerMile, parseLapTable, strengthGroupText, strengthSetText, summaryRows, type LapTable } from '../training/detail';
-import { db, type StrengthSummary, type Workout } from '../db';
+import { SHOWN_ABOVE, lapCell, lapHeading, lapPaceMinPerMile, parseLapTable, summaryRows, type LapTable } from '../training/detail';
+import { db, type Workout } from '../db';
 import { RawBox } from '../coros/RawBox';
 import { whenLabel } from '../today/model';
 import { formatDuration, kmToMiles } from '../util/units';
@@ -14,11 +15,14 @@ import { BackBar } from './BackBar';
 import { WorkoutZones } from './HrZones';
 import { sportRecordBlock, workoutRawReport } from '../training/training';
 import { decodeText } from '../coros/parsers';
+import { useTraining } from '../training/useTraining';
+import { AUTO_REPS_NOTE, corosSetsView, linkOwners } from '../workouts/links';
 
 export function WorkoutDetail({ id, version }: { id: string; version: number }) {
   const [w, setW] = useState<Workout | null | undefined>(undefined);
   const [raw, setRaw] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const training = useTraining(db, version);
   useEffect(() => {
     (async () => {
       const x = (await db.workouts.get(id)) ?? null;
@@ -36,6 +40,8 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
       </main>
     );
 
+  // Linked to a Phred workout: Phred's sets count, COROS's own list is tucked away (D82).
+  const setsView = training ? corosSetsView(w, linkOwners(training.sessions).has(w.labelId)) : 'none';
   const facts: [string, string][] = [
     ['When', whenLabel(w) + (w.endTs != null ? `–${new Date(w.endTs * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : '')],
     ...(w.durationSec != null ? [['Duration', formatDuration(w.durationSec)] as [string, string]] : []),
@@ -60,16 +66,18 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
       </section>
       <DetailsCard w={w} />
       {!w.isStrength && <LapsSection w={w} />}
-      {w.isStrength && (
+      {setsView === 'shown' && (
         <>
           <h2>Sets</h2>
           <section className="card">
             {w.strength ? <StrengthSets s={w.strength} /> : <p className="muted">No set data yet. It's fetched on the next sync.</p>}
+            <p className="muted small-text">{AUTO_REPS_NOTE}</p>
           </section>
         </>
       )}
       <FitSection w={w} onLoaded={() => setReload((n) => n + 1)} />
       <WorkoutZones w={w} />
+      {setsView === 'collapsed' && <CorosSetDetail w={w} />}
       <h2>Raw COROS data</h2>
       <section className="card">
         <p className="muted small-text">
@@ -206,68 +214,6 @@ function CopyButton({ text }: { text: string | null }) {
     >
       {msg || 'Copy raw data'}
     </button>
-  );
-}
-
-/** A strength workout's sets: per-set chart (time bars, avg HR line), then the sets by exercise group. */
-export function StrengthSets({ s }: { s: StrengthSummary }) {
-  const labels = useMemo(() => s.sets.map((_, i) => String(i + 1)), [s]);
-  const series = useMemo<ChartSeries[]>(
-    () => [
-      { label: 'Set time', values: s.sets.map((x) => x.seconds), kind: 'bar', format: (v) => formatDuration(v) },
-      ...(s.sets.some((x) => x.avgHr != null) ? [{ label: 'Avg HR', values: s.sets.map((x) => x.avgHr), kind: 'line', axis: 'right', color: colors.muted, format: fmtBpm } as ChartSeries] : []),
-    ],
-    [s],
-  );
-  const groups = s.groups ?? [];
-  const numbered = s.sets.map((set, i) => ({ set, n: i + 1 }));
-  return (
-    <div className="sets">
-      <div className="muted">
-        {[
-          `${s.totalSets} sets`,
-          s.totalReps > 0 && `${s.totalReps} reps counted`,
-          s.totalRestSec != null && `rest ${formatDuration(s.totalRestSec)}`,
-          s.bodyParts.length > 0 && s.bodyParts.join(', '),
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </div>
-      {s.sets.length >= 2 && (
-        <>
-          <Chart labels={labels} series={series} ariaLabel="Time and average heart rate per set" />
-          <div className="chart-legend small-text">
-            <span>
-              <span className="legend-swatch" style={{ background: 'var(--c-accent)' }} /> time per set
-            </span>
-            <span>
-              <span className="legend-swatch" style={{ background: 'var(--c-muted)' }} /> avg HR (low trust while lifting)
-            </span>
-          </div>
-        </>
-      )}
-      {groups.length > 0 ? (
-        groups.map((g, gi) => (
-          <div className="set-group" key={gi}>
-            <div className="set-group-title">{strengthGroupText(g)}</div>
-            <ol>
-              {numbered
-                .filter(({ set }) => set.group === gi + 1)
-                .map(({ set, n }) => (
-                  <li key={n}>{strengthSetText(n, set)}</li>
-                ))}
-            </ol>
-          </div>
-        ))
-      ) : (
-        <ol>
-          {numbered.map(({ set, n }) => (
-            <li key={n}>{strengthSetText(n, set)}</li>
-          ))}
-        </ol>
-      )}
-      <p className="muted small-text">The exercise name is a body-part group from the watch; reps are approximate (D25).</p>
-    </div>
   );
 }
 

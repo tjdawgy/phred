@@ -280,6 +280,30 @@ button.workout {
   color: var(--c-faint);
   flex: none;
 }
+.coros-sets {
+  margin-top: var(--space-3);
+}
+
+.coros-sets > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.coros-sets > summary::before {
+  content: '▸';
+  margin-right: var(--space-2);
+}
+
+.coros-sets[open] > summary::before {
+  content: '▾';
+}
+
+.coros-sets > summary::-webkit-details-marker {
+  display: none;
+}
+
 .sets ol {
   list-style: none;
   margin: var(--space-2) 0 0;

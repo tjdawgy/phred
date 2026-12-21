@@ -8,16 +8,24 @@ import { navigate, type Tab } from '../router';
 import { type TrainingEntry, entryTitle } from '../training/entries';
 import { workoutDate } from '../training/training';
 import { useTraining } from '../training/useTraining';
+import { TimeChart } from '../ui/Chart';
 import { ChevronRight } from '../ui/icons';
 import { useToast } from '../ui/Toast';
 import { formatDuration, kmToMiles } from '../util/units';
-import { linkCandidates, linkedIds } from '../workouts/links';
+import { corosSetsView, linkCandidates, linkedIds } from '../workouts/links';
 import { dismissSuggestion, linkWorkout, undismiss, unlinkWorkout } from '../workouts/linkStore';
 import { lbText } from '../workouts/program';
+import { CorosSetDetail } from './CorosSets';
 import { WorkoutZones } from './HrZones';
 
-/** Short facts for a COROS workout: duration, avg HR, miles, sets/reps. */
-export function workoutFacts(w: Workout): string {
+const fmtBpm = (v: number) => `${Math.round(v)}`;
+
+/**
+ * Short facts for a COROS workout: duration, avg HR, miles, and the watch's sets/reps. `sets: false`
+ * leaves those out (linking to a Phred workout, whose own sets are the real ones, D82).
+ */
+export function workoutFacts(w: Workout, opts: { sets?: boolean } = {}): string {
+  const showSets = w.isStrength && opts.sets !== false;
   const sets = w.strength?.totalSets ?? w.sets;
   const reps = w.strength?.totalReps;
   return [
@@ -25,8 +33,8 @@ export function workoutFacts(w: Workout): string {
     w.avgHr != null && `${w.avgHr} bpm avg`,
     w.calories != null && `${w.calories} kcal (estimate)`,
     w.distanceKm != null && w.distanceKm > 0 && `${kmToMiles(w.distanceKm).toFixed(2)} mi`,
-    w.isStrength && sets != null && `${sets} sets`,
-    w.isStrength && reps != null && `${reps} reps`,
+    showSets && sets != null && `${sets} sets`,
+    showSets && reps != null && `${reps} reps`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -135,23 +143,19 @@ export function LinkBanner({ version }: { version: number }) {
   );
 }
 
-/** Session page: link suggestions, the linked COROS workouts (details inside), "Link a COROS workout", Unlink. */
-export function CorosLinksCard({ session }: { session: WorkoutSession }) {
+async function linkWithToast(toast: ReturnType<typeof useToast>, sessionId: number, w: Workout) {
+  const r = await linkWorkout(db, sessionId, w.labelId);
+  if (r === 'linked-elsewhere') toast('That COROS workout is linked to another Phred workout. Unlink it there first.');
+  else if (r === 'linked') toast(`Linked COROS ${w.sportName}`, () => unlinkWorkout(db, sessionId, w.labelId));
+}
+
+/** Session page, at the top: "Link to COROS Strength 12:05–1:10 PM?" until answered. */
+export function CorosSuggestions({ session: s }: { session: WorkoutSession }) {
   const toast = useToast();
   const t = useTraining(db);
-  const [picking, setPicking] = useState(false);
   if (!t) return null;
-  const s = t.sessions.find((x) => x.id === session.id) ?? session;
   const byId = new Map(t.workouts.map((w) => [w.labelId, w]));
-  const linked = linkedIds(s).map((id) => byId.get(id)).filter((w): w is Workout => !!w);
   const suggested = t.suggestions.filter((x) => x.sessionId === s.id).map((x) => byId.get(x.labelId)).filter((w): w is Workout => !!w);
-  const candidates = linkCandidates(s, t.sessions, t.workouts, workoutDate);
-  if (s.status !== 'done' && !linked.length) return null;
-  const link = async (w: Workout) => {
-    const r = await linkWorkout(db, s.id!, w.labelId);
-    if (r === 'linked-elsewhere') toast('That COROS workout is linked to another Phred workout. Unlink it there first.');
-    else if (r === 'linked') toast(`Linked COROS ${w.sportName}`, () => unlinkWorkout(db, s.id!, w.labelId));
-  };
   return (
     <>
       {suggested.map((w) => (
@@ -159,9 +163,9 @@ export function CorosLinksCard({ session }: { session: WorkoutSession }) {
           <p>
             Link to COROS {w.sportName} {corosTimeText(w)}?
           </p>
-          <p className="small-text muted">{workoutFacts(w)}</p>
+          <p className="small-text muted">{workoutFacts(w, { sets: false })}</p>
           <div className="button-row">
-            <button className="button small primary" onClick={() => link(w)}>
+            <button className="button small primary" onClick={() => linkWithToast(toast, s.id!, w)}>
               Link
             </button>
             <button
@@ -176,6 +180,26 @@ export function CorosLinksCard({ session }: { session: WorkoutSession }) {
           </div>
         </section>
       ))}
+    </>
+  );
+}
+
+/**
+ * Session page, below Phred's exercises and sets (D82): each linked COROS workout's time, HR, calories,
+ * zones and HR chart (its own set list collapsed), "Link a COROS workout", Unlink.
+ */
+export function CorosLinksCard({ session }: { session: WorkoutSession }) {
+  const toast = useToast();
+  const t = useTraining(db);
+  const [picking, setPicking] = useState(false);
+  if (!t) return null;
+  const s = t.sessions.find((x) => x.id === session.id) ?? session;
+  const byId = new Map(t.workouts.map((w) => [w.labelId, w]));
+  const linked = linkedIds(s).map((id) => byId.get(id)).filter((w): w is Workout => !!w);
+  const candidates = linkCandidates(s, t.sessions, t.workouts, workoutDate);
+  if (s.status !== 'done' && !linked.length) return null;
+  return (
+    <>
       {linked.map((w) => (
         <section className="card" key={`lnk-${w.labelId}`}>
           <h2 className="card-title">COROS · {w.sportName}</h2>
@@ -195,6 +219,13 @@ export function CorosLinksCard({ session }: { session: WorkoutSession }) {
             {w.isStrength && w.avgHr != null && <span className="muted"> (HR low trust while lifting)</span>}
           </p>
           <WorkoutZones w={w} inline />
+          {w.fit?.series?.has.hr && (
+            <div className="test-result">
+              <p className="label">Heart rate (bpm)</p>
+              <TimeChart minutes={w.fit.series.minutes} values={w.fit.series.hr} format={fmtBpm} ariaLabel="Heart rate over time" />
+            </div>
+          )}
+          {corosSetsView(w, true) === 'collapsed' && <CorosSetDetail w={w} />}
           <div className="button-row">
             <button className="button small secondary" onClick={() => navigate({ name: 'workout', id: w.labelId })}>
               Heart rate & charts
@@ -226,7 +257,7 @@ export function CorosLinksCard({ session }: { session: WorkoutSession }) {
                   className="list-row"
                   key={w.labelId}
                   onClick={async () => {
-                    await link(w);
+                    await linkWithToast(toast, s.id!, w);
                     setPicking(false);
                   }}
                 >
@@ -234,7 +265,7 @@ export function CorosLinksCard({ session }: { session: WorkoutSession }) {
                     <strong className="clamp-2">
                       {w.sportName} · {corosTimeText(w)}
                     </strong>
-                    <span className="small-text muted block">{workoutFacts(w)}</span>
+                    <span className="small-text muted block">{workoutFacts(w, { sets: false })}</span>
                   </span>
                   <span className="row-nums text-link">Link</span>
                 </button>

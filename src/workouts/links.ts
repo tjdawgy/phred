@@ -75,3 +75,15 @@ export function linkCandidates(session: WorkoutSession, sessions: WorkoutSession
   const owners = linkOwners(sessions);
   return workouts.filter((w) => !owners.has(w.labelId) && (dateOf(w) === session.date || timesMatch(session, w)));
 }
+
+/** Shown with an unlinked COROS strength workout's own sets (D82). */
+export const AUTO_REPS_NOTE = 'Reps auto-counted by the watch; log sets in Phred for accurate numbers';
+
+/**
+ * How a COROS workout's own set list shows (D82): linked to a Phred workout → collapsed (Phred's
+ * sets are the real ones); an unlinked strength workout → shown, with the note; other sports → none.
+ */
+export function corosSetsView(w: Pick<Workout, 'isStrength'>, linked: boolean): 'none' | 'shown' | 'collapsed' {
+  if (!w.isStrength) return 'none';
+  return linked ? 'collapsed' : 'shown';
+}
