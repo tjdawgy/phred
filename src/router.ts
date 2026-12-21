@@ -6,6 +6,7 @@
 //     items (supplements & meds list), item/new, item/ID (item editor),
 //     add[/<meal>] (Add food), entry/ID (edit a food entry), custom/new, custom/ID
 //     (create / edit your own food), estimate[/<meal>] (Quick estimate), library,
+//     meals, meals/ID, meals/ID/add, meals/ID/estimate (saved meals, D72),
 //     labs, labs/marker/ID, labs/panels, labs/panel/new|ID, labs/import, labs/next,
 //     program, program/import, session/ID (lifting log), sessions, exercise/NAME,
 //     day/<mon…sun>[/week/N] (read-only preview of a program day), program/goals (tests and consistency, D80),
@@ -47,6 +48,10 @@ export type Page =
   | { name: 'customFood'; id: string; forDrink?: string } // 'new' or the food's id; forDrink: then link that drink to it (D65)
   | { name: 'estimate'; meal?: Meal }
   | { name: 'library' }
+  | { name: 'savedMeals' } // D72
+  | { name: 'savedMeal'; id: string }
+  | { name: 'savedMealAdd'; id: string } // add a food to that saved meal
+  | { name: 'savedMealEstimate'; id: string } // add a quick estimate to it
   | { name: 'drinkLink'; id: string } // link a drink (its id) to a food (D65)
   | { name: 'labs' }
   | { name: 'labMarker'; id: string }
@@ -88,6 +93,10 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   customFood: 'food',
   estimate: 'food',
   library: 'food',
+  savedMeals: 'food',
+  savedMeal: 'food',
+  savedMealAdd: 'food',
+  savedMealEstimate: 'food',
   drinkLink: 'food',
   labs: 'health',
   labMarker: 'health',
@@ -121,6 +130,10 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   customFood: 'My food',
   estimate: 'Quick estimate',
   library: 'Food library',
+  savedMeals: 'Saved meals',
+  savedMeal: 'Saved meal',
+  savedMealAdd: 'Add item',
+  savedMealEstimate: 'Quick estimate',
   drinkLink: 'Link drink',
   labs: 'Labs',
   labMarker: 'Marker',
@@ -147,6 +160,9 @@ function parsePage(path: string): Page | null {
   if (path === 'settings' || path === 'water' || path === 'caffeine' || path === 'goals' || path === 'weight' || path === 'checkins' || path === 'items')
     return { name: path };
   if (path === 'library') return { name: 'library' };
+  if (path === 'meals') return { name: 'savedMeals' };
+  const sm = path.match(/^meals\/(\d+)(?:\/(add|estimate))?$/);
+  if (sm) return { name: sm[2] === 'add' ? 'savedMealAdd' : sm[2] === 'estimate' ? 'savedMealEstimate' : 'savedMeal', id: sm[1] };
   if (path === 'labs') return { name: 'labs' };
   if (path === 'labs/panels') return { name: 'labPanels' };
   if (path === 'labs/import') return { name: 'labImport' };
@@ -221,6 +237,10 @@ function pagePath(p: Page): string {
   if (p.name === 'estimate') return `estimate${p.meal ? `/${p.meal}` : ''}`;
   if (p.name === 'foodEntry') return `entry/${p.id}`;
   if (p.name === 'customFood') return `custom/${p.id}${p.forDrink && p.id === 'new' ? `/drink/${p.forDrink}` : ''}`;
+  if (p.name === 'savedMeals') return 'meals';
+  if (p.name === 'savedMeal') return `meals/${p.id}`;
+  if (p.name === 'savedMealAdd') return `meals/${p.id}/add`;
+  if (p.name === 'savedMealEstimate') return `meals/${p.id}/estimate`;
   if (p.name === 'drinkLink') return `drink/${p.id}/link`;
   if (p.name === 'labs') return 'labs';
   if (p.name === 'labPanels') return 'labs/panels';

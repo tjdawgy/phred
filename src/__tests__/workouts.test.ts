@@ -491,7 +491,7 @@ describe('store: start, autosave, resume, swap, history, backup', () => {
     fresh.close();
 
     // A version-15 backup (before workouts) restores with none.
-    const old = { ...b, schemaVersion: 15, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => !['programs', 'workoutSessions', 'workoutSets', 'testResults', 'manualWorkouts', 'linkDismissals'].includes(k))) };
+    const old = { ...b, schemaVersion: 15, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => !['programs', 'workoutSessions', 'workoutSets', 'testResults', 'manualWorkouts', 'linkDismissals', 'savedMeals'].includes(k))) };
     const oldRows = await migrateBackup(parseBackup(JSON.stringify(old)));
     expect(oldRows.programs).toEqual([]);
     expect(oldRows.workoutSessions).toEqual([]);

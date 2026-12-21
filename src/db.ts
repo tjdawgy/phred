@@ -456,7 +456,7 @@ export interface Food {
   brand: string | null;
   kind: FoodKind;
   fdcId: number | null;
-  usdaDataType: string | null; // 'Foundation' | 'SR Legacy' | 'Branded' | …
+  usdaDataType: string | null; // 'Foundation' | 'SR Legacy' | 'Survey (FNDDS)' | 'Branded' | …
   /** What `nutrients` are for: 100 g, or one serving (portions with `servings: 1`). */
   basis: 'per100g' | 'perServing';
   /** Grams in one serving (perServing foods), when known. */
@@ -496,6 +496,35 @@ export interface FoodLog {
   nutrients: Nutrients;
   /** The caffeine log this entry was logged with (a linked drink, D65, version 13); null = none. Its snapshot has no caffeine. */
   caffeineEntryId?: number | null;
+  source: ManualSource;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * One item of a saved meal (D72). `food`: a library food; its nutrients are read when the meal is
+ * logged. `estimate`: carries its own numbers. A food deleted from the library leaves
+ * `foodId: null` and `lostFoodId` ("Missing food"; Undo of the delete links it again).
+ */
+export interface SavedMealItem {
+  id: string;
+  kind: 'food' | 'estimate';
+  foodId: number | null;
+  lostFoodId?: number;
+  name: string; // copied when added (shown for a missing food)
+  amount: number;
+  portion: Portion;
+  /** Estimates only: nutrients in ONE portion. */
+  nutrients: Nutrients | null;
+}
+
+// ---- Version 19: saved meals (D72).
+export interface SavedMeal {
+  id?: number;
+  name: string;
+  items: SavedMealItem[];
+  useCount: number;
+  lastUsedAt: string; // ISO; '' if never logged
   source: ManualSource;
   createdAt: string;
   updatedAt: string;
@@ -779,6 +808,8 @@ export const STORES: Record<number, Record<string, string | null>> = {
   17: { testResults: '++id, &[programId+testKey+role], programId, date' },
   // v18: manual workouts (D74) and dismissed COROS link suggestions (D81). New empty tables, nothing to move.
   18: { manualWorkouts: '++id, date', linkDismissals: '++id, &[sessionId+labelId], sessionId' },
+  // v19: saved meals (D72). New empty table, nothing to move.
+  19: { savedMeals: '++id' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
@@ -821,6 +852,7 @@ export class HealthDB extends Dexie {
   testResults!: EntityTable<TestResult, 'id'>;
   manualWorkouts!: EntityTable<ManualWorkout, 'id'>;
   linkDismissals!: EntityTable<LinkDismissal, 'id'>;
+  savedMeals!: EntityTable<SavedMeal, 'id'>;
 
   constructor(name = 'health') {
     super(name);

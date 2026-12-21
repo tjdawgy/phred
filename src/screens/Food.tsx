@@ -37,6 +37,7 @@ import { ChevronRight } from '../ui/icons';
 import { useToast } from '../ui/Toast';
 import { useMinute } from './FoodParts';
 import { Bar, LogCards } from './LogCards';
+import { SaveMealSheet } from './SavedMeals';
 
 const g = (v: number | undefined) => fmtNutrient(v ?? 0, 'g');
 const fmtKey = (v: number | null | undefined, key: string) => fmtNutrient(v, (unitOf(key) ?? 'g') as FoodUnit);
@@ -63,6 +64,17 @@ export function Food({ s, day: routeDay }: { s: SyncController; day?: string }) 
         </button>
       )}
       {data && data.day === day && <FoodToday data={data} version={s.version} />}
+      <section className="card small">
+        <button className="workout" onClick={() => navigate({ name: 'savedMeals' })}>
+          <span className="row-text">
+            <strong>Saved meals</strong>
+            <span className="muted block">Rename, change items or delete</span>
+          </span>
+          <span className="chevron">
+            <ChevronRight />
+          </span>
+        </button>
+      </section>
       <section className="card small">
         <button className="workout" onClick={() => navigate({ name: 'library' })}>
           <span className="row-text">
@@ -329,6 +341,7 @@ function MealGoals({ goals }: { goals: GoalProgress[] }) {
 
 function MealSection({ meal, day, data }: { meal: Meal; day: FoodDay; data: FoodScreenData }) {
   const m = day.meals[meal];
+  const [saving, setSaving] = useState(false);
   return (
     <section className="card meal-card">
       <div className="meal-head">
@@ -342,9 +355,17 @@ function MealSection({ meal, day, data }: { meal: Meal; day: FoodDay; data: Food
           ))}
         </ul>
       )}
-      <button className="button secondary small add-food" onClick={() => navigate({ name: 'foodAdd', meal })}>
-        + Add
-      </button>
+      <div className="button-row meal-actions">
+        <button className="button secondary small" onClick={() => navigate({ name: 'foodAdd', meal })}>
+          + Add
+        </button>
+        {m.logs.length > 0 && (
+          <button className="button secondary small" onClick={() => setSaving(true)}>
+            Save as meal
+          </button>
+        )}
+      </div>
+      {saving && <SaveMealSheet meal={meal} logs={m.logs} foods={data.foods} onClose={() => setSaving(false)} />}
     </section>
   );
 }

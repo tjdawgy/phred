@@ -226,7 +226,7 @@ describe('nutrient goals (D58): stored', () => {
     old.close();
     const db = new HealthDB(name);
     await db.open();
-    expect(db.verno).toBe(18);
+    expect(db.verno).toBe(19);
     expect(await db.targets.where('kind').equals('food').count()).toBe(0);
     expect(await db.targets.where('kind').equals('caffeine').count()).toBe(1);
     const g = await loadGoals(db);
@@ -542,7 +542,7 @@ describe('backups (v12)', () => {
     const r = await logEstimate(db, { name: 'Long name', nutrients: { energy_kcal: 1 }, meal: 'snack', at: '2026-12-16T15:00:00-07:00', saveToLibrary: true });
     await setFoodDisplayName(db, r.foodId!, 'Short');
     const file = parseBackup(backupToJson(await createBackup(db)));
-    expect(file.schemaVersion).toBe(18);
+    expect(file.schemaVersion).toBe(19);
     const fresh = new HealthDB(`bk12b-${Math.random()}`);
     await restoreRows(fresh, await migrateBackup(file), file.exportedAt);
     expect(await fresh.nutrientGoals.toArray()).toEqual(await db.nutrientGoals.toArray());

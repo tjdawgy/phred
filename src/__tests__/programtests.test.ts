@@ -394,7 +394,7 @@ describe('store, backup and tests.csv', () => {
     expect(previewRows(rows).find((r) => r.table === 'testResults')).toMatchObject({ label: 'Program test results', count: 4, from: '2027-01-05', to: '2027-01-13' });
     fresh.close();
 
-    const old = { ...b, schemaVersion: 16, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => !['testResults', 'manualWorkouts', 'linkDismissals'].includes(k))) };
+    const old = { ...b, schemaVersion: 16, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => !['testResults', 'manualWorkouts', 'linkDismissals', 'savedMeals'].includes(k))) };
     const oldRows = await migrateBackup(parseBackup(JSON.stringify(old)));
     expect(oldRows.testResults).toEqual([]);
     expect(oldRows.programs).toHaveLength(1);

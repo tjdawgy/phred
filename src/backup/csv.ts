@@ -1,5 +1,5 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { ManualWorkout, Program, TestResult, WorkoutSession, WorkoutSet } from '../db';
+import type { ManualWorkout, Program, SavedMeal, TestResult, WorkoutSession, WorkoutSet } from '../db';
 import { setVolume } from '../workouts/program';
 import { MEASURE_UNIT, testValueInput } from '../workouts/tests';
 import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, NutrientGoal, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
@@ -8,6 +8,7 @@ import { KIND_LABEL, latestSchedule, scheduleOn, scheduleSummary, versionsOf } f
 import { MORNING_ITEMS, NIGHT_ITEMS } from '../checkins/checkins';
 import { describeGoal, describeNutrientGoal } from '../goalText';
 import { foodLabel, logLabel } from '../food/food';
+import { itemValues, resolveItems } from '../food/meals';
 import { LAB_CSV_HEADER } from '../labs/import';
 import { byMarkerOrder } from '../labs/labs';
 import { dayOf, hhmmOf } from '../logging/day';
@@ -61,6 +62,7 @@ export interface CsvSource {
   programs?: Program[];
   testResults?: TestResult[];
   manualWorkouts?: ManualWorkout[];
+  savedMeals?: SavedMeal[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -415,6 +417,37 @@ export function manualWorkoutsCsv(rows: ManualWorkout[]): string {
   );
 }
 
+/** One row per item of each saved meal (D72), with that item's numbers from the food as it is now (blank for a missing food). */
+export function savedMealsCsv(meals: SavedMeal[], foods: Food[]): string {
+  return toCsv(
+    ['meal', 'uses', 'last_used', 'item', 'food', 'kind', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'fat_g'],
+    [...meals]
+      .sort((a, b) => a.name.localeCompare(b.name) || (a.id ?? 0) - (b.id ?? 0))
+      .flatMap((m): Cell[][] => {
+        const head = [m.name, m.useCount, m.lastUsedAt ? `${dayOf(m.lastUsedAt)} ${hhmmOf(m.lastUsedAt)}` : null];
+        if (!m.items.length) return [[...head, ...Array<Cell>(11).fill(null)]];
+        return resolveItems(m, foods).map((r, i) => {
+          const v = itemValues(r);
+          const n = v?.nutrients ?? {};
+          return [
+            ...head,
+            i + 1,
+            r.name,
+            r.food ? r.item.kind : 'missing food',
+            Math.round(r.item.amount * 1000) / 1000,
+            r.portion.label,
+            n1(v?.grams ?? undefined),
+            n0(n.energy_kcal),
+            n1(n.protein),
+            n1(n.carbs),
+            n1(n.fiber),
+            n1(n.fat),
+          ];
+        });
+      }),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -439,6 +472,7 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'sets.csv', text: setsCsv(s.workoutSessions ?? [], s.workoutSets ?? []) },
     { name: 'tests.csv', text: testsCsv(s.testResults ?? [], s.programs ?? []) },
     { name: 'manual_workouts.csv', text: manualWorkoutsCsv(s.manualWorkouts ?? []) },
+    { name: 'saved_meals.csv', text: savedMealsCsv(s.savedMeals ?? [], s.foods ?? []) },
   ];
 }
 

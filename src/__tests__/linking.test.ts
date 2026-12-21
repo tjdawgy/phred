@@ -346,7 +346,7 @@ describe('store: manual workouts, links, dismissals, backup', () => {
     await addManual(db, { type: 'Pickleball', durationMin: 75, distanceMi: null, effort: 7, zone2Min: 20, start: '2026-12-19T18:00:00-07:00', notes: 'with Sam, "fun"', gymDay: false });
 
     const file = await createBackup(db, new Date('2026-12-22T08:00:00Z'));
-    expect(file.schemaVersion).toBe(18);
+    expect(file.schemaVersion).toBe(19);
     const rows = await migrateBackup(parseBackup(backupToJson(file)));
     const fresh = new HealthDB(`linking-restore-${n++}`);
     await fresh.open();
@@ -358,7 +358,7 @@ describe('store: manual workouts, links, dismissals, backup', () => {
     expect(previewRows(rows).find((r) => r.table === 'manualWorkouts')).toMatchObject({ label: 'Manual workouts', count: 1, from: '2026-12-19', to: '2026-12-19' });
     fresh.close();
 
-    const old = { ...file, schemaVersion: 17, tables: Object.fromEntries(Object.entries(file.tables).filter(([k]) => !['manualWorkouts', 'linkDismissals'].includes(k))) };
+    const old = { ...file, schemaVersion: 17, tables: Object.fromEntries(Object.entries(file.tables).filter(([k]) => !['manualWorkouts', 'linkDismissals', 'savedMeals'].includes(k))) };
     const oldRows = await migrateBackup(parseBackup(JSON.stringify(old)));
     expect(oldRows.manualWorkouts).toEqual([]);
     expect(oldRows.linkDismissals).toEqual([]);

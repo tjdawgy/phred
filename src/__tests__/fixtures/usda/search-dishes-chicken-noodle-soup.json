@@ -1,0 +1,378 @@
+{
+ "totalHits": 630,
+ "currentPage": 1,
+ "totalPages": 105,
+ "pageList": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "foodSearchCriteria": {
+  "dataType": [
+   "Survey (FNDDS)"
+  ],
+  "query": "chicken noodle soup",
+  "generalSearchInput": "chicken noodle soup",
+  "pageNumber": 1,
+  "numberOfResultsPerPage": 50,
+  "pageSize": 6,
+  "requireAllWords": false,
+  "foodTypes": [
+   "Survey (FNDDS)"
+  ]
+ },
+ "foods": [
+  {
+   "fdcId": 2709149,
+   "description": "Soup, chicken noodle",
+   "commonNames": "",
+   "additionalDescriptions": "turkey;with rice",
+   "dataType": "Survey (FNDDS)",
+   "foodCode": 58403040,
+   "publishedDate": "2024-10-31",
+   "foodCategory": "Soups, broth-based",
+   "foodCategoryId": 3305846,
+   "allHighlightFields": "",
+   "score": 833.01385,
+   "microbes": [],
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "nutrientName": "Protein",
+     "nutrientNumber": "203",
+     "unitName": "G",
+     "value": 3.84,
+     "rank": 600,
+     "indentLevel": 1,
+     "foodNutrientId": 34380884
+    },
+    {
+     "nutrientId": 1004,
+     "nutrientName": "Total lipid (fat)",
+     "nutrientNumber": "204",
+     "unitName": "G",
+     "value": 1.4,
+     "rank": 800,
+     "indentLevel": 1,
+     "foodNutrientId": 34380885
+    },
+    {
+     "nutrientId": 1005,
+     "nutrientName": "Carbohydrate, by difference",
+     "nutrientNumber": "205",
+     "unitName": "G",
+     "value": 6.21,
+     "rank": 1110,
+     "indentLevel": 2,
+     "foodNutrientId": 34380886
+    },
+    {
+     "nutrientId": 1008,
+     "nutrientName": "Energy",
+     "nutrientNumber": "208",
+     "unitName": "KCAL",
+     "value": 53,
+     "rank": 300,
+     "indentLevel": 1,
+     "foodNutrientId": 34380887
+    }
+   ]
+  },
+  {
+   "fdcId": 2709148,
+   "description": "Soup, chicken noodle, canned",
+   "commonNames": "",
+   "additionalDescriptions": "instant;with rice;ready-to-heat container;turkey;dry",
+   "dataType": "Survey (FNDDS)",
+   "foodCode": 58403010,
+   "publishedDate": "2024-10-31",
+   "foodCategory": "Soups, broth-based",
+   "foodCategoryId": 3305844,
+   "allHighlightFields": "",
+   "score": 766.6388,
+   "microbes": [],
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "nutrientName": "Protein",
+     "nutrientNumber": "203",
+     "unitName": "G",
+     "value": 2.38,
+     "rank": 600,
+     "indentLevel": 1,
+     "foodNutrientId": 34380819
+    },
+    {
+     "nutrientId": 1004,
+     "nutrientName": "Total lipid (fat)",
+     "nutrientNumber": "204",
+     "unitName": "G",
+     "value": 0.98,
+     "rank": 800,
+     "indentLevel": 1,
+     "foodNutrientId": 34380820
+    },
+    {
+     "nutrientId": 1005,
+     "nutrientName": "Carbohydrate, by difference",
+     "nutrientNumber": "205",
+     "unitName": "G",
+     "value": 6.02,
+     "rank": 1110,
+     "indentLevel": 2,
+     "foodNutrientId": 34380821
+    },
+    {
+     "nutrientId": 1008,
+     "nutrientName": "Energy",
+     "nutrientNumber": "208",
+     "unitName": "KCAL",
+     "value": 42,
+     "rank": 300,
+     "indentLevel": 1,
+     "foodNutrientId": 34380822
+    }
+   ]
+  },
+  {
+   "fdcId": 2709145,
+   "description": "Soup, noodle, NFS",
+   "commonNames": "",
+   "additionalDescriptions": "",
+   "dataType": "Survey (FNDDS)",
+   "foodCode": 58400100,
+   "publishedDate": "2024-10-31",
+   "foodCategory": "Soups, broth-based",
+   "foodCategoryId": 3305838,
+   "allHighlightFields": "",
+   "score": 614.14136,
+   "microbes": [],
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "nutrientName": "Protein",
+     "nutrientNumber": "203",
+     "unitName": "G",
+     "value": 5.48,
+     "rank": 600,
+     "indentLevel": 1,
+     "foodNutrientId": 34380624
+    },
+    {
+     "nutrientId": 1004,
+     "nutrientName": "Total lipid (fat)",
+     "nutrientNumber": "204",
+     "unitName": "G",
+     "value": 2.99,
+     "rank": 800,
+     "indentLevel": 1,
+     "foodNutrientId": 34380625
+    },
+    {
+     "nutrientId": 1005,
+     "nutrientName": "Carbohydrate, by difference",
+     "nutrientNumber": "205",
+     "unitName": "G",
+     "value": 10.08,
+     "rank": 1110,
+     "indentLevel": 2,
+     "foodNutrientId": 34380626
+    },
+    {
+     "nutrientId": 1008,
+     "nutrientName": "Energy",
+     "nutrientNumber": "208",
+     "unitName": "KCAL",
+     "value": 90,
+     "rank": 300,
+     "indentLevel": 1,
+     "foodNutrientId": 34380627
+    }
+   ]
+  },
+  {
+   "fdcId": 2707134,
+   "description": "Soup, chicken",
+   "commonNames": "",
+   "additionalDescriptions": "turkey;chicken soup, NFS",
+   "dataType": "Survey (FNDDS)",
+   "foodCode": 28340660,
+   "publishedDate": "2024-10-31",
+   "foodCategory": "Soups, broth-based",
+   "foodCategoryId": 3301816,
+   "allHighlightFields": "<b>Includes</b>: turkey;<em>chicken</em> <em>soup</em>, NFS",
+   "score": 569.5648,
+   "microbes": [],
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "nutrientName": "Protein",
+     "nutrientNumber": "203",
+     "unitName": "G",
+     "value": 3.44,
+     "rank": 600,
+     "indentLevel": 1,
+     "foodNutrientId": 34249909
+    },
+    {
+     "nutrientId": 1004,
+     "nutrientName": "Total lipid (fat)",
+     "nutrientNumber": "204",
+     "unitName": "G",
+     "value": 1.14,
+     "rank": 800,
+     "indentLevel": 1,
+     "foodNutrientId": 34249910
+    },
+    {
+     "nutrientId": 1005,
+     "nutrientName": "Carbohydrate, by difference",
+     "nutrientNumber": "205",
+     "unitName": "G",
+     "value": 4.04,
+     "rank": 1110,
+     "indentLevel": 2,
+     "foodNutrientId": 34249911
+    },
+    {
+     "nutrientId": 1008,
+     "nutrientName": "Energy",
+     "nutrientNumber": "208",
+     "unitName": "KCAL",
+     "value": 40,
+     "rank": 300,
+     "indentLevel": 1,
+     "foodNutrientId": 34249912
+    }
+   ]
+  },
+  {
+   "fdcId": 2709152,
+   "description": "Soup, ramen noodles, water added",
+   "commonNames": "",
+   "additionalDescriptions": "Maruchan;Cup a Soup;Cup of Noodles;Top Ramen;Oodles of Noodles",
+   "dataType": "Survey (FNDDS)",
+   "foodCode": 58407030,
+   "publishedDate": "2024-10-31",
+   "foodCategory": "Ramen and Asian broth-based soups",
+   "foodCategoryId": 3305852,
+   "allHighlightFields": "<b>Includes</b>: Maruchan;Cup a <em>Soup</em>;Cup of <em>Noodles</em>;Top Ramen;Oodles of <em>Noodles</em>",
+   "score": 543.85956,
+   "microbes": [],
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "nutrientName": "Protein",
+     "nutrientNumber": "203",
+     "unitName": "G",
+     "value": 1.53,
+     "rank": 600,
+     "indentLevel": 1,
+     "foodNutrientId": 34381079
+    },
+    {
+     "nutrientId": 1004,
+     "nutrientName": "Total lipid (fat)",
+     "nutrientNumber": "204",
+     "unitName": "G",
+     "value": 2.64,
+     "rank": 800,
+     "indentLevel": 1,
+     "foodNutrientId": 34381080
+    },
+    {
+     "nutrientId": 1005,
+     "nutrientName": "Carbohydrate, by difference",
+     "nutrientNumber": "205",
+     "unitName": "G",
+     "value": 9.04,
+     "rank": 1110,
+     "indentLevel": 2,
+     "foodNutrientId": 34381081
+    },
+    {
+     "nutrientId": 1008,
+     "nutrientName": "Energy",
+     "nutrientNumber": "208",
+     "unitName": "KCAL",
+     "value": 66,
+     "rank": 300,
+     "indentLevel": 1,
+     "foodNutrientId": 34381082
+    }
+   ]
+  },
+  {
+   "fdcId": 2706530,
+   "description": "Chicken or turkey and noodles with gravy",
+   "commonNames": "",
+   "additionalDescriptions": "",
+   "dataType": "Survey (FNDDS)",
+   "foodCode": 27242200,
+   "publishedDate": "2024-10-31",
+   "foodCategory": "Poultry mixed dishes",
+   "foodCategoryId": 3300608,
+   "allHighlightFields": "",
+   "score": 506.73337,
+   "microbes": [],
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "nutrientName": "Protein",
+     "nutrientNumber": "203",
+     "unitName": "G",
+     "value": 6.99,
+     "rank": 600,
+     "indentLevel": 1,
+     "foodNutrientId": 34210649
+    },
+    {
+     "nutrientId": 1004,
+     "nutrientName": "Total lipid (fat)",
+     "nutrientNumber": "204",
+     "unitName": "G",
+     "value": 5.67,
+     "rank": 800,
+     "indentLevel": 1,
+     "foodNutrientId": 34210650
+    },
+    {
+     "nutrientId": 1005,
+     "nutrientName": "Carbohydrate, by difference",
+     "nutrientNumber": "205",
+     "unitName": "G",
+     "value": 15.23,
+     "rank": 1110,
+     "indentLevel": 2,
+     "foodNutrientId": 34210651
+    },
+    {
+     "nutrientId": 1008,
+     "nutrientName": "Energy",
+     "nutrientNumber": "208",
+     "unitName": "KCAL",
+     "value": 140,
+     "rank": 300,
+     "indentLevel": 1,
+     "foodNutrientId": 34210652
+    }
+   ]
+  }
+ ],
+ "aggregations": {
+  "dataType": {
+   "Branded": 25827,
+   "SR Legacy": 633,
+   "Survey (FNDDS)": 630,
+   "Foundation": 12
+  },
+  "nutrients": {}
+ }
+}

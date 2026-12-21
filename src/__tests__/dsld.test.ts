@@ -264,7 +264,7 @@ describe('barcode on supplement items (version 14)', () => {
     await old.table('supplementItems').add({ ...v13item, source: 'manual', createdAt: 'x', updatedAt: 'x' });
     old.close();
     const db = new HealthDB(name);
-    expect(db.verno).toBe(18);
+    expect(db.verno).toBe(19);
     expect((await db.supplementItems.toArray())[0].barcode).toBeNull();
     await saveItem(db, item('New', KAGED.code), null);
     expect((await db.supplementItems.where('barcode').equals(KAGED.code).toArray()).map((i) => i.name)).toEqual(['New']);
@@ -274,12 +274,12 @@ describe('barcode on supplement items (version 14)', () => {
     const db = new HealthDB(`bcb-${Math.random()}`);
     await saveItem(db, item('Kaged Multi', KAGED.code), null);
     const file = parseBackup(backupToJson(await createBackup(db)));
-    expect(file.schemaVersion).toBe(18);
+    expect(file.schemaVersion).toBe(19);
     const fresh = new HealthDB(`bcr-${Math.random()}`);
     await restoreRows(fresh, await migrateBackup(file), file.exportedAt);
     expect((await fresh.supplementItems.toArray())[0].barcode).toBe(KAGED.code);
     // A version-13 file (no barcode field) is migrated: barcode null.
-    const { programs: _p, workoutSessions: _s, workoutSets: _w, testResults: _t, manualWorkouts: _m, linkDismissals: _l, ...v13Tables } = file.tables; // not in a real version-13 file
+    const { programs: _p, workoutSessions: _s, workoutSets: _w, testResults: _t, manualWorkouts: _m, linkDismissals: _l, savedMeals: _sm, ...v13Tables } = file.tables; // not in a real version-13 file
     const v13 = { ...file, schemaVersion: 13, tables: { ...v13Tables, supplementItems: (file.tables.supplementItems as unknown as SupplementItem[]).map(({ barcode: _x, ...i }) => i) } };
     const older = new HealthDB(`bco-${Math.random()}`);
     const parsed = parseBackup(JSON.stringify(v13));

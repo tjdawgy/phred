@@ -1,11 +1,12 @@
 // Shared pieces of the food screens: the amount form (portion, amount, live
 // nutrient preview, meal and time), the meal picker and the nutrient preview.
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Food, Meal, Nutrients, Portion } from '../db';
-import { entryValues, MEAL_LABEL, MEALS, mealForTime, portionText } from '../food/food';
+import type { Food, FoodLog, Meal, Nutrients, Portion } from '../db';
+import { entryValues, latestMealTime, MEAL_LABEL, MEALS, mealForTime, portionText } from '../food/food';
 import { fmtNutrient, MACROS, MICROS, unitOf } from '../food/nutrients';
+import { DISH_TYPE } from '../food/usda';
 import { parseAmount } from '../logging/store';
-import { whenProblem, type When } from '../logging/when';
+import { defaultWhen, whenProblem, type When } from '../logging/when';
 import { WhenField } from './WhenField';
 
 /** Re-renders every minute (clocks and countdowns). */
@@ -76,15 +77,73 @@ export interface AmountValues {
   when: When;
 }
 
+/** The meal, date and time an entry form starts with. */
+export interface MealWhenStart {
+  meal: Meal | null;
+  when: When;
+  lateNight?: boolean;
+  baseTime?: string;
+}
+type MealTime = (meal: Meal, date: string) => string | null;
+
 /**
- * Portion picker, amount, live preview, meal and time. The meal follows the
- * time (D50) until it's picked by hand (or came from the meal's "+ Add").
+ * Where a new entry starts: the day shown and now (D70), or the carried meal, date
+ * and time ("Add another", D71). A meal that already has entries that day starts at
+ * its latest entry's time (D69).
  */
+export function newEntryStart(p: { meal: Meal | null; day?: string; carried: When | null; logs: FoodLog[] }): MealWhenStart & { mealTime?: MealTime } {
+  if (p.carried) return { meal: p.meal, when: p.carried, baseTime: p.carried.time };
+  const w = defaultWhen(p.day);
+  const mealTime = (m: Meal, date: string) => latestMealTime(p.logs, date, m);
+  const meal = p.meal ?? mealForTime(w.time);
+  const t = mealTime(meal, w.date);
+  return { meal: p.meal ?? (t ? meal : null), when: { date: w.date, time: t ?? w.time }, lateNight: !t && w.lateNight, baseTime: w.time, mealTime };
+}
+
+/**
+ * Meal + date + time state. The meal follows the time (D50) until it's picked by hand
+ * (or came from the meal's "+ Add"). `mealTime` (new entries, D69): picking a meal moves
+ * the time to its latest entry, until the time is changed by hand.
+ */
+export function useMealWhen(initial: MealWhenStart, mealTime?: MealTime) {
+  const [when, setWhen] = useState<When>(initial.when);
+  const [meal, setMeal] = useState<Meal>(initial.meal ?? mealForTime(initial.when.time));
+  const [mealTouched, setMealTouched] = useState(initial.meal != null);
+  const [timeTouched, setTimeTouched] = useState(false);
+  return {
+    meal,
+    when,
+    lateNight: initial.lateNight,
+    ok: whenProblem(when) == null,
+    pickMeal: (m: Meal) => {
+      setMeal(m);
+      setMealTouched(true);
+      if (mealTime && !timeTouched) setWhen({ ...when, time: mealTime(m, when.date) ?? initial.baseTime ?? when.time });
+    },
+    pickWhen: (w: When) => {
+      if (w.time !== when.time) setTimeTouched(true);
+      setWhen(w);
+      if (!mealTouched && /^\d{2}:\d{2}$/.test(w.time)) setMeal(mealForTime(w.time));
+    },
+  };
+}
+
+export function MealWhenFields({ s }: { s: ReturnType<typeof useMealWhen> }) {
+  return (
+    <>
+      <span className="label">Meal</span>
+      <MealPicker meal={s.meal} onChange={s.pickMeal} />
+      <WhenField value={s.when} lateNight={s.lateNight} onChange={s.pickWhen} />
+    </>
+  );
+}
+
+/** Portion picker, amount, live preview, meal and time (see useMealWhen). */
 export function AmountForm(props: {
   food: Scalable;
-  initial: { portionLabel: string; amount: number; meal: Meal | null; when: When; lateNight?: boolean; baseTime?: string };
-  /** New entries (D69): the latest time already logged for a meal on a date. Picking that meal moves the time there (until the time is changed by hand). */
-  mealTime?: (meal: Meal, date: string) => string | null;
+  initial: MealWhenStart & { portionLabel: string; amount: number };
+  /** New entries (D69): the latest time already logged for a meal on a date. */
+  mealTime?: MealTime;
   saveLabel: string;
   /** Hide the meal and time (linking a drink to a food, D65). */
   noMealTime?: boolean;
@@ -94,16 +153,13 @@ export function AmountForm(props: {
   const { food } = props;
   const [portionLabel, setPortionLabel] = useState(props.initial.portionLabel);
   const [amount, setAmount] = useState(String(props.initial.amount));
-  const [when, setWhen] = useState<When>(props.initial.when);
-  const [meal, setMeal] = useState<Meal>(props.initial.meal ?? mealForTime(props.initial.when.time));
-  const [mealTouched, setMealTouched] = useState(props.initial.meal != null);
-  const [timeTouched, setTimeTouched] = useState(false);
+  const mw = useMealWhen(props.initial, props.mealTime);
   const [busy, setBusy] = useState(false);
 
   const portion = food.portions.find((p) => p.label === portionLabel) ?? food.portions[0];
   const n = parseAmount(amount);
   const v = n != null && portion ? entryValues(food, portion, n) : null;
-  const validTime = props.noMealTime || whenProblem(when) == null;
+  const validTime = props.noMealTime || mw.ok;
 
   return (
     <form
@@ -112,7 +168,7 @@ export function AmountForm(props: {
         if (!v || !validTime || busy) return;
         setBusy(true);
         try {
-          await props.onSave({ portion, amount: n!, meal, when });
+          await props.onSave({ portion, amount: n!, meal: mw.meal, when: mw.when });
         } finally {
           setBusy(false);
         }
@@ -142,28 +198,7 @@ export function AmountForm(props: {
       ) : (
         <p className="muted small-text">Type an amount above zero.</p>
       )}
-      {!props.noMealTime && (
-        <>
-      <span className="label">Meal</span>
-      <MealPicker
-        meal={meal}
-        onChange={(m) => {
-          setMeal(m);
-          setMealTouched(true);
-          if (props.mealTime && !timeTouched) setWhen({ ...when, time: props.mealTime(m, when.date) ?? props.initial.baseTime ?? when.time });
-        }}
-      />
-      <WhenField
-        value={when}
-        lateNight={props.initial.lateNight}
-        onChange={(w) => {
-          if (w.time !== when.time) setTimeTouched(true);
-          setWhen(w);
-          if (!mealTouched && /^\d{2}:\d{2}$/.test(w.time)) setMeal(mealForTime(w.time));
-        }}
-      />
-        </>
-      )}
+      {!props.noMealTime && <MealWhenFields s={mw} />}
       <button type="submit" className="button primary" disabled={!v || !validTime || busy}>
         {props.saveLabel}
       </button>
@@ -177,6 +212,6 @@ export function foodLine(f: Pick<Food, 'brand' | 'kind' | 'basis' | 'nutrients' 
   const kcal = f.nutrients.energy_kcal;
   const serving = f.portions.find((p) => p.servings === 1);
   const per = f.basis === 'per100g' ? 'per 100 g' : serving ? `per ${portionText(serving)}` : 'per serving';
-  const who = f.brand ?? (f.kind === 'custom' ? 'My food' : f.kind === 'estimate' ? 'Estimate' : f.usdaDataType === 'Branded' ? null : 'Whole food');
+  const who = f.brand ?? (f.kind === 'custom' ? 'My food' : f.kind === 'estimate' ? 'Estimate' : f.usdaDataType === 'Branded' ? null : f.usdaDataType === DISH_TYPE ? 'Dish' : 'Whole food');
   return [who, kcal != null ? `${Math.round(kcal)} kcal ${per}` : null].filter(Boolean).join(' · ');
 }

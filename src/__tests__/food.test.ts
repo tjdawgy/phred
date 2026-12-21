@@ -145,7 +145,7 @@ describe('USDA mapper (recorded responses)', () => {
     const r = await searchUsda('apple', KEY, { fetchFn });
     expect(r.whole[0].fdcId).toBe(174988);
     expect(r.branded[0].dataType).toBe('Branded');
-    expect(urls).toHaveLength(2);
+    expect(urls).toHaveLength(3); // whole foods, Branded, Dishes
     expect(urls[0]).toContain('api_key=TEST-KEY');
     expect(urls[0]).toContain(`dataType=${encodeURIComponent('Foundation,SR Legacy')}`);
     expect(urls[1]).toContain('dataType=Branded');
@@ -397,7 +397,9 @@ describe('search falls back to the library', () => {
       { fdcId: 171688, name: 'Apples, raw', brand: null, dataType: 'SR Legacy', detail: '' },
       { fdcId: 2, name: 'Apple juice', brand: null, dataType: 'SR Legacy', detail: '' },
     ],
+    dishes: [],
     branded: [],
+    dishError: null,
   });
 
   it('no key: library only, with a note', async () => {
