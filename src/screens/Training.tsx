@@ -10,6 +10,7 @@ import { LOAD_CHART_DAYS, loadSeries, recoveryText } from '../training/training'
 import { entryFilters, manualZone2, weeklyEntryTotals, type TrainingEntry } from '../training/entries';
 import { useTraining } from '../training/useTraining';
 import { Chart, type ChartSeries } from '../ui/Chart';
+import { AUTO_REPS_NOTE } from '../workouts/links';
 import { axisDate } from '../ui/axis';
 import { isoDate } from '../util/time';
 import { useTodayData } from '../today/useTodayData';
@@ -186,6 +187,7 @@ function WorkoutList({ entries }: { entries: TrainingEntry[] }) {
         </div>
       )}
       {entries.length === 0 && <p className="muted">No workouts yet.</p>}
+      {shown.some((e) => e.kind === 'coros' && e.workout.isStrength) && <p className="muted small-text">COROS strength: {AUTO_REPS_NOTE[0].toLowerCase() + AUTO_REPS_NOTE.slice(1)}.</p>}
       {shown.map((e) => (
         <EntryRow key={e.key} e={e} />
       ))}

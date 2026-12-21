@@ -62,7 +62,7 @@ import { testsForDay } from '../workouts/tests';
 import { BackBar } from './BackBar';
 import { DayTests, sessionResultAt } from './ProgramTests';
 import { WhenField } from './WhenField';
-import { CorosLinksCard } from './TrainingEntries';
+import { CorosLinksCard, CorosSuggestions } from './TrainingEntries';
 
 const minutesBetween = (a: string, b: string | null) => (b ? Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000)) : null);
 const sessionVolume = (sets: WorkoutSet[]) => sets.filter((s) => s.done).reduce((t, s) => t + setVolume(s), 0);
@@ -374,7 +374,7 @@ export function SessionScreen({ id }: { id: string }) {
           {n}
         </p>
       ))}
-      <CorosLinksCard session={session} />
+      <CorosSuggestions session={session} />
       {program && <DayTests program={program} rows={testsForDay(program.rows, program.startDate, session.date, session.weekday, session.week)} at={sessionResultAt(session)} sessionId={session.id!} />}
       {groups.map((g) =>
         g.pair && g.items.length > 1 ? (
@@ -391,6 +391,7 @@ export function SessionScreen({ id }: { id: string }) {
         ),
       )}
       <AddExercise sessionId={sid} onAdded={reload} />
+      <CorosLinksCard session={session} />
       {active ? (
         <button
           className="button primary big"
