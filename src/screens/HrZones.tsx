@@ -7,7 +7,7 @@ import { Chart, type ChartSeries } from '../ui/Chart';
 import { axisDate } from '../ui/axis';
 import { isoDate } from '../util/time';
 import { formatDuration } from '../util/units';
-import { parseMaxHr, saveMaxHr, timeInZones, useMaxHr, weeklyZone2, zoneBounds, zoneRangeText } from '../training/zones';
+import { parseMaxHr, saveMaxHr, timeInZones, useMaxHr, weeklyZone2, zoneBounds, zoneRangeText, type ManualZone2 } from '../training/zones';
 
 export function HrZonesSection() {
   const maxHr = useMaxHr(db);
@@ -78,10 +78,18 @@ export function HrZonesSection() {
 }
 
 /** A workout's time in each zone from its FIT heart rate. */
-export function WorkoutZones({ w }: { w: Workout }) {
+export function WorkoutZones({ w, inline = false }: { w: Workout; inline?: boolean }) {
   const maxHr = useMaxHr(db);
   const hist = w.fit?.hrSeconds;
   if (maxHr === undefined || !w.fit) return null;
+  // Inside a lifting session's COROS card (D81): just the rows, under a small label.
+  if (inline)
+    return maxHr && hist ? (
+      <div className="test-result">
+        <p className="label">Time in zones</p>
+        <ZoneRows times={timeInZones(hist, maxHr)} maxHr={maxHr} strength={w.isStrength} />
+      </div>
+    ) : null;
   return (
     <>
       <h2>Heart-rate zones</h2>
@@ -141,9 +149,9 @@ function ZoneRows({ times, maxHr, strength }: { times: ReturnType<typeof timeInZ
 
 
 /** Training tab: Zone 2 minutes per week (8 weeks), from workouts whose FIT file is loaded. */
-export function Zone2Card({ workouts }: { workouts: Workout[] }) {
+export function Zone2Card({ workouts, manual = [] }: { workouts: Workout[]; manual?: ManualZone2[] }) {
   const maxHr = useMaxHr(db);
-  const weeks = useMemo(() => (maxHr ? weeklyZone2(workouts, isoDate(new Date()), maxHr) : null), [workouts, maxHr]);
+  const weeks = useMemo(() => (maxHr ? weeklyZone2(workouts, isoDate(new Date()), maxHr, 8, manual) : null), [workouts, maxHr, manual]);
   const labels = useMemo(() => (weeks ? weeks.map((w) => axisDate(w.weekStart)) : []), [weeks]);
   const series = useMemo<ChartSeries[]>(() => (weeks ? [{ label: 'Zone 2', values: weeks.map((w) => w.minutes), kind: 'bar', format: (v) => `${Math.round(v)}` }] : []), [weeks]);
   if (maxHr === undefined) return null;
@@ -168,10 +176,13 @@ export function Zone2Card({ workouts }: { workouts: Workout[] }) {
               {now.minutes != null && <span className="unit"> min</span>}
             </div>
           </div>
+          {now.manualMin > 0 && <p className="small-text muted">includes {now.manualMin} min entered by hand</p>}
           {weeks.some((w) => w.minutes != null) && <Chart labels={labels} series={series} ariaLabel="Zone 2 minutes per week, last 8 weeks" />}
           <p className="muted small-text">
             {now.workouts === 0
-              ? 'No cardio workouts this week yet.'
+              ? now.manualMin > 0
+                ? 'No COROS cardio workouts this week yet.'
+                : 'No cardio workouts this week yet.'
               : `From ${now.withHr} of ${now.workouts} workouts this week (new workouts load their FIT file during the sync, up to 10 a day; older ones from the workout screen).`}{' '}
             Strength workouts aren’t counted. Weeks start Monday.
           </p>

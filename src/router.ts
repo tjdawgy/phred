@@ -8,7 +8,8 @@
 //     (create / edit your own food), estimate[/<meal>] (Quick estimate), library,
 //     labs, labs/marker/ID, labs/panels, labs/panel/new|ID, labs/import, labs/next,
 //     program, program/import, session/ID (lifting log), sessions, exercise/NAME,
-//     day/<mon…sun>[/week/N] (read-only preview of a program day), program/goals (tests and consistency, D80)
+//     day/<mon…sun>[/week/N] (read-only preview of a program day), program/goals (tests and consistency, D80),
+//     manual/new|ID (a workout entered by hand, D74)
 // A sub-page opens in the tab you're in (Goals from Water stays in Food).
 // Old routes (#/, #/settings, #/water, #/workout/ID, …) still work: they map to
 // their home tab (see HOME_TAB) and the address is rewritten.
@@ -59,7 +60,8 @@ export type Page =
   | { name: 'session'; id: string }
   | { name: 'sessions' }
   | { name: 'exercise'; id: string } // id = the exercise name
-  | { name: 'dayPreview'; weekday: number; week?: number }; // 0 = Sun; no week = the current program week
+  | { name: 'dayPreview'; weekday: number; week?: number } // 0 = Sun; no week = the current program week
+  | { name: 'manualWorkout'; id: string }; // 'new' or the manual workout's id (D74)
 
 /** A tab, and the sub-page open in it (none = the tab's top page). */
 export interface Route {
@@ -100,6 +102,7 @@ export const HOME_TAB: Record<Page['name'], Tab> = {
   sessions: 'training',
   exercise: 'training',
   dayPreview: 'training',
+  manualWorkout: 'training',
 };
 
 const PAGE_TITLE: Record<Page['name'], string> = {
@@ -132,6 +135,7 @@ const PAGE_TITLE: Record<Page['name'], string> = {
   sessions: 'Lifting sessions',
   exercise: 'Exercise',
   dayPreview: 'Workout day',
+  manualWorkout: 'Workout',
 };
 
 const WEEKDAY_SLUGS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -154,6 +158,8 @@ function parsePage(path: string): Page | null {
   const dp = path.match(/^day\/(sun|mon|tue|wed|thu|fri|sat)(?:\/week\/(\d+))?$/);
   if (dp && (!dp[2] || Number(dp[2]) >= 1))
     return { name: 'dayPreview', weekday: WEEKDAY_SLUGS.indexOf(dp[1]), ...(dp[2] ? { week: Number(dp[2]) } : {}) };
+  const mw = path.match(/^manual\/(new|\d+)$/);
+  if (mw) return { name: 'manualWorkout', id: mw[1] };
   const ss = path.match(/^session\/(\d+)$/);
   if (ss) return { name: 'session', id: ss[1] };
   const ex = path.match(/^exercise\/(.+)$/);
@@ -223,6 +229,7 @@ function pagePath(p: Page): string {
   if (p.name === 'programImport') return 'program/import';
   if (p.name === 'trainingGoals') return 'program/goals';
   if (p.name === 'session') return `session/${p.id}`;
+  if (p.name === 'manualWorkout') return `manual/${p.id}`;
   if (p.name === 'dayPreview') return `day/${WEEKDAY_SLUGS[p.weekday]}${p.week != null ? `/week/${p.week}` : ''}`;
   if (p.name === 'exercise') return `exercise/${encodeURIComponent(p.id)}`;
   if (p.name === 'labMarker') return `labs/marker/${p.id}`;

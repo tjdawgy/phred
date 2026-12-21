@@ -58,20 +58,34 @@ export interface WeekZone2 {
   /** Non-strength workouts that week, and how many had FIT heart rate loaded. */
   workouts: number;
   withHr: number;
+  /** Zone 2 minutes entered by hand on manual workouts (D74), included in `minutes`. */
+  manualMin: number;
+}
+
+/** A manual workout's Zone 2 estimate (D74). */
+export interface ManualZone2 {
+  date: string;
+  minutes: number;
 }
 
 /**
  * Zone 2 minutes per Monday-start week, the last `weeks` weeks ending with today's (oldest first).
  * Strength workouts are left out (HR while lifting is low trust, D23).
  */
-export function weeklyZone2(workouts: Workout[], today: string, maxHr: number, weeks = 8): WeekZone2[] {
+export function weeklyZone2(workouts: Workout[], today: string, maxHr: number, weeks = 8, manual: ManualZone2[] = []): WeekZone2[] {
   const thisWeek = weekOf(today);
   const [y, m, d] = thisWeek.split('-').map(Number);
   const out: WeekZone2[] = [];
   for (let i = weeks - 1; i >= 0; i--) {
-    out.push({ weekStart: new Date(Date.UTC(y, m - 1, d - 7 * i)).toISOString().slice(0, 10), minutes: null, workouts: 0, withHr: 0 });
+    out.push({ weekStart: new Date(Date.UTC(y, m - 1, d - 7 * i)).toISOString().slice(0, 10), minutes: null, workouts: 0, withHr: 0, manualMin: 0 });
   }
   const by = new Map(out.map((w) => [w.weekStart, w]));
+  for (const m of manual) {
+    const wk = by.get(weekOf(m.date));
+    if (!wk) continue;
+    wk.manualMin += m.minutes;
+    wk.minutes = (wk.minutes ?? 0) + m.minutes;
+  }
   for (const w of workouts) {
     if (w.isStrength) continue;
     const wk = by.get(weekOf(workoutDate(w)));
@@ -90,8 +104,11 @@ export function weeklyZone2(workouts: Workout[], today: string, maxHr: number, w
  * Zone 2 minutes of the workouts dated from..to (inclusive), with the same rules as the weekly card:
  * strength left out, only workouts with FIT heart rate count (D80 uses it per program week).
  */
-export function zone2Between(workouts: Workout[], from: string, to: string, maxHr: number): { minutes: number | null; workouts: number; withHr: number } {
+export function zone2Between(workouts: Workout[], from: string, to: string, maxHr: number, manual: ManualZone2[] = []): { minutes: number | null; workouts: number; withHr: number; manualMin: number } {
   let sec: number | null = null;
+  let manualMin = 0;
+  for (const m of manual) if (m.date >= from && m.date <= to) manualMin += m.minutes;
+  if (manualMin > 0) sec = manualMin * 60;
   let count = 0;
   let withHr = 0;
   for (const w of workouts) {
@@ -104,7 +121,7 @@ export function zone2Between(workouts: Workout[], from: string, to: string, maxH
     withHr++;
     sec = (sec ?? 0) + timeInZones(hist, maxHr).zones[1];
   }
-  return { minutes: sec == null ? null : Math.round(sec / 60), workouts: count, withHr };
+  return { minutes: sec == null ? null : Math.round(sec / 60), workouts: count, withHr, manualMin };
 }
 
 /** A typed max HR → bpm, or an error in words. */

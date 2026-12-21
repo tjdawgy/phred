@@ -2,7 +2,7 @@
 // "This week's tests" and Goals cards, and the Training goals page (tests with baseline → target →
 // retest, consistency per program week, a link to the weight goal).
 import { useMemo, useState } from 'react';
-import { db, type Program, type TestResult, type WorkoutSession } from '../db';
+import { db, type Program, type TestResult, type WorkoutSession, type ManualWorkout } from '../db';
 import { hhmmOf } from '../logging/day';
 import { defaultWhen, whenIso, whenProblem, type When } from '../logging/when';
 import { navigate } from '../router';
@@ -11,6 +11,7 @@ import { ChevronRight } from '../ui/icons';
 import { isoDate, isoWithOffset } from '../util/time';
 import { useWorkouts } from '../training/useWorkouts';
 import { useMaxHr, zone2Between } from '../training/zones';
+import { gymDaySources, manualZone2 } from '../training/entries';
 import { programWeek, weekNumber, type PlanRow, type TestMeasure, type TestSpec } from '../workouts/program';
 import { useLifting } from '../workouts/store';
 import {
@@ -222,7 +223,7 @@ export function GoalsCard() {
   const next = nextTest(p.rows, p.startDate, today, results);
   const goal = consistencyOf(p);
   const pw = programWeek(p.rows, p.startDate, today);
-  const thisWeek = pw.beforeStart ? null : gymDaysByWeek(data.sessions, p.startDate, pw.week, today)[pw.week - 1];
+  const thisWeek = pw.beforeStart ? null : gymDaysByWeek(gymDaySources(data.sessions, data.manual), p.startDate, pw.week, today)[pw.week - 1];
   return (
     <section className="card small">
       <button className="list-row" onClick={() => navigate({ name: 'trainingGoals' })}>
@@ -272,7 +273,7 @@ export function TrainingGoalsScreen() {
       {tests.map((t) => (
         <TestGoal key={t.key} program={p} test={t} results={results!} />
       ))}
-      <Consistency program={p} sessions={data.sessions} />
+      <Consistency program={p} sessions={data.sessions} manual={data.manual} />
       <h2>Weight</h2>
       <section className="card small">
         <button className="list-row" onClick={() => navigate({ name: 'weight' })}>
@@ -379,16 +380,18 @@ function ResultRow({ program, test, role, result }: { program: Program; test: Pr
   );
 }
 
-function Consistency({ program, sessions }: { program: Program; sessions: WorkoutSession[] }) {
+function Consistency({ program, sessions, manual }: { program: Program; sessions: WorkoutSession[]; manual: ManualWorkout[] }) {
   const today = isoDate(new Date());
   const goal = consistencyOf(program);
   const pw = programWeek(program.rows, program.startDate, today);
-  const weeks = useMemo(() => gymDaysByWeek(sessions, program.startDate, pw.lastWeek, today), [sessions, program.startDate, pw.lastWeek, today]);
+  const weeks = useMemo(() => gymDaysByWeek(gymDaySources(sessions, manual), program.startDate, pw.lastWeek, today), [sessions, manual, program.startDate, pw.lastWeek, today]);
   const prog = consistencyProgress(weeks, goal, today);
   const workouts = useWorkouts(db, 0);
+  const manualZ2 = useMemo(() => manualZone2(manual), [manual]);
   const maxHr = useMaxHr(db);
   const [editing, setEditing] = useState(false);
-  const zone = (from: string, to: string) => (workouts && maxHr ? zone2Between(workouts, from, to, maxHr) : null);
+  const zone = (from: string, to: string) => (workouts && maxHr ? zone2Between(workouts, from, to, maxHr, manualZ2) : null);
+  const handMin = maxHr && workouts ? weeks.filter((w) => !w.future).reduce((t, w) => t + (zone(w.from, w.to)?.manualMin ?? 0), 0) : 0;
   const z2met = maxHr && workouts ? weeks.filter((w) => !w.future && (zone(w.from, w.to)?.minutes ?? 0) >= goal.zone2Min).length : null;
   return (
     <>
@@ -414,7 +417,13 @@ function Consistency({ program, sessions }: { program: Program; sessions: Workou
             to count Zone 2 minutes.
           </p>
         ) : (
-          z2met != null && !pw.beforeStart && <p className="small-text">{z2met} of {prog.sofar} week{prog.sofar === 1 ? '' : 's'} so far reached {goal.zone2Min} min</p>
+          z2met != null &&
+          !pw.beforeStart && (
+            <p className="small-text">
+              {z2met} of {prog.sofar} week{prog.sofar === 1 ? '' : 's'} so far reached {goal.zone2Min} min
+              {handMin > 0 && <span className="muted"> · includes {handMin} min entered by hand</span>}
+            </p>
+          )
         )}
         {editing ? (
           <ConsistencyForm program={program} goal={goal} onDone={() => setEditing(false)} />
@@ -444,7 +453,8 @@ function Consistency({ program, sessions }: { program: Program; sessions: Workou
           );
         })}
         <p className="small-text muted">
-          Gym days = days with a finished Phred workout. Zone 2 counts cardio workouts with their FIT heart rate loaded (strength left out), as on the Zone 2 card.
+          Gym days = days with a finished Phred workout or a manual workout marked “Counts as a gym day” (each date once). Zone 2 counts COROS cardio workouts with their FIT heart rate
+          loaded (strength left out) plus Zone 2 minutes entered on manual workouts, as on the Zone 2 card.
           Program weeks start on {shortDate(program.startDate).slice(0, 3)}.
         </p>
       </section>

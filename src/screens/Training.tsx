@@ -1,39 +1,44 @@
 // Training tab (D46): Today's workout (the program's day, D73/D76), Activity, the weekly summary (last 8 weeks), and every workout
 // (newest first, filter chips by sport); each opens the workout detail.
 import { useEffect, useMemo, useState } from 'react';
-import { db, type DailyMetrics, type Workout } from '../db';
+import { db, type DailyMetrics } from '../db';
 import type { SyncController } from '../coros/useSync';
 import { navigate } from '../router';
 import { type TodayData } from '../today/model';
 import { colors } from '../theme';
-import { LOAD_CHART_DAYS, loadSeries, recoveryText, sportFilters, weeklyTotals, workoutDate } from '../training/training';
-import { useWorkouts } from '../training/useWorkouts';
+import { LOAD_CHART_DAYS, loadSeries, recoveryText } from '../training/training';
+import { entryFilters, manualZone2, weeklyEntryTotals, type TrainingEntry } from '../training/entries';
+import { useTraining } from '../training/useTraining';
 import { Chart, type ChartSeries } from '../ui/Chart';
 import { axisDate } from '../ui/axis';
 import { isoDate } from '../util/time';
 import { useTodayData } from '../today/useTodayData';
-import { ChevronRight } from '../ui/icons';
 import { Zone2Card } from './HrZones';
 import { TodaysWorkoutCard } from './Lifting';
 import { GoalsCard, ThisWeeksTests } from './ProgramTests';
-import { formatDuration, kmToMiles } from '../util/units';
+import { EntryRow, LinkBanner } from './TrainingEntries';
 
 const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('en-US'));
 
 export function Training({ s }: { s: SyncController }) {
   const data = useTodayData(s.version);
-  const workouts = useWorkouts(db, s.version);
+  const t = useTraining(db, s.version);
+  const manualZ2 = useMemo(() => (t ? manualZone2(t.manual) : []), [t]);
   return (
     <main className="tab-page">
       <h1>Training</h1>
+      <LinkBanner version={s.version} />
       <TodaysWorkoutCard />
+      <button className="button secondary" onClick={() => navigate({ name: 'manualWorkout', id: 'new' })}>
+        + Add workout
+      </button>
       <ThisWeeksTests />
       <GoalsCard />
       {data && <ActivityCard data={data} />}
       <LoadCard version={s.version} />
-      {workouts && <WeeklySummary workouts={workouts} />}
-      {workouts && <Zone2Card workouts={workouts} />}
-      {workouts && <WorkoutList workouts={workouts} />}
+      {t && <WeeklySummary entries={t.entries} />}
+      {t && <Zone2Card workouts={t.workouts} manual={manualZ2} />}
+      {t && <WorkoutList entries={t.entries} />}
     </main>
   );
 }
@@ -117,21 +122,7 @@ function LoadCard({ version }: { version: number }) {
   );
 }
 
-/** Short facts for a workout: duration, avg HR, miles, sets/reps. */
-export function workoutFacts(w: Workout): string {
-  const sets = w.strength?.totalSets ?? w.sets;
-  const reps = w.strength?.totalReps;
-  return [
-    w.durationSec != null && formatDuration(w.durationSec),
-    w.avgHr != null && `${w.avgHr} bpm avg`,
-    w.calories != null && `${w.calories} kcal (estimate)`,
-    w.distanceKm != null && w.distanceKm > 0 && `${kmToMiles(w.distanceKm).toFixed(2)} mi`,
-    w.isStrength && sets != null && `${sets} sets`,
-    w.isStrength && reps != null && `${reps} reps`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
+export { workoutFacts } from './TrainingEntries';
 
 function shortDate(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
@@ -140,8 +131,8 @@ function shortDate(date: string): string {
 
 
 /** Last 8 weeks: minutes per week (bars) and training load (line, when COROS gave any); this week's count and minutes. */
-function WeeklySummary({ workouts }: { workouts: Workout[] }) {
-  const weeks = useMemo(() => weeklyTotals(workouts, isoDate(new Date()), 8), [workouts]);
+function WeeklySummary({ entries }: { entries: TrainingEntry[] }) {
+  const weeks = useMemo(() => weeklyEntryTotals(entries, isoDate(new Date()), 8), [entries]);
   const hasLoad = weeks.some((w) => w.load != null);
   const labels = useMemo(() => weeks.map((w) => axisDate(w.weekStart)), [weeks]);
   const series = useMemo<ChartSeries[]>(
@@ -174,11 +165,11 @@ function WeeklySummary({ workouts }: { workouts: Workout[] }) {
   );
 }
 
-/** Every workout, newest first, with a chip per sport. */
-function WorkoutList({ workouts }: { workouts: Workout[] }) {
+/** Every workout (COROS, manual, Phred sessions with their linked COROS workouts), newest first, with a chip per sport. */
+function WorkoutList({ entries }: { entries: TrainingEntry[] }) {
   const [sport, setSport] = useState<string | null>(null);
-  const filters = sportFilters(workouts);
-  const shown = sport ? workouts.filter((w) => w.sportName === sport) : workouts;
+  const filters = entryFilters(entries);
+  const shown = sport ? entries.filter((e) => e.sport === sport) : entries;
   return (
     <>
       <h2>Workouts ({shown.length})</h2>
@@ -194,21 +185,9 @@ function WorkoutList({ workouts }: { workouts: Workout[] }) {
           ))}
         </div>
       )}
-      {workouts.length === 0 && <p className="muted">No workouts yet.</p>}
-      {shown.map((w) => (
-        <section className="card small" key={w.labelId}>
-          <button className="workout" onClick={() => navigate({ name: 'workout', id: w.labelId })}>
-            <span className="row-text">
-              <strong className="clamp-2">
-                {w.sportName} · {shortDate(workoutDate(w))}
-              </strong>
-              <span className="muted block">{workoutFacts(w)}</span>
-            </span>
-            <span className="chevron">
-              <ChevronRight />
-            </span>
-          </button>
-        </section>
+      {entries.length === 0 && <p className="muted">No workouts yet.</p>}
+      {shown.map((e) => (
+        <EntryRow key={e.key} e={e} />
       ))}
     </>
   );

@@ -657,9 +657,40 @@ export interface WorkoutSession {
   /** The week's notes shown at the top ("Find your weights"). */
   weekNotes: string[];
   items: SessionItem[];
+  /** COROS workouts (labelIds) linked to this session (D81; no index, no version bump; missing = none). A COROS workout links to at most one session. */
+  corosIds?: string[];
   source: 'manual';
   createdAt: string;
   updatedAt: string;
+}
+
+/** A workout entered by hand, without the watch (D74, version 18). */
+export interface ManualWorkout {
+  id?: number;
+  date: string; // local day of `start`
+  start: string; // ISO with offset
+  /** Basketball, Walk, … or a type typed under Other. */
+  type: string;
+  durationMin: number;
+  distanceMi: number | null;
+  /** 1–10; null = not given. */
+  effort: number | null;
+  notes: string;
+  /** Zone 2 minutes (estimate), typed by hand; null = none. */
+  zone2Min: number | null;
+  /** Counts toward the consistency gym days (D80). */
+  gymDay: boolean;
+  source: 'manual';
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A link suggestion answered "Not this one" (D81, version 18): never suggested again. */
+export interface LinkDismissal {
+  id?: number;
+  sessionId: number;
+  labelId: string;
+  at: string;
 }
 
 /** One set row (D76). Saved as it's typed; only `done` sets count (history, volume, sets.csv). */
@@ -746,6 +777,8 @@ export const STORES: Record<number, Record<string, string | null>> = {
   },
   // v17: program test results (D80). New empty table, nothing to move.
   17: { testResults: '++id, &[programId+testKey+role], programId, date' },
+  // v18: manual workouts (D74) and dismissed COROS link suggestions (D81). New empty tables, nothing to move.
+  18: { manualWorkouts: '++id, date', linkDismissals: '++id, &[sessionId+labelId], sessionId' },
 };
 
 /** Data-moving upgrades, by the version they upgrade to. */
@@ -786,6 +819,8 @@ export class HealthDB extends Dexie {
   workoutSessions!: EntityTable<WorkoutSession, 'id'>;
   workoutSets!: EntityTable<WorkoutSet, 'id'>;
   testResults!: EntityTable<TestResult, 'id'>;
+  manualWorkouts!: EntityTable<ManualWorkout, 'id'>;
+  linkDismissals!: EntityTable<LinkDismissal, 'id'>;
 
   constructor(name = 'health') {
     super(name);

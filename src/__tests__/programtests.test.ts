@@ -323,8 +323,8 @@ describe('consistency', () => {
     const max = 200; // zone 2 = 120–139 bpm
     const list = [w('1', '2027-01-03', { 125: 600 }), w('2', '2027-01-05', { 125: 3600, 150: 600 }), w('3', '2027-01-06', { 130: 1200 }, true), w('4', '2027-01-07', {})];
     delete (list[3] as { fit?: unknown }).fit;
-    expect(zone2Between(list, '2027-01-04', '2027-01-10', max)).toEqual({ minutes: 60, workouts: 2, withHr: 1 });
-    expect(zone2Between(list, '2027-01-11', '2027-01-17', max)).toEqual({ minutes: null, workouts: 0, withHr: 0 });
+    expect(zone2Between(list, '2027-01-04', '2027-01-10', max)).toEqual({ minutes: 60, workouts: 2, withHr: 1, manualMin: 0 });
+    expect(zone2Between(list, '2027-01-11', '2027-01-17', max)).toEqual({ minutes: null, workouts: 0, withHr: 0, manualMin: 0 });
   });
 });
 
@@ -394,7 +394,7 @@ describe('store, backup and tests.csv', () => {
     expect(previewRows(rows).find((r) => r.table === 'testResults')).toMatchObject({ label: 'Program test results', count: 4, from: '2027-01-05', to: '2027-01-13' });
     fresh.close();
 
-    const old = { ...b, schemaVersion: 16, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => k !== 'testResults')) };
+    const old = { ...b, schemaVersion: 16, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => !['testResults', 'manualWorkouts', 'linkDismissals'].includes(k))) };
     const oldRows = await migrateBackup(parseBackup(JSON.stringify(old)));
     expect(oldRows.testResults).toEqual([]);
     expect(oldRows.programs).toHaveLength(1);

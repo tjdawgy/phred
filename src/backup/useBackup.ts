@@ -121,7 +121,7 @@ export function useBackupActions(): BackupActions {
       run(
         'csv',
         async () => {
-          const [water, caffeine, sleep, daily, workouts, targets, checkins, tags, weights, supplementItems, supplementSchedules, supplementLogs, foods, foodLogs, labMarkers, labPanels, labResults, nutrientGoals, workoutSessions, workoutSets, programs, testResults] = await Promise.all([
+          const [water, caffeine, sleep, daily, workouts, targets, checkins, tags, weights, supplementItems, supplementSchedules, supplementLogs, foods, foodLogs, labMarkers, labPanels, labResults, nutrientGoals, workoutSessions, workoutSets, programs, testResults, manualWorkouts] = await Promise.all([
             db.waterEntries.toArray(),
             db.caffeineEntries.toArray(),
             db.sleepNights.toArray(),
@@ -144,8 +144,9 @@ export function useBackupActions(): BackupActions {
             db.workoutSets.toArray(),
             db.programs.toArray(),
             db.testResults.toArray(),
+            db.manualWorkouts.toArray(),
           ]);
-          return allCsvFiles({ water, caffeine, sleep, daily, workouts, targets, checkins, tags, weights, supplementItems, supplementSchedules, supplementLogs, foods, foodLogs, labMarkers, labPanels, labResults, nutrientGoals, workoutSessions, workoutSets, programs, testResults }).map((f) =>
+          return allCsvFiles({ water, caffeine, sleep, daily, workouts, targets, checkins, tags, weights, supplementItems, supplementSchedules, supplementLogs, foods, foodLogs, labMarkers, labPanels, labResults, nutrientGoals, workoutSessions, workoutSets, programs, testResults, manualWorkouts }).map((f) =>
             shareableFile(f.name, f.text, ['text/csv', 'text/plain']),
           );
         },

@@ -65,9 +65,9 @@ describe('weekly Zone 2', () => {
       3,
     );
     expect(weeks).toEqual([
-      { weekStart: '2026-11-30', minutes: null, workouts: 0, withHr: 0 },
-      { weekStart: '2026-12-07', minutes: 15, workouts: 1, withHr: 1 },
-      { weekStart: '2026-12-14', minutes: 30, workouts: 3, withHr: 2 },
+      { weekStart: '2026-11-30', minutes: null, workouts: 0, withHr: 0, manualMin: 0 },
+      { weekStart: '2026-12-07', minutes: 15, workouts: 1, withHr: 1, manualMin: 0 },
+      { weekStart: '2026-12-14', minutes: 30, workouts: 3, withHr: 2, manualMin: 0 },
     ]);
   });
 });

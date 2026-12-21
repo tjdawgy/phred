@@ -1,5 +1,5 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
-import type { Program, TestResult, WorkoutSession, WorkoutSet } from '../db';
+import type { ManualWorkout, Program, TestResult, WorkoutSession, WorkoutSet } from '../db';
 import { setVolume } from '../workouts/program';
 import { MEASURE_UNIT, testValueInput } from '../workouts/tests';
 import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, NutrientGoal, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
@@ -60,6 +60,7 @@ export interface CsvSource {
   workoutSets?: WorkoutSet[];
   programs?: Program[];
   testResults?: TestResult[];
+  manualWorkouts?: ManualWorkout[];
 }
 
 export function waterCsv(water: WaterEntry[], caffeine: CaffeineEntry[]): string {
@@ -338,7 +339,7 @@ const localTime = (iso: string | null) => (iso ? `${dayOf(iso)} ${hhmmOf(iso)}` 
 /** One row per lifting session (D76): start/end, the program day, done sets and lb lifted. */
 export function sessionsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string {
   return toCsv(
-    ['date', 'start', 'end', 'minutes', 'program', 'week', 'phase', 'day', 'status', 'sets_done', 'lb_lifted', 'skipped', 'notes'],
+    ['date', 'start', 'end', 'minutes', 'program', 'week', 'phase', 'day', 'status', 'sets_done', 'lb_lifted', 'skipped', 'notes', 'coros_ids'],
     [...sessions]
       .sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1))
       .map((s) => {
@@ -357,6 +358,7 @@ export function sessionsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): str
           Math.round(done.reduce((t, x) => t + setVolume(x), 0)),
           s.items.filter((i) => i.skipped).map((i) => i.name).join('; '),
           s.items.filter((i) => i.note.trim()).map((i) => `${i.swapped && i.swapName ? i.swapName : i.name}: ${i.note.trim()}`).join('; '),
+          (s.corosIds ?? []).join('; '),
         ];
       }),
   );
@@ -405,6 +407,14 @@ export function testsCsv(results: TestResult[], programs: Program[]): string {
   );
 }
 
+/** One row per manual workout (D74), oldest first. */
+export function manualWorkoutsCsv(rows: ManualWorkout[]): string {
+  return toCsv(
+    ['date', 'start', 'type', 'minutes', 'miles', 'effort', 'zone2_min_estimate', 'gym_day', 'notes'],
+    [...rows].sort((a, b) => a.start.localeCompare(b.start)).map((m) => [m.date, localTime(m.start), m.type, m.durationMin, m.distanceMi, m.effort, m.zone2Min, m.gymDay, m.notes]),
+  );
+}
+
 export interface CsvFile {
   name: string;
   text: string;
@@ -428,6 +438,7 @@ export function allCsvFiles(s: CsvSource): CsvFile[] {
     { name: 'sessions.csv', text: sessionsCsv(s.workoutSessions ?? [], s.workoutSets ?? []) },
     { name: 'sets.csv', text: setsCsv(s.workoutSessions ?? [], s.workoutSets ?? []) },
     { name: 'tests.csv', text: testsCsv(s.testResults ?? [], s.programs ?? []) },
+    { name: 'manual_workouts.csv', text: manualWorkoutsCsv(s.manualWorkouts ?? []) },
   ];
 }
 
