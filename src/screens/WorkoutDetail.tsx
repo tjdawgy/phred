@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LinkedSessionNote } from './TrainingEntries';
 import { callCorosToolContent } from '../coros/mcp';
 import { browserFetchBytes, loadWorkoutFit } from '../training/fitLoad';
 import { paceText } from '../training/fitSeries';
@@ -46,6 +47,7 @@ export function WorkoutDetail({ id, version }: { id: string; version: number }) 
   return (
     <main>
       <BackBar title={w.sportName} />
+      <LinkedSessionNote labelId={w.labelId} />
       <section className="card">
         <dl>
           {facts.map(([k, v]) => (

@@ -20,9 +20,11 @@ import { Ring } from '../ui/Ring';
 import { hasSleep, isNotWorn } from '../util/display';
 import { db } from '../db';
 import { clock12 } from '../logging/day';
-import { workoutDate, workoutDayLabel, workoutsTile } from '../training/training';
+import { workoutDayLabel } from '../training/training';
+import { entriesTile, entryTitle } from '../training/entries';
+import { useTraining } from '../training/useTraining';
+import { openEntry } from './TrainingEntries';
 import { isoDate } from '../util/time';
-import { useWorkouts } from '../training/useWorkouts';
 import { formatDuration } from '../util/units';
 
 const STATUS_VAR = { good: 'var(--c-good)', moderate: 'var(--c-moderate)', low: 'var(--c-low)', none: 'var(--c-faint)' };
@@ -123,17 +125,17 @@ function ActivityTile({ data }: { data: TodayData }) {
   );
 }
 
-/** Today's workouts (each opens its detail), else the last one and the days since it. */
+/**
+ * Today's workouts (each opens its detail), else the last one and the days since it. COROS, manual
+ * and finished Phred workouts; a Phred workout and its linked COROS workouts count once (D74, D81).
+ */
 function WorkoutsTile({ version }: { version: number }) {
-  const workouts = useWorkouts(db, version);
-  const t = workouts ? workoutsTile(workouts) : null;
+  const data = useTraining(db, version);
+  const t = data ? entriesTile(data.entries) : null;
   if (!t || t.kind !== 'today')
     return (
       <section className="card tile">
-        <button
-          className="card-button"
-          onClick={() => (t?.kind === 'last' ? navigate({ name: 'workout', id: t.workout.labelId }, 'training') : goTab('training'))}
-        >
+        <button className="card-button" onClick={() => (t?.kind === 'last' ? openEntry(t.entry, 'training') : goTab('training'))}>
           <h2 className="card-title">Workouts</h2>
           {t?.kind === 'last' ? (
             <>
@@ -141,7 +143,7 @@ function WorkoutsTile({ version }: { version: number }) {
                 {t.daysSince} <span className="unit">{t.daysSince === 1 ? 'day since' : 'days since'}</span>
               </div>
               <div className="log-note one-line">
-                Last: {t.workout.sportName} · {workoutDayLabel(workoutDate(t.workout), isoDate(new Date()))}
+                Last: {entryTitle(t.entry)} · {workoutDayLabel(t.entry.date, isoDate(new Date()))}
               </div>
             </>
           ) : (
@@ -150,18 +152,18 @@ function WorkoutsTile({ version }: { version: number }) {
         </button>
       </section>
     );
-  const shown = t.workouts.slice(0, TILE_MAX);
-  const more = t.workouts.length - shown.length;
+  const shown = t.entries.slice(0, TILE_MAX);
+  const more = t.entries.length - shown.length;
   return (
     <section className="card tile">
       <h2 className="card-title">Workouts today</h2>
       <ul className="tile-workouts">
-        {shown.map((w) => (
-          <li key={w.labelId}>
-            <button className="tile-workout" onClick={() => navigate({ name: 'workout', id: w.labelId }, 'training')}>
-              <span className="one-line">{w.sportName}</span>
+        {shown.map((e) => (
+          <li key={e.key}>
+            <button className="tile-workout" onClick={() => openEntry(e, 'training')}>
+              <span className="one-line">{entryTitle(e)}</span>
               <span className="log-note one-line">
-                {[w.startTs != null && clock12(new Date(w.startTs * 1000).toISOString()), w.durationSec != null && formatDuration(w.durationSec)].filter(Boolean).join(' · ')}
+                {[e.startMs != null && clock12(new Date(e.startMs).toISOString()), e.durationSec != null && formatDuration(e.durationSec)].filter(Boolean).join(' · ')}
               </span>
             </button>
           </li>

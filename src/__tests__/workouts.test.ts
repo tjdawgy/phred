@@ -491,14 +491,14 @@ describe('store: start, autosave, resume, swap, history, backup', () => {
     fresh.close();
 
     // A version-15 backup (before workouts) restores with none.
-    const old = { ...b, schemaVersion: 15, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => !['programs', 'workoutSessions', 'workoutSets', 'testResults'].includes(k))) };
+    const old = { ...b, schemaVersion: 15, tables: Object.fromEntries(Object.entries(b.tables).filter(([k]) => !['programs', 'workoutSessions', 'workoutSets', 'testResults', 'manualWorkouts', 'linkDismissals'].includes(k))) };
     const oldRows = await migrateBackup(parseBackup(JSON.stringify(old)));
     expect(oldRows.programs).toEqual([]);
     expect(oldRows.workoutSessions).toEqual([]);
 
     const sessions = await db.workoutSessions.toArray();
     const sets = await db.workoutSets.toArray();
-    expect(sessionsCsv(sessions, sets).split('\r\n')[1]).toBe('2027-01-04,2027-01-04 17:00,2027-01-04 18:00,60,Plan v1,1,1,Leg Day 1,done,1,1480,,');
+    expect(sessionsCsv(sessions, sets).split('\r\n')[1]).toBe('2027-01-04,2027-01-04 17:00,2027-01-04 18:00,60,Plan v1,1,1,Leg Day 1,done,1,1480,,,');
     const setLines = setsCsv(sessions, sets).split('\r\n');
     expect(setLines).toHaveLength(3); // header, one done set, trailing ''
     expect(setLines[1]).toMatch(/^2027-01-04,2027-01-04 17:00,Leg Day 1,Back squat,,1,185,8,reps,4\+,barbell,no,1480,\d{4}-\d\d-\d\d \d\d:\d\d$/);

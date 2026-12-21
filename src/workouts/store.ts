@@ -1,7 +1,7 @@
 // Training program + lifting log, Dexie side (D73, D76–D78). Every change is written at once,
 // so nothing is lost if iOS closes the app mid-workout; the session in progress reopens.
 import { useCallback, useEffect, useState } from 'react';
-import type { HealthDB, Program, WorkoutSession, WorkoutSet } from '../db';
+import type { HealthDB, ManualWorkout, Program, WorkoutSession, WorkoutSet } from '../db';
 import { dayOf } from '../logging/day';
 import { isoDate, isoWithOffset } from '../util/time';
 import {
@@ -19,6 +19,8 @@ import {
 const EVENT = 'phred:lifting-changed';
 export const LIFTING_EVENT = EVENT;
 const notify = () => typeof window !== 'undefined' && window.dispatchEvent(new Event(EVENT));
+/** Tells every training screen to reload (manual workouts and links use it too). */
+export const notifyLifting = notify;
 
 /** localStorage key: the session in progress, read at launch (synchronously) to reopen it. */
 export const ACTIVE_WORKOUT_KEY = 'phred.activeWorkout';
@@ -388,6 +390,8 @@ export interface LiftingData {
   retired: Program[];
   active: WorkoutSession | null;
   sessions: WorkoutSession[];
+  /** Manual workouts (D74), for the gym days. */
+  manual: ManualWorkout[];
   weekLb: number;
 }
 
@@ -399,6 +403,7 @@ export async function loadLifting(db: HealthDB, today = isoDate(new Date())): Pr
     retired: programs.filter((p) => p.status === 'retired').sort((a, b) => ((a.retiredAt ?? '') < (b.retiredAt ?? '') ? 1 : -1)),
     active: sessions.find((s) => s.status === 'active') ?? null,
     sessions,
+    manual: await db.manualWorkouts.toArray(),
     weekLb: await weekVolume(db, today),
   };
 }
