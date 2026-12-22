@@ -11,7 +11,7 @@ import { foodFromDraft, lookupFoodBarcode, mapOffProduct, type FoodDraft } from 
 import { totals } from '../food/food';
 import { ensureFood } from '../food/store';
 import { withoutCaffeine } from '../logging/drinkLink';
-import { drinkDraft, drinkPortion, drinkServing, lookupDrinkBarcode, saveScannedDrink, scaledMg, servingScale, undoScannedDrink } from '../logging/scanDrink';
+import { caffeineForServing, drinkDraft, drinkPortion, drinkServing, lookupDrinkBarcode, saveScannedDrink, scaledMg, servingScale, undoScannedDrink } from '../logging/scanDrink';
 import { addCaffeine, prefillFor, setDrinkBarcode, setDrinkLink } from '../logging/store';
 
 const fixture = (name: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, 'fixtures', name), 'utf8'));
@@ -88,6 +88,17 @@ describe('lookup order', () => {
     const hosts: string[] = [];
     const usda = await lookupDrinkBarcode(db, MONSTER, { key: 'K', online: true, fetch: fakeFetch(hosts) });
     expect(usda).toMatchObject({ kind: 'found', candidates: [{ source: 'USDA' }] });
+    expect(hosts[0]).toBe('api.nal.usda.gov');
+    // USDA lists the caffeine: Open Food Facts isn't asked at all.
+    hosts.length = 0;
+    const withCaffeine = async (url: string) => {
+      const res = await fakeFetch(hosts)(url);
+      if (url.includes('/foods/search')) return res;
+      const food = await res.json();
+      return reply({ ...food, foodNutrients: [...food.foodNutrients, { nutrient: { id: 1057, unitName: 'mg' }, amount: 34 }] });
+    };
+    const full = await lookupDrinkBarcode(db, MONSTER, { key: 'K', online: true, fetch: withCaffeine });
+    expect(full).toMatchObject({ kind: 'found', candidates: [{ draft: { nutrients: { caffeine: expect.any(Number) } } }] });
     expect(new Set(hosts)).toEqual(new Set(['api.nal.usda.gov']));
     hosts.length = 0;
     const o = await lookupDrinkBarcode(db, COLA, { key: 'K', online: true, fetch: fakeFetch(hosts) });
@@ -247,5 +258,74 @@ describe('saving a new drink', () => {
     const other = new HealthDB(`drinkscan-${n++}`);
     await restoreRows(other, file.tables, file.exportedAt);
     expect((await other.drinks.toArray())[0].barcode).toBe(COLA.code);
+  });
+});
+
+describe('USDA without caffeine: Open Food Facts for just the caffeine', () => {
+  const real = { nutrition_data_per: '100ml', serving_size: '1 serving (16 fl oz)', serving_quantity: 473.176, serving_quantity_unit: 'ml' };
+  const monster = (over: Record<string, unknown> = {}, nutriments: Record<string, unknown> = { caffeine_100g: 0.0338140565032884, caffeine_serving: 0.16, caffeine_unit: 'g' }) => ({
+    status: 1,
+    product: { product_name: 'Monster Energy', ...real, ...over, nutriments: { 'energy-kcal_100g': 45, ...nutriments } },
+  });
+  /** USDA has the can; Open Food Facts answers `body` (null = 404, 'down' = no network). */
+  const both = (body: unknown, urls: string[] = []) => async (url: string) => {
+    urls.push(url);
+    if (!url.includes('openfoodfacts')) return fakeFetch([])(url);
+    if (body === 'down') throw new TypeError('Load failed');
+    return body ? reply(body) : reply(fixture('off/product-not-found.json'), 404);
+  };
+  const look = async (body: unknown, urls?: string[]) => {
+    const r = await lookupDrinkBarcode(db, MONSTER, { key: 'K', online: true, fetch: both(body, urls) });
+    if (r.kind !== 'found') throw new Error(r.kind);
+    const food = foodFromDraft(drinkDraft(r.candidates[0].draft));
+    const s = drinkServing(food);
+    return { r, food, s, mg: r.caffeineFrom ? caffeineForServing(r.caffeineFrom, food, s) : null };
+  };
+  const usdaFood = (ml: number) => foodFromDraft({ name: 'X', brand: '', servingLabel: `1 can (${ml} ml)`, servingGrams: null, servingMl: ml, nutrients: { energy_kcal: 1 }, barcode: null, origin: null, notes: [] });
+  const mgFor = (ml: number, body: unknown) => {
+    const food = usdaFood(ml);
+    return caffeineForServing(mapOffProduct(body, null)!, food, drinkServing(food));
+  };
+
+  it('the product stays USDA\'s; a 16 fl oz value becomes the 8 fl oz serving\'s', async () => {
+    const { r, food, mg } = await look(monster());
+    expect(r.kind === 'found' && r.candidates.map((c) => c.source)).toEqual(['USDA']);
+    expect(food).toMatchObject({ source: 'USDA', fdcId: 2124882 });
+    expect(food.nutrients.caffeine).toBeUndefined();
+    expect(mg).toBeGreaterThan(79);
+    expect(mg).toBeLessThan(82);
+  });
+  it('per serving as is when the servings match; per 100 ml converted otherwise', () => {
+    expect(mgFor(473, monster())).toBe(160);
+    const per100 = monster({ serving_size: '', serving_quantity: null, serving_quantity_unit: null }, { caffeine_100g: 0.032, caffeine_unit: 'g' });
+    expect(mgFor(250, per100)).toBe(80);
+    // Listed "per 100 g", but USDA sells it by ml.
+    expect(mgFor(250, { ...per100, product: { ...per100.product, nutrition_data_per: '100g' } })).toBe(80);
+  });
+  it('sizes that can\'t be compared are not guessed', () => {
+    const food = { ...usdaFood(473), portions: [{ label: '1 serving', grams: null, servings: 1 }] };
+    expect(caffeineForServing(mapOffProduct(monster(), null)!, food, drinkServing(food))).toBeNull();
+  });
+  it('nothing there, no caffeine, or a failed call: stays empty, the USDA result still opens', async () => {
+    for (const body of [null, 'down', monster({}, {}), monster({}, { caffeine_serving: 0 })]) {
+      const { r, s } = await look(body);
+      expect(r.caffeineFrom).toBeUndefined();
+      expect(s.mg).toBeNull();
+    }
+  });
+  it('also for a USDA food already saved; not offline, not when it has caffeine, not for a saved drink', async () => {
+    const { food } = await look(null);
+    const id = await ensureFood(db, food);
+    const urls: string[] = [];
+    const again = (online: boolean) => lookupDrinkBarcode(db, MONSTER, { key: 'K', online, fetch: both(monster(), urls) });
+    expect(await again(true)).toMatchObject({ kind: 'library', caffeineFrom: { origin: { source: 'Open Food Facts' } } });
+    expect(urls).toHaveLength(1);
+    expect((await again(false)).caffeineFrom).toBeUndefined();
+    await db.foods.update(id, { nutrients: { ...food.nutrients, caffeine: 80 } });
+    expect((await again(true)).caffeineFrom).toBeUndefined();
+    const s = drinkServing(food);
+    await saveScannedDrink(db, { name: 'Monster', brand: '', mg: 160, oz: 16, countsAsWater: false, time: at('09:00'), barcode: MONSTER.code, nutrition: { food: (await db.foods.get(id))!, ...drinkPortion(food, s, 1, 16) } });
+    expect((await again(true)).kind).toBe('drinks');
+    expect(urls).toHaveLength(1);
   });
 });

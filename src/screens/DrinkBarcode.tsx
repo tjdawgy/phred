@@ -11,7 +11,7 @@ import { getUsdaKey } from '../food/store';
 import { ML_PER_FL_OZ } from '../food/usda';
 import { PhotoInput } from '../labels/PhotoInput';
 import { withoutCaffeine } from '../logging/drinkLink';
-import { drinkDraft, drinkPortion, drinkServing, lookupDrinkBarcode, nameProblem, saveScannedDrink, scaledMg, servingScale, shownOz, undoScannedDrink } from '../logging/scanDrink';
+import { caffeineForServing, drinkDraft, drinkPortion, drinkServing, lookupDrinkBarcode, nameProblem, saveScannedDrink, scaledMg, servingScale, shownOz, undoScannedDrink } from '../logging/scanDrink';
 import { drinkKey, parseAmount } from '../logging/store';
 import { fmt } from '../logging/summary';
 import { onDay, whenIso } from '../logging/when';
@@ -28,10 +28,10 @@ type Step =
   | { kind: 'scan' }
   | { kind: 'looking'; barcode: Barcode }
   | { kind: 'drinks'; barcode: Barcode; drinks: Drink[] }
-  | { kind: 'foods'; barcode: Barcode; foods: Food[] }
-  | { kind: 'pick'; barcode: Barcode; candidates: Candidate[]; notes: string[] }
+  | { kind: 'foods'; barcode: Barcode; foods: Food[]; caffeineFrom?: FoodDraft }
+  | { kind: 'pick'; barcode: Barcode; candidates: Candidate[]; notes: string[]; caffeineFrom?: FoodDraft }
   | { kind: 'error'; barcode: Barcode; message: string; notes: string[] }
-  | { kind: 'review'; barcode: Barcode; start: Start; notes: string[] };
+  | { kind: 'review'; barcode: Barcode; start: Start; notes: string[]; caffeineFrom?: FoodDraft };
 
 const OFFLINE_TEXT = "None of your drinks or foods has this barcode, and it couldn't be looked up: you're offline, or USDA and Open Food Facts didn't answer.";
 const NOT_FOUND_TEXT = 'Not found in your drinks or foods, USDA or Open Food Facts. Type what the can says; Scan label adds its nutrition.';
@@ -49,19 +49,19 @@ export function DrinkBarcodeFlow(props: { drinks: Drink[]; w: ReturnType<typeof 
         if (r.drinks.length === 1) props.onDrink(r.drinks[0]);
         else setStep({ kind: 'drinks', barcode, drinks: r.drinks });
       } else if (r.kind === 'library') {
-        if (r.foods.length === 1) review(barcode, { food: r.foods[0] });
-        else setStep({ kind: 'foods', barcode, foods: r.foods });
-      } else if (r.kind === 'known') review(barcode, { food: r.food });
+        if (r.foods.length === 1) review(barcode, { food: r.foods[0] }, [], r.caffeineFrom);
+        else setStep({ kind: 'foods', barcode, foods: r.foods, caffeineFrom: r.caffeineFrom });
+      } else if (r.kind === 'known') review(barcode, { food: r.food }, [], r.caffeineFrom);
       else if (r.kind === 'found') {
-        if (r.candidates.length === 1) review(barcode, { draft: r.candidates[0].draft }, r.notes);
-        else setStep({ kind: 'pick', barcode, candidates: r.candidates, notes: r.notes });
+        if (r.candidates.length === 1) review(barcode, { draft: r.candidates[0].draft }, r.notes, r.caffeineFrom);
+        else setStep({ kind: 'pick', barcode, candidates: r.candidates, notes: r.notes, caffeineFrom: r.caffeineFrom });
       } else if (r.kind === 'notFound') review(barcode, { draft: blankDraft(barcode.code) }, [NOT_FOUND_TEXT, ...r.notes]);
       else setStep({ kind: 'error', barcode, message: r.offline ? OFFLINE_TEXT : r.message, notes: r.notes });
     } catch (err) {
       setStep({ kind: 'error', barcode, message: err instanceof Error ? err.message : String(err), notes: [] });
     }
   }
-  const review = (barcode: Barcode, start: Start, notes: string[] = []) => setStep({ kind: 'review', barcode, start, notes });
+  const review = (barcode: Barcode, start: Start, notes: string[] = [], caffeineFrom?: FoodDraft) => setStep({ kind: 'review', barcode, start, notes, caffeineFrom });
 
   const codeLine = (b: Barcode) => <p className="muted small-text">Barcode {formatBarcode(b.code)}</p>;
   const noteLines = (notes: string[]) =>
@@ -105,7 +105,7 @@ export function DrinkBarcodeFlow(props: { drinks: Drink[]; w: ReturnType<typeof 
           <ul className="pick-list">
             {step.foods.map((f) => (
               <li key={f.id}>
-                <button className="button secondary" onClick={() => review(step.barcode, { food: f })}>
+                <button className="button secondary" onClick={() => review(step.barcode, { food: f }, [], step.caffeineFrom)}>
                   <strong className="clamp-2">{foodLabel(f)}</strong>
                   <span className="muted small-text">{foodLine(f)}</span>
                 </button>
@@ -122,7 +122,7 @@ export function DrinkBarcodeFlow(props: { drinks: Drink[]; w: ReturnType<typeof 
           <ul className="pick-list">
             {step.candidates.map((c) => (
               <li key={c.id}>
-                <button className="button secondary" onClick={() => review(step.barcode, { draft: c.draft }, step.notes)}>
+                <button className="button secondary" onClick={() => review(step.barcode, { draft: c.draft }, step.notes, step.caffeineFrom)}>
                   <span className="clamp-2">
                     <strong>{c.name}</strong>
                     {c.brand ? ` · ${c.brand}` : ''}
@@ -156,14 +156,14 @@ export function DrinkBarcodeFlow(props: { drinks: Drink[]; w: ReturnType<typeof 
         </Sheet>
       );
     case 'review':
-      return <NewDrink key={step.barcode.code} {...props} barcode={step.barcode} start={step.start} notes={step.notes} />;
+      return <NewDrink key={step.barcode.code} {...props} barcode={step.barcode} start={step.start} notes={step.notes} caffeineFrom={step.caffeineFrom} />;
   }
 }
 
 const text = (n: number | null) => (n == null ? '' : String(n));
 
 /** The "New drink" review. Nothing is saved until "Save and log". */
-function NewDrink(props: { drinks: Drink[]; w: ReturnType<typeof useWhen>; onClose: () => void; onSaved: () => void; barcode: Barcode; start: Start; notes: string[] }) {
+function NewDrink(props: { drinks: Drink[]; w: ReturnType<typeof useWhen>; onClose: () => void; onSaved: () => void; barcode: Barcode; start: Start; notes: string[]; caffeineFrom?: FoodDraft }) {
   const { w, barcode } = props;
   const toast = useToast();
   const stored = 'food' in props.start ? props.start.food : null;
@@ -181,7 +181,10 @@ function NewDrink(props: { drinks: Drink[]; w: ReturnType<typeof useWhen>; onClo
 
   const hasNutrition = stored != null || Object.keys(draft!.nutrients).length > 0;
   const food = stored ?? foodFromDraft(draft!);
-  const serving = hasNutrition ? drinkServing(food) : null;
+  const own = hasNutrition ? drinkServing(food) : null;
+  // USDA has no caffeine for it: Open Food Facts' (D85), only for a USDA food.
+  const offMg = own && own.mg == null && props.caffeineFrom && food.source === 'USDA' ? caffeineForServing(props.caffeineFrom, food, own) : null;
+  const serving = own && offMg != null ? { ...own, mg: offMg } : own;
 
   const ozText = ozTyped ?? (serving?.sized && serving.oz != null ? text(shownOz(serving.oz)) : '');
   const oz = parseAmount(ozText);
@@ -289,6 +292,7 @@ function NewDrink(props: { drinks: Drink[]; w: ReturnType<typeof useWhen>; onClo
             </label>
           </div>
           {serving && scale == null && <p className="note small-text">Type how much you drink ({byVolume ? 'fl oz' : 'servings'}).</p>}
+          {offMg != null && mgTyped == null && mg != null && <p className="note small-text">Caffeine from Open Food Facts, check the can.</p>}
           {mg == null && <p className="note small-text">Check the can: type the caffeine in the amount you drink.</p>}
           {byVolume && serving.sized && <p className="muted small-text">If the can is bigger than one serving, change the fl oz: {serving.mg != null && mgTyped == null ? 'caffeine and nutrition follow' : 'nutrition follows'}.</p>}
           <label className="toggle">

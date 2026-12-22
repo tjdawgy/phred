@@ -4,15 +4,19 @@
 // (D65) and logged, all in one transaction. Tested in drinkscan.test.ts.
 import type { Drink, DrinkFoodLink, Food, HealthDB, Nutrients, Portion } from '../db';
 import type { Barcode } from '../barcode/barcode';
-import { lookupFoodBarcode, type FoodDraft, type FoodLookup } from '../food/barcodeLookup';
-import { defaultPortion, entryValues } from '../food/food';
+import { foodFromDraft, lookupFoodBarcode, searchOff, type FoodDraft, type FoodLookup } from '../food/barcodeLookup';
+import { defaultPortion, entryValues, gramsFor } from '../food/food';
 import { newFoodRow } from '../food/store';
 import { ML_PER_FL_OZ, type FetchFn, type FoodData } from '../food/usda';
 import { isoWithOffset } from '../util/time';
 import { addCaffeineInTx, drinkKey, notifyChanged } from './store';
 
 // ---- lookup
-export type DrinkLookup = { kind: 'drinks'; drinks: Drink[] } | FoodLookup;
+/** `caffeineFrom`: Open Food Facts' version of the product, asked for its caffeine only (USDA had none). */
+export type DrinkLookup = ({ kind: 'drinks'; drinks: Drink[] } | FoodLookup) & { caffeineFrom?: FoodDraft };
+
+/** The extra caffeine question never holds up the review longer than this. */
+export const CAFFEINE_WAIT_MS = 6000;
 
 /** Your drinks (by saved barcode, offline too) → your foods → USDA Branded → Open Food Facts. */
 export async function lookupDrinkBarcode(db: HealthDB, b: Barcode, opts: { key: string; online?: boolean; fetch?: FetchFn }): Promise<DrinkLookup> {
@@ -25,7 +29,26 @@ export async function lookupDrinkBarcode(db: HealthDB, b: Barcode, opts: { key: 
     const linked = await db.drinks.filter((d) => d.foodLink != null && ids.includes(d.foodLink.foodId)).toArray();
     if (linked.length) return { kind: 'drinks', drinks: linked };
   }
-  return r;
+  const foods: Pick<Food, 'source' | 'nutrients'>[] =
+    r.kind === 'library' ? r.foods : r.kind === 'known' ? [r.food] : r.kind === 'found' ? r.candidates.map((c) => foodFromDraft(c.draft)) : [];
+  const online = opts.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+  if (!online || !foods.some((f) => f.source === 'USDA' && !((f.nutrients.caffeine ?? 0) > 0))) return r;
+  const caffeineFrom = await offCaffeine(b, opts.fetch ?? ((u, i) => fetch(u, i)));
+  return caffeineFrom ? { ...r, caffeineFrom } : r;
+}
+
+/** Open Food Facts' product when it has caffeine; null when it doesn't, fails or takes too long (then it's typed, as before). */
+async function offCaffeine(b: Barcode, fetchFn: FetchFn): Promise<FoodDraft | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), CAFFEINE_WAIT_MS)));
+  try {
+    const d = await Promise.race([searchOff(b, fetchFn), late]);
+    return d && (d.nutrients.caffeine ?? 0) > 0 ? d : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---- what the review starts with
@@ -64,6 +87,27 @@ export function drinkServing(food: ServingFood): DrinkServing {
   else if (ml) oz = (Number(ml[1]) * amount) / ML_PER_FL_OZ;
   const mg = entryValues(food, portion, amount)?.nutrients.caffeine;
   return { portion, amount, oz: oz && oz > 0 ? oz : null, mg: mg && mg > 0 ? mg : null, sized: !['g', 'oz', '100 g', '100 ml'].includes(portion.label) };
+}
+
+/** Two sizes this close are the same serving (USDA's 473 ml, Open Food Facts' 473.176 ml). */
+const SAME_SIZE = 0.02;
+
+/**
+ * Open Food Facts' caffeine for one serving of a USDA food: as is when both servings are the same size,
+ * else converted by volume (or by weight). Null when the sizes can't be compared: never guessed.
+ */
+export function caffeineForServing(off: FoodDraft, food: ServingFood, s: DrinkServing): number | null {
+  // USDA lists it by volume → it's a liquid, so Open Food Facts' "per 100 g" is per 100 ml.
+  const other = foodFromDraft(drinkDraft({ ...off, liquid: off.liquid || s.oz != null }));
+  const o = drinkServing(other);
+  if (o.mg == null) return null;
+  const grams = gramsFor(food, s.portion, s.amount);
+  const oGrams = gramsFor(other, o.portion, o.amount);
+  let ratio: number | null = null;
+  if (s.oz != null && o.oz != null) ratio = s.oz / o.oz;
+  else if (grams && oGrams) ratio = grams / oGrams;
+  if (ratio == null) return null;
+  return round(Math.abs(ratio - 1) <= SAME_SIZE ? o.mg : o.mg * ratio, 1);
 }
 
 /** fl oz as shown: one decimal. */
