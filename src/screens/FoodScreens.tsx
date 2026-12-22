@@ -5,7 +5,7 @@ import { db, type CaffeineEntry, type Drink, type Food, type FoodLog, type Meal,
 import { portionFlOz } from '../logging/drinkLink';
 import { canDeleteFood, defaultPortion, entryValues, foodLabel, isEditableFood, latestMealTime, logLabel, MEAL_LABEL, mealForTime, recentAndFrequent, searchLibrary, snapshotFood } from '../food/food';
 import { MICROS } from '../food/nutrients';
-import { FOOD_FILTERS, inFilter, NOTE_TEXT, searchFoods, type FoodFilter, type FoodSearch } from '../food/search';
+import { failedText, FOOD_FILTERS, inFilter, NOTE_TEXT, searchFoods, type FoodFilter, type FoodSearch } from '../food/search';
 import { estimateItem, foodItem, searchMeals } from '../food/meals';
 import { addMealItem, removeMealItem } from '../food/mealStore';
 import {
@@ -111,20 +111,26 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
     };
   }, []);
 
-  // Debounced search: library at once, USDA after a pause.
+  // Debounced search: library at once, USDA after a pause. Not re-run when the data changes
+  // (adding a food would send the last search again); your foods are matched at display time.
+  const [retry, setRetry] = useState(0);
+  const foodsRef = useRef<Food[]>([]);
+  if (data) foodsRef.current = data.foods;
+  const ready = data != null;
+  const usdaKey = data?.usdaKey ?? '';
   useEffect(() => {
-    if (!data) return;
+    if (!ready) return;
     const q = query.trim();
     if (!q) {
       setResult(null);
       setSearching(false);
       return;
     }
-    setResult((r) => ({ library: searchLibrary(data.foods, q), whole: r?.whole ?? [], dishes: r?.dishes ?? [], branded: r?.branded ?? [], dishError: null, note: r?.note ?? null, message: r?.message ?? null }));
+    setResult((r) => ({ library: searchLibrary(foodsRef.current, q), whole: r?.whole ?? [], dishes: r?.dishes ?? [], branded: r?.branded ?? [], failed: [], note: r?.note ?? null, message: r?.message ?? null }));
     const ctrl = new AbortController();
-    setSearching(!!data.usdaKey && online);
+    setSearching(!!usdaKey && online);
     const t = setTimeout(() => {
-      searchFoods(q, data.foods, { key: data.usdaKey, online, signal: ctrl.signal })
+      searchFoods(q, foodsRef.current, { key: usdaKey, online, signal: ctrl.signal })
         .then((r) => {
           setResult(r);
           setSearching(false);
@@ -135,7 +141,7 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [query, data, online]);
+  }, [query, ready, usdaKey, online, retry]);
 
   if (!data || drink === undefined) return <main />;
   if (linkDrinkId != null && !drink)
@@ -300,7 +306,8 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
     window.scrollTo(0, 0);
   };
   const show = (f: FoodFilter) => filter === 'all' || filter === f;
-  const yours = result?.library.filter((f) => inFilter(f, filter)) ?? [];
+  const yours = searchLibrary(data.foods, q).filter((f) => inFilter(f, filter));
+  const failed = result ? failedText(result.failed, filter) : null;
   const hits = result ? (show('whole') ? result.whole.length : 0) + (show('dish') ? result.dishes.length : 0) + (show('branded') ? result.branded.length : 0) : 0;
   const mealsShown = logging && filter === 'all' && searchMeals(data.savedMeals, data.foods, q).length > 0;
 
@@ -388,10 +395,17 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
           <FoodList title="Your foods" foods={yours} onPick={pickLibrary} />
           {show('whole') && <HitList title="Whole foods" hits={result.whole} loadingId={loadingId} onPick={pickUsda} />}
           {show('dish') && <HitList title="Dishes" hits={result.dishes} loadingId={loadingId} onPick={pickUsda} />}
-          {show('dish') && result.dishError && <p className="muted small-text">Dishes didn't load: {result.dishError} Search again to retry.</p>}
           {show('branded') && <HitList title="Branded" hits={result.branded} loadingId={loadingId} onPick={pickUsda} />}
           {searching && <p className="muted small-text">Searching USDA…</p>}
-          {!searching && !mealsShown && yours.length + hits === 0 && !(show('dish') && result.dishError) && <p className="muted empty">No matches.</p>}
+          {!searching && failed && (
+            <p className="muted small-text">
+              {failed}{' '}
+              <button className="text-link" onClick={() => setRetry((n) => n + 1)}>
+                Try again
+              </button>
+            </p>
+          )}
+          {!searching && !mealsShown && yours.length + hits === 0 && !failed && result.note !== 'error' && <p className="muted empty">No matches.</p>}
         </>
       )}
 

@@ -137,18 +137,20 @@ describe('USDA mapper (recorded responses)', () => {
   it('calls USDA with the key and data types; errors become plain messages', async () => {
     const urls: string[] = [];
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-    const fetchFn = (url: string) => {
+    const types: string[][] = [];
+    const fetchFn = (url: string, init?: RequestInit) => {
       urls.push(url);
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (body) types.push(body.dataType);
       if (url.includes('/food/')) return ok(APPLE);
-      return ok(url.includes('Branded') ? fixture('search-branded-greek-yogurt.json') : fixture('search-whole-apple.json'));
+      return ok(body?.dataType.includes('Branded') ? fixture('search-branded-greek-yogurt.json') : fixture('search-whole-apple.json'));
     };
     const r = await searchUsda('apple', KEY, { fetchFn });
     expect(r.whole[0].fdcId).toBe(174988);
     expect(r.branded[0].dataType).toBe('Branded');
     expect(urls).toHaveLength(3); // whole foods, Branded, Dishes
     expect(urls[0]).toContain('api_key=TEST-KEY');
-    expect(urls[0]).toContain(`dataType=${encodeURIComponent('Foundation,SR Legacy')}`);
-    expect(urls[1]).toContain('dataType=Branded');
+    expect(types).toEqual([['Foundation', 'SR Legacy'], ['Survey (FNDDS)'], ['Branded']]);
     expect((await fetchUsdaFood(171688, KEY, fetchFn)).nutrients.energy_kcal).toBe(52);
 
     const status = (code: number) => () => Promise.resolve(new Response('{}', { status: code }));
@@ -399,7 +401,7 @@ describe('search falls back to the library', () => {
     ],
     dishes: [],
     branded: [],
-    dishError: null,
+    failed: [],
   });
 
   it('no key: library only, with a note', async () => {

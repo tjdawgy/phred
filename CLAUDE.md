@@ -290,8 +290,11 @@ Screens:
   is opened (`label/<id>`) and kept only if its `upcSku` normalizes to the scanned code.
 - Food data (D49): USDA FoodData Central, called straight from the phone
   (`https://api.nal.usda.gov/fdc/v1`, CORS `*`, checked Dec 2026) with the key from
-  Settings as `api_key`. No proxy, no DEMO_KEY in the app. Dishes ("Survey (FNDDS)") are searched with a POST
-  (`foods/search`, JSON body): USDA's server answers about half of the GETs for that type with a 400 (checked Dec 21 2026).
+  Settings as `api_key`. No proxy, no DEMO_KEY in the app. Every food search is a POST
+  (`foods/search`, JSON body): USDA's server answers GETs with parentheses or quotes in the address (e.g. "Survey (FNDDS)")
+  with a 400 at random (checked Dec 21–22 2026). It also reads the typed text as search syntax ("1/2 cup", "egg!", "rice (",
+  a lone AND/OR/NOT → 400 every time, POST too), so `cleanQuery` turns `! ( ) { } [ ] ^ " ~ * ? : \ /` into spaces first. A
+  USDA call that fails (network, 400, 5xx) is tried once more after 0.5 s (`fetchWithRetry`; not for a refused key or 429).
 - Vitest unit tests: `npm test`. Build: `npm run build`.
 - Routing (D30, D46): hash routes (`src/router.ts`), route = `{ tab, page? }`.
   A lifting session in progress (localStorage `phred.activeWorkout`) reopens at launch instead of Today (D76); an explicit
@@ -332,6 +335,9 @@ Screens:
 - `src/logging/when.ts` (D70) – pure: `defaultWhen` (day shown, now; 00:00–04:00 → yesterday 23:59), `viewDay`
   (clamp: no future), `whenProblem`, `whenIso`, `dayText`, `whenText`, `onDay`. `src/screens/WhenField.tsx` – the
   date + time row; `src/screens/DateControl.tsx` – ‹ date › (Supplements, Food). Tested in `pastdays.test.ts`.
+- `src/ui/sheetFit.ts` – pure: `fitSheet` (every bottom sheet's bottom / top / max height from `visualViewport`, below the status
+  bar and above the keyboard; the held top of D70), `scrollToShow` (keeps the focused field in view). Used by `Sheet` in
+  `AddSheets.tsx`. Tested in `sheetfit.test.ts`. USDA search failures: `usdasearch.test.ts`.
 - `src/ui/axis.ts` (D64) – pure: x-label thinning (`thinIndices`, `labelsThatFit`), `fitToData`,
   `axisDate` ("Dec 11"), `numericTicks`. Used by `Chart.tsx`. Tested in `axis.test.ts`.
 - `src/logging/drinkLink.ts` (D65) – pure: linked entry values (no caffeine), servings from mg,
@@ -793,8 +799,9 @@ The decision is D72 (see Decisions). Details:
   `lostFoodId`, so a reused id can never stand in; Undo of the delete links them again. A saved meal doesn't block deleting a food,
   but undoing the entry that created a food keeps the food if a saved meal uses it.
 - Add food lists 5 saved meals, then "Show all saved meals (n)". Search matches the meal's name and its items' names.
-- Dishes: per 100 g with USDA's portions in USDA order (default the first); "Quantity not specified" is skipped. If only the Dishes
-  search fails, the other results stay, with "Dishes didn't load". A dish already in the library shows under Your foods (also under
+- Dishes: per 100 g with USDA's portions in USDA order (default the first); "Quantity not specified" is skipped. Whole foods, Dishes
+  and Branded are separate requests: a part that fails (after its retry) never hides the others or your foods; a note says "Branded
+  didn't load: USDA answered 503. Try again" (`failedText`). The search isn't re-sent when the data changes (e.g. after Add). A dish already in the library shows under Your foods (also under
   the Dishes chip). They also show when linking a drink or adding an item to a saved meal.
 
 ## Food barcodes, Nutrition Facts labels, Add another (D66–D69, D71)
@@ -1662,6 +1669,8 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 
 ## iPhone notes
 
+- Bottom sheets: always use `Sheet`. `vh` ignores the keyboard, so sheets are sized from `visualViewport`: with the keyboard up
+  they fit the visible area, scroll inside, and keep the focused field in view.
 - Don't use `window.confirm` / `window.alert` / `prompt`: they behave badly in
   iOS home-screen apps. Use in-page confirms.
 - `navigator.clipboard.readText()` must be called directly inside the tap handler.

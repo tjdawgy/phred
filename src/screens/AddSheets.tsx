@@ -1,5 +1,5 @@
 // "+ Add" buttons and their bottom sheets: type the amount, adjust the time, Add.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { db, type Drink, type Food } from '../db';
 import { amountText, foodLabel, MEAL_LABEL, mealForTime } from '../food/food';
@@ -23,7 +23,8 @@ import { fmt } from '../logging/summary';
 import type { LogsData } from '../logging/useLogs';
 import { defaultWhen, onDay, whenProblem, type When } from '../logging/when';
 import { useToast } from '../ui/Toast';
-import { SheetTopContext, WhenField } from './WhenField';
+import { fitSheet, scrollToShow, type Visible } from '../ui/sheetFit';
+import { keyboardField, SheetTopContext, WhenField } from './WhenField';
 
 /** The date + time a sheet starts with (D70): the day shown, now; late at night yesterday 23:59. */
 export function useWhen(day?: string) {
@@ -52,33 +53,74 @@ export function useSheet() {
   return { open, show, close: () => setOpen(false), focusRef };
 }
 
-/** Bottom sheet that stays above the iPhone keyboard. */
+/** The part of the screen the keyboard leaves free, in the page's fixed coordinates. */
+function readVisible(backdrop: HTMLElement | null): Visible | null {
+  const vv = window.visualViewport;
+  if (!vv) return null;
+  return {
+    screenHeight: window.innerHeight,
+    top: vv.offsetTop,
+    height: vv.height,
+    safeTop: backdrop ? parseFloat(getComputedStyle(backdrop).paddingTop) || 0 : 0, // = env(safe-area-inset-top)
+  };
+}
+
+/**
+ * Bottom sheet that always fits the area above the iPhone keyboard (sheetFit.ts): it scrolls
+ * inside, and the field being typed in stays in view.
+ */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const [lift, setLift] = useState(0);
+  const [visible, setVisible] = useState<Visible | null>(null);
+  /** Distance from the top of the visible area, once the When row holds it. */
   const [heldTop, setHeldTop] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const backdrop = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const update = () => setLift(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    const update = () => {
+      const next = readVisible(backdrop.current)!;
+      setVisible((v) => (v && v.screenHeight === next.screenHeight && v.top === next.top && v.height === next.height && v.safeTop === next.safeTop ? v : next));
+    };
     update();
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
     return () => {
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
     };
   }, []);
   const holdTop = useCallback(() => {
     const el = ref.current;
-    if (el && heldTop == null) setHeldTop(Math.round(el.getBoundingClientRect().top));
+    if (el && heldTop == null) setHeldTop(Math.round(el.getBoundingClientRect().top - (window.visualViewport?.offsetTop ?? 0)));
   }, [heldTop]);
   const el = useCallback(() => ref.current, []);
-  // A held top never moves: the keyboard closing or the content growing only changes the bottom part.
-  const style = heldTop == null ? { bottom: lift } : { bottom: lift, top: heldTop, maxHeight: 'none' };
+  /** Scrolls the sheet (never the page) so the field being typed in, with its label, is in view. */
+  const showField = useCallback(() => {
+    const sc = ref.current;
+    const active = document.activeElement;
+    if (!sc || !keyboardField(active) || !sc.contains(active)) return;
+    const v = sc.getBoundingClientRect();
+    const f = (active.closest('label') ?? active).getBoundingClientRect();
+    const d = scrollToShow(v.top, v.bottom, f.top, f.bottom);
+    if (d !== 0) sc.scrollTop += d;
+  }, []);
+  useEffect(showField, [visible, showField]);
+  const style = visible ? fitSheet(visible, heldTop) : undefined;
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" ref={ref} role="dialog" aria-label={title} style={style} onClick={(e) => e.stopPropagation()}>
+    <div className="sheet-backdrop" ref={backdrop} onClick={onClose}>
+      <div
+        className="sheet"
+        ref={ref}
+        role="dialog"
+        aria-label={title}
+        style={style}
+        onClick={(e) => e.stopPropagation()}
+        onFocus={() => requestAnimationFrame(showField)}
+        onInput={() => requestAnimationFrame(showField)}
+      >
         <div className="sheet-head">
           <h2>{title}</h2>
           <button className="sheet-close" onClick={onClose} aria-label="Close">

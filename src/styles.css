@@ -786,6 +786,7 @@ input[type='date'].text::-webkit-date-and-time-value {
 .sheet-backdrop {
   position: fixed;
   inset: 0;
+  padding-top: env(safe-area-inset-top); /* read by Sheet to keep clear of the status bar */
   z-index: 20;
   background: var(--c-shadow);
 }

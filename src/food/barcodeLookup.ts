@@ -6,7 +6,7 @@
 import type { Food, HealthDB, Nutrients } from '../db';
 import { canonicalBarcode, formatBarcode, type Barcode } from '../barcode/barcode';
 import { fmtNutrient, foodNutrient, unitOf } from './nutrients';
-import { fetchUsdaFood, UsdaError, USDA_BASE, type FetchFn, type FoodData } from './usda';
+import { fetchUsdaFood, UsdaError, USDA_BASE, fetchWithRetry, type FetchFn, type FoodData } from './usda';
 
 // ---- drafts (what the review screen shows)
 export type DraftSource = 'USDA' | 'Open Food Facts';
@@ -88,7 +88,7 @@ type Json = Record<string, unknown>;
 export async function usdaIdsForBarcode(b: Barcode, key: string, fetchFn: FetchFn): Promise<number[]> {
   for (const q of gtinQueries(b)) {
     const url = `${USDA_BASE}/foods/search?api_key=${encodeURIComponent(key.trim())}&query=${q}&dataType=Branded&pageSize=25`;
-    const json = (await getJson(url, fetchFn, 'USDA')) as Json;
+    const json = (await getJson(url, (u, i) => fetchWithRetry(u, fetchFn, i), 'USDA')) as Json;
     const foods = Array.isArray(json?.foods) ? (json.foods as Json[]) : [];
     const hits = foods
       .filter((f) => typeof f.fdcId === 'number' && canonicalBarcode(String(f.gtinUpc ?? '')) === b.code)
