@@ -23,7 +23,7 @@ import { fmt } from '../logging/summary';
 import type { LogsData } from '../logging/useLogs';
 import { defaultWhen, onDay, whenProblem, type When } from '../logging/when';
 import { useToast } from '../ui/Toast';
-import { fitSheet, scrollToShow, type Visible } from '../ui/sheetFit';
+import { fitSheet, keyboardGone, scrollToShow, type Visible } from '../ui/sheetFit';
 import { DrinkBarcodeFlow } from './DrinkBarcode';
 import { keyboardField, SheetTopContext, WhenField } from './WhenField';
 
@@ -66,11 +66,41 @@ function readVisible(backdrop: HTMLElement | null): Visible | null {
   };
 }
 
+/** Longest wait for the iPhone keyboard to slide away (it takes about 0.3 s). */
+const KEYBOARD_WAIT_MS = 700;
+
+/**
+ * Puts the iPhone keyboard away, then calls `open` once it's gone, so a `still` sheet doesn't
+ * appear while the screen is still moving. No keyboard: right away.
+ */
+export function afterKeyboard(open: () => void) {
+  const vv = window.visualViewport;
+  const active = document.activeElement;
+  const gone = () => !vv || keyboardGone({ screenHeight: window.innerHeight, top: vv.offsetTop, height: vv.height });
+  const wait = keyboardField(active) && !gone();
+  if (active instanceof HTMLElement) active.blur();
+  if (!wait || !vv) return open();
+  const finish = () => {
+    vv.removeEventListener('resize', check);
+    vv.removeEventListener('scroll', check);
+    clearTimeout(timer);
+    open();
+  };
+  const check = () => {
+    if (gone()) finish();
+  };
+  const timer = setTimeout(finish, KEYBOARD_WAIT_MS);
+  vv.addEventListener('resize', check);
+  vv.addEventListener('scroll', check);
+}
+
 /**
  * Bottom sheet that always fits the area above the iPhone keyboard (sheetFit.ts): it scrolls
  * inside, and the field being typed in stays in view.
+ * `still`: for a sheet with its own keypad and no text fields (D86). It ignores the keyboard and
+ * visualViewport, is placed by CSS alone and can't be dragged; its content must have a fixed height.
  */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, still = false, children }: { title: string; onClose: () => void; still?: boolean; children: ReactNode }) {
   const [visible, setVisible] = useState<Visible | null>(null);
   /** Distance from the top of the visible area, once the When row holds it. */
   const [heldTop, setHeldTop] = useState<number | null>(null);
@@ -78,7 +108,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   const backdrop = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const vv = window.visualViewport;
-    if (!vv) return;
+    if (!vv || still) return;
     const update = () => {
       const next = readVisible(backdrop.current)!;
       setVisible((v) => (v && v.screenHeight === next.screenHeight && v.top === next.top && v.height === next.height && v.safeTop === next.safeTop ? v : next));
@@ -92,7 +122,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       vv.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
     };
-  }, []);
+  }, [still]);
   const holdTop = useCallback(() => {
     const el = ref.current;
     if (el && heldTop == null) setHeldTop(Math.round(el.getBoundingClientRect().top - (window.visualViewport?.offsetTop ?? 0)));
@@ -111,9 +141,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   useEffect(showField, [visible, showField]);
   const style = visible ? fitSheet(visible, heldTop) : undefined;
   return (
-    <div className="sheet-backdrop" ref={backdrop} onClick={onClose}>
+    <div className={`sheet-backdrop${still ? ' still' : ''}`} ref={backdrop} onClick={onClose}>
       <div
-        className="sheet"
+        className={`sheet${still ? ' still' : ''}`}
         ref={ref}
         role="dialog"
         aria-label={title}

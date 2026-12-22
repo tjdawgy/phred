@@ -42,6 +42,9 @@ export function fitSheet(v: Visible, heldTop: number | null): SheetFit {
   return { bottom, top, maxHeight: 'none' };
 }
 
+/** The keyboard is fully away and iOS has put the page back (sub-pixel differences don't count). */
+export const keyboardGone = (v: Pick<Visible, 'screenHeight' | 'top' | 'height'>) => v.height >= v.screenHeight - 2 && Math.abs(v.top) < 1;
+
 /**
  * How far to scroll a box (viewTop..viewBottom) so an element is in view: negative = up, 0 when it
  * is already, or when it's taller than the box (a long text box scrolls by itself).

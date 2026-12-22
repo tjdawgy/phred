@@ -64,6 +64,7 @@ import {
 import { testsForDay } from '../workouts/tests';
 import { BackBar } from './BackBar';
 import { DayTests, sessionResultAt } from './ProgramTests';
+import { afterKeyboard } from './AddSheets';
 import { WeightCalcSheet } from './WeightCalc';
 import { WhenField } from './WhenField';
 import { CorosLinksCard, CorosSuggestions } from './TrainingEntries';
@@ -674,10 +675,7 @@ function SetRow({ set, n, item }: { set: WorkoutSet; n: number; item: SessionIte
             type="button"
             className="icon-button set-calc"
             aria-label={`Set ${n} weight calculator`}
-            onClick={() => {
-              (document.activeElement as HTMLElement | null)?.blur(); // puts the iPhone keyboard away
-              setCalc(true);
-            }}
+            onClick={() => afterKeyboard(() => setCalc(true))}
           >
             <CalculatorIcon />
           </button>
