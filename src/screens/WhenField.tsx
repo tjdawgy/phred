@@ -12,7 +12,7 @@ import { isoDate } from '../util/time';
 export const SheetTopContext = createContext<{ holdTop: () => void; el: () => HTMLElement | null } | null>(null);
 
 /** Inputs that bring up the iPhone keyboard (date/time pickers don't). */
-function keyboardField(el: Element | null): el is HTMLElement {
+export function keyboardField(el: Element | null): el is HTMLElement {
   if (el instanceof HTMLTextAreaElement) return true;
   return el instanceof HTMLInputElement && !['date', 'time', 'checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type);
 }
@@ -27,6 +27,8 @@ export function WhenField({ value, onChange, lateNight = false, label = 'When' }
   const sheet = useContext(SheetTopContext);
   const box = useRef<HTMLDivElement>(null);
   const keyboardWasUp = useRef(false);
+  const sheetRef = useRef(sheet);
+  sheetRef.current = sheet;
   /**
    * Opening never moves what's above: the sheet's top is held, the keyboard is put away first
    * (it would close anyway when a date/time picker opens, dropping the sheet), and the sheet
@@ -40,12 +42,12 @@ export function WhenField({ value, onChange, lateNight = false, label = 'When' }
     setOpen(true);
   };
   useEffect(() => {
-    if (!open || !sheet) return;
+    if (!open) return;
     const t = setTimeout(
       () => {
-        const sc = sheet.el();
+        const sc = sheetRef.current?.el();
         const el = box.current;
-        if (!sc || !el) return;
+        if (!sc || !el || keyboardField(document.activeElement)) return; // already typing in another field
         const v = sc.getBoundingClientRect();
         const b = el.getBoundingClientRect();
         const d = revealBy(v.top, v.bottom, b.top, b.bottom);
@@ -54,7 +56,7 @@ export function WhenField({ value, onChange, lateNight = false, label = 'When' }
       keyboardWasUp.current ? 400 : 30, // after the keyboard has gone down
     );
     return () => clearTimeout(t);
-  }, [open, sheet]);
+  }, [open]); // once per opening: not again when the sheet re-renders
   const today = isoDate(new Date());
   const problem = whenProblem(value);
   /** Picking today with a time later than now: the time becomes now. */

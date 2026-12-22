@@ -301,10 +301,25 @@ export class UsdaError extends Error {
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
+export const RETRY_DELAY_MS = 500;
+
+/** A USDA call, tried once more after a short pause when the network or USDA's server fails (not for a refused key or the rate limit). */
+export async function fetchWithRetry(url: string, fetchFn: FetchFn, init?: RequestInit): Promise<Response> {
+  try {
+    const res = await fetchFn(url, init);
+    if (res.status !== 400 && res.status < 500) return res;
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') throw err;
+  }
+  await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+  init?.signal?.throwIfAborted();
+  return fetchFn(url, init);
+}
+
 async function getJson(url: string, fetchFn: FetchFn, signal?: AbortSignal, init?: RequestInit): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetchFn(url, { ...init, signal });
+    res = await fetchWithRetry(url, fetchFn, { ...init, signal });
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
     throw new UsdaError("Can't reach USDA (offline?).", 'offline');
@@ -326,52 +341,80 @@ export const BRANDED_TYPES = 'Branded';
 /** Home-recipe mixed dishes, shown as "Dish" (D72). */
 export const DISH_TYPE = 'Survey (FNDDS)';
 
-export function searchUrl(query: string, key: string, dataType: string, pageSize: number): string {
-  return `${USDA_BASE}/foods/search?${keyParam(key)}&query=${encodeURIComponent(query)}&dataType=${encodeURIComponent(dataType)}&pageSize=${pageSize}`;
+/**
+ * Typed text → a query USDA accepts. Its search reads the text as search syntax and answers 400
+ * to things like "1/2 cup", "egg!", "rice (" or a lone "AND" (checked Dec 22 2026, GET and POST),
+ * so those characters become spaces and the operator words lowercase. '' = nothing left to search.
+ */
+export function cleanQuery(text: string): string {
+  return text
+    .replace(/[!(){}[\]^"~*?:\\/]|&&|\|\|/g, ' ')
+    .replace(/(^|\s)[+-]+(?=\S)/g, '$1') // "-egg" would mean "without egg"
+    .replace(/\b(AND|OR|NOT)\b/g, (w) => w.toLowerCase())
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
- * Dishes (Survey FNDDS). Sent as a POST: USDA's server answers about half of the GET
- * searches for "Survey (FNDDS)" with a 400 (checked Dec 21 2026); POST always works.
+ * One search. Always a POST with a JSON body: in a GET address USDA's server answers 400 at
+ * random when there are parentheses or quotes in it (as in "Survey (FNDDS)").
  */
-async function searchDishes(query: string, key: string, pageSize: number, fetchFn: FetchFn, signal?: AbortSignal): Promise<UsdaHit[]> {
+async function searchType(query: string, key: string, dataType: string[], pageSize: number, fetchFn: FetchFn, signal?: AbortSignal): Promise<UsdaHit[]> {
   return mapSearchHits(
     await getJson(`${USDA_BASE}/foods/search?${keyParam(key)}`, fetchFn, signal, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, dataType: [DISH_TYPE], pageSize }),
+      body: JSON.stringify({ query, dataType, pageSize }),
     }),
   );
+}
+
+export type UsdaPart = 'whole' | 'dish' | 'branded';
+/** A part of the search that didn't load, and why. */
+export interface UsdaFailure {
+  part: UsdaPart;
+  message: string;
 }
 
 export interface UsdaSearch {
   whole: UsdaHit[];
   dishes: UsdaHit[];
   branded: UsdaHit[];
-  /** Why Dishes couldn't load while the other two did, or null. */
-  dishError: string | null;
+  /** The parts that failed (after a retry) while another part loaded. */
+  failed: UsdaFailure[];
 }
 
-/** Three searches at once: whole foods (Foundation + SR Legacy), Dishes and Branded. A failed Dishes search never hides the others. */
+/**
+ * Three searches at once: whole foods (Foundation + SR Legacy), Dishes and Branded. A part that
+ * fails never hides the others; it throws only when all three failed.
+ */
 export async function searchUsda(
   query: string,
   key: string,
   opts: { fetchFn?: FetchFn; signal?: AbortSignal; pageSize?: number } = {},
 ): Promise<UsdaSearch> {
   const fetchFn = opts.fetchFn ?? ((u, i) => fetch(u, i));
-  const size = opts.pageSize ?? 15;
-  const [whole, branded, dish] = await Promise.all([
-    getJson(searchUrl(query, key, WHOLE_TYPES, size), fetchFn, opts.signal),
-    getJson(searchUrl(query, key, BRANDED_TYPES, size), fetchFn, opts.signal),
-    searchDishes(query, key, size, fetchFn, opts.signal).then(
-      (hits) => ({ hits, error: null }),
-      (err: unknown) => {
+  const q = cleanQuery(query);
+  if (!q) return { whole: [], dishes: [], branded: [], failed: [] };
+  const parts: [UsdaPart, string[]][] = [
+    ['whole', WHOLE_TYPES.split(',')],
+    ['dish', [DISH_TYPE]],
+    ['branded', [BRANDED_TYPES]],
+  ];
+  const errors: unknown[] = [];
+  const failed: UsdaFailure[] = [];
+  const [whole, dishes, branded] = await Promise.all(
+    parts.map(([part, types]) =>
+      searchType(q, key, types, opts.pageSize ?? 15, fetchFn, opts.signal).catch((err: unknown) => {
         if ((err as Error)?.name === 'AbortError') throw err;
-        return { hits: [] as UsdaHit[], error: err instanceof Error ? err.message : String(err) };
-      },
+        errors.push(err);
+        failed.push({ part, message: err instanceof Error ? err.message : String(err) });
+        return [] as UsdaHit[];
+      }),
     ),
-  ]);
-  return { whole: mapSearchHits(whole), dishes: dish.hits, branded: mapSearchHits(branded), dishError: dish.error };
+  );
+  if (failed.length === parts.length) throw errors[0];
+  return { whole, dishes, branded, failed };
 }
 
 /** One food's full details, mapped. */
@@ -385,7 +428,7 @@ export async function fetchUsdaFood(fdcId: number, key: string, fetchFn: FetchFn
 export async function testUsdaKey(key: string, fetchFn: FetchFn = (u, i) => fetch(u, i)): Promise<string | null> {
   if (!key.trim()) return 'Enter a key first.';
   try {
-    await getJson(searchUrl('apple', key, WHOLE_TYPES, 1), fetchFn);
+    await searchType('apple', key, WHOLE_TYPES.split(','), 1, fetchFn);
     return null;
   } catch (err) {
     return err instanceof UsdaError ? err.message : String(err);

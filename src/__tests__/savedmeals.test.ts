@@ -260,29 +260,29 @@ describe('USDA Dishes (Survey FNDDS, recorded replies)', () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const fetchFn = (url: string, init?: RequestInit) => {
       calls.push({ url, init });
-      if (init?.method === 'POST') return dishes();
-      return reply(url.includes('Branded') ? BRANDED : WHOLE);
+      const types: string[] = JSON.parse(String(init!.body)).dataType;
+      if (types.includes(DISH_TYPE)) return dishes();
+      return reply(types.includes('Branded') ? BRANDED : WHOLE);
     };
     return { calls, fetchFn };
   };
 
-  it('asks for Dishes with a POST (USDA rejects many GETs for this type); the other two stay as they were', async () => {
+  it('asks for all three parts with a POST (USDA rejects some GETs at random)', async () => {
     const { calls, fetchFn } = usda(() => reply(DISHES));
     const r = await searchUsda('chicken noodle soup', 'KEY', { fetchFn });
     expect(r.dishes[0].name).toBe('Soup, chicken noodle');
     expect(r.whole.length && r.branded.length).toBeTruthy();
-    expect(r.dishError).toBeNull();
-    const posts = calls.filter((c) => c.init?.method === 'POST');
-    expect(posts).toHaveLength(1);
-    expect(posts[0].url).toContain('api_key=KEY');
-    expect(JSON.parse(String(posts[0].init!.body))).toEqual({ query: 'chicken noodle soup', dataType: [DISH_TYPE], pageSize: 15 });
+    expect(r.failed).toEqual([]);
+    expect(calls).toHaveLength(3);
+    expect(calls.every((c) => c.init?.method === 'POST' && c.url.endsWith('/foods/search?api_key=KEY'))).toBe(true);
+    expect(JSON.parse(String(calls[1].init!.body))).toEqual({ query: 'chicken noodle soup', dataType: [DISH_TYPE], pageSize: 15 });
   });
 
   it('a failed Dishes search keeps the other results and says so', async () => {
     const { fetchFn } = usda(() => reply({}, 400));
     const r = await searchFoods('apple', [], { key: 'KEY', online: true, usda: (q, k, o) => searchUsda(q, k, { ...o, fetchFn }) });
     expect(r.whole.length && r.branded.length).toBeTruthy();
-    expect(r).toMatchObject({ dishes: [], dishError: 'USDA answered 400.', note: null });
+    expect(r).toMatchObject({ dishes: [], failed: [{ part: 'dish', message: 'USDA answered 400.' }], note: null });
   });
 
   it('a dish already in the library is listed once, under Your foods and the Dishes chip', async () => {

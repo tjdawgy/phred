@@ -2,7 +2,7 @@
 // then Branded), and its filter chips (D72). Offline or no key: library only, with a note (D49). Tested in food.test.ts.
 import type { Food } from '../db';
 import { searchLibrary } from './food';
-import { BRANDED_TYPES, DISH_TYPE, searchUsda, UsdaError, WHOLE_TYPES, type UsdaHit } from './usda';
+import { BRANDED_TYPES, DISH_TYPE, searchUsda, UsdaError, WHOLE_TYPES, type UsdaFailure, type UsdaHit, type UsdaPart } from './usda';
 
 export type SearchNote = 'no-key' | 'offline' | 'error' | null;
 
@@ -11,8 +11,8 @@ export interface FoodSearch {
   whole: UsdaHit[];
   dishes: UsdaHit[];
   branded: UsdaHit[];
-  /** Set when only the Dishes search failed. */
-  dishError: string | null;
+  /** USDA parts that didn't load while others did. */
+  failed: UsdaFailure[];
   note: SearchNote;
   message: string | null;
 }
@@ -28,7 +28,7 @@ export async function searchFoods(
   opts: { key: string; online: boolean; usda?: typeof searchUsda; signal?: AbortSignal },
 ): Promise<FoodSearch> {
   const library = searchLibrary(foods, query);
-  const base = { library, whole: [], dishes: [], branded: [], dishError: null };
+  const base = { library, whole: [], dishes: [], branded: [], failed: [] };
   if (!query.trim()) return { ...base, note: null, message: null };
   if (!opts.key.trim()) return { ...base, note: 'no-key', message: NOTE_TEXT['no-key'] };
   if (!opts.online) return { ...base, note: 'offline', message: NOTE_TEXT.offline };
@@ -37,7 +37,7 @@ export async function searchFoods(
     // A USDA food already in the library is shown once, as yours.
     const have = new Set(foods.filter((f) => f.fdcId != null).map((f) => f.fdcId));
     const fresh = (hits: UsdaHit[]) => hits.filter((h) => !have.has(h.fdcId));
-    return { library, whole: fresh(r.whole), dishes: fresh(r.dishes), branded: fresh(r.branded), dishError: r.dishError, note: null, message: null };
+    return { library, whole: fresh(r.whole), dishes: fresh(r.dishes), branded: fresh(r.branded), failed: r.failed, note: null, message: null };
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
     if (err instanceof UsdaError && err.kind === 'offline') return { ...base, note: 'offline', message: NOTE_TEXT.offline };
@@ -45,7 +45,16 @@ export async function searchFoods(
   }
 }
 
-export type FoodFilter = 'all' | 'whole' | 'dish' | 'branded';
+export const PART_LABEL: Record<UsdaPart, string> = { whole: 'Whole foods', dish: 'Dishes', branded: 'Branded' };
+
+/** "Whole foods and Branded didn't load: USDA answered 503." for the parts shown under the filter, or null. */
+export function failedText(failed: UsdaFailure[], filter: FoodFilter): string | null {
+  const shown = failed.filter((f) => filter === 'all' || f.part === filter);
+  if (!shown.length) return null;
+  return `${shown.map((f) => PART_LABEL[f.part]).join(' and ')} didn't load: ${[...new Set(shown.map((f) => f.message))].join(' ')}`;
+}
+
+export type FoodFilter = 'all' | UsdaPart;
 export const FOOD_FILTERS: { id: FoodFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'whole', label: 'Whole foods' },
