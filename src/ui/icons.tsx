@@ -25,6 +25,15 @@ export function ChevronRight() {
   );
 }
 
+export function CalculatorIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4.5" y="2.5" width="15" height="19" rx="2.5" />
+      <path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 17h.01M12 17h.01M16 17h.01" />
+    </svg>
+  );
+}
+
 // Tab bar icons (D46): simple line drawings, 24×24, colored by the tab (currentColor).
 function TabSvg({ children }: { children: ReactNode }) {
   return (

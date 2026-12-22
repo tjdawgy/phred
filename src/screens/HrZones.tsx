@@ -1,5 +1,11 @@
 // Heart-rate zones: the Settings section (max HR), a workout's time in zones, and the Training
 // tab's weekly Zone 2 card. Zones = the standard 5 (50–60–70–80–90% of max HR), see zones.ts.
+import { colors } from '../theme';
+import { weekOf, workoutDate } from '../training/training';
+import { ChevronLeft, ChevronRight } from '../ui/icons';
+import { addDays } from '../weight/weight';
+import { consistencyOf } from '../workouts/testStore';
+import { useLifting } from '../workouts/store';
 import { useEffect, useMemo, useState } from 'react';
 import { db, type Workout } from '../db';
 import { navigate } from '../router';
@@ -7,7 +13,7 @@ import { Chart, type ChartSeries } from '../ui/Chart';
 import { axisDate } from '../ui/axis';
 import { isoDate } from '../util/time';
 import { formatDuration } from '../util/units';
-import { parseMaxHr, saveMaxHr, timeInZones, useMaxHr, weeklyZone2, zoneBounds, zoneRangeText, type ManualZone2 } from '../training/zones';
+import { parseMaxHr, saveMaxHr, timeInZones, useMaxHr, weeklyZone2, weekZones, zoneBounds, zoneRangeText, type ManualZone2 } from '../training/zones';
 
 export function HrZonesSection() {
   const maxHr = useMaxHr(db);
@@ -185,6 +191,96 @@ export function Zone2Card({ workouts, manual = [] }: { workouts: Workout[]; manu
                 : 'No cardio workouts this week yet.'
               : `From ${now.withHr} of ${now.workouts} workouts this week (new workouts load their FIT file during the sync, up to 10 a day; older ones from the workout screen).`}{' '}
             Strength workouts aren’t counted. Weeks start Monday.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+const ZONE_LABELS = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'];
+
+/** Training tab (D84): minutes in zones 1–5 for one Monday–Sunday week, ‹ › through past weeks. */
+export function WeekZonesCard({ workouts, manual = [] }: { workouts: Workout[]; manual?: ManualZone2[] }) {
+  const maxHr = useMaxHr(db);
+  const lifting = useLifting(db);
+  const thisWeek = weekOf(isoDate(new Date()));
+  /** null = this week (also after midnight on Sunday). */
+  const [picked, setPicked] = useState<string | null>(null);
+  const week = picked ?? thisWeek;
+  const first = useMemo(() => {
+    const dates = [...workouts.map(workoutDate), ...manual.map((m) => m.date)].sort();
+    return dates.length ? weekOf(dates[0]) : null;
+  }, [workouts, manual]);
+  const z = useMemo(() => (maxHr ? weekZones(workouts, week, maxHr, manual) : null), [workouts, week, maxHr, manual]);
+  const series = useMemo<ChartSeries[]>(() => {
+    if (!z) return [];
+    const format = (v: number) => `${Math.round(v)}`;
+    return [
+      // Drawn first: the whole Zone 2 bar in the lighter color; the FIT minutes cover its lower part.
+      ...(z.manualMin > 0 ? [{ label: 'Entered by hand', values: z.fit.map((m, i) => (i === 1 ? m + z.manualMin : null)), kind: 'bar', color: colors.accentLight, format } as ChartSeries] : []),
+      { label: 'Minutes', values: z.fit, kind: 'bar', format },
+    ];
+  }, [z]);
+  if (maxHr === undefined || !lifting) return null;
+  const goal = consistencyOf(lifting.program).zone2Min;
+  const go = (w: string) => setPicked(w >= thisWeek ? null : w);
+  const total = z ? z.fit.reduce((a, b) => a + b, 0) + z.manualMin : 0;
+  return (
+    <section className="card">
+      <h2 className="card-title">Time in zones</h2>
+      {!z ? (
+        <p className="muted small-text">
+          Set your max heart rate in{' '}
+          <button className="text-link" onClick={() => navigate({ name: 'settings' })}>
+            Settings
+          </button>{' '}
+          to see minutes in each zone.
+        </p>
+      ) : (
+        <>
+          <div className="date-control">
+            <button className="icon-button" aria-label="Previous week" disabled={!first || week <= first} onClick={() => go(addDays(week, -7))}>
+              <ChevronLeft />
+            </button>
+            <span className="date-label">
+              {axisDate(z.from)} – {axisDate(z.to)}
+              {week === thisWeek && <span className="muted small-text block">this week</span>}
+            </span>
+            <button className="icon-button" aria-label="Next week" disabled={week >= thisWeek} onClick={() => go(addDays(week, 7))}>
+              <ChevronRight />
+            </button>
+          </div>
+          {total > 0 ? (
+            <>
+              <Chart labels={ZONE_LABELS} series={series} ariaLabel={`Minutes in heart-rate zones 1 to 5, ${axisDate(z.from)} to ${axisDate(z.to)}`} />
+              <div className="zone-mins small-text">
+                {z.fit.map((m, i) => (
+                  <span key={i}>
+                    <span className="muted">Zone {i + 1}</span>
+                    <strong className="num block">{i === 1 ? m + z.manualMin : m} min</strong>
+                  </span>
+                ))}
+              </div>
+              {z.manualMin > 0 && (
+                <div className="chart-legend small-text">
+                  <span>
+                    <span className="legend-swatch" style={{ background: 'var(--c-accent)' }} /> from heart rate
+                  </span>
+                  <span>
+                    <span className="legend-swatch" style={{ background: 'var(--c-accent-light)' }} /> entered by hand ({z.manualMin} min)
+                  </span>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="muted small-text">No time in zones {week === thisWeek ? 'yet this week' : 'that week'}.</p>
+          )}
+          <p className="small-text">
+            Zone 2 goal (cardio only): <strong className="num">{z.goalMin ?? 0}</strong> of {goal} min
+          </p>
+          <p className="muted small-text">
+            From {z.withHr} of {z.workouts} workout{z.workouts === 1 ? '' : 's'}, strength included (heart rate while lifting is low trust).
           </p>
         </>
       )}

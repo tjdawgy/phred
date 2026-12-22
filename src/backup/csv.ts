@@ -1,5 +1,6 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
 import type { ManualWorkout, Program, SavedMeal, TestResult, WorkoutSession, WorkoutSet } from '../db';
+import { cardioMinutes, cardioText, doneCardio } from '../workouts/cardio';
 import { setVolume } from '../workouts/program';
 import { MEASURE_UNIT, testValueInput } from '../workouts/tests';
 import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, NutrientGoal, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
@@ -341,7 +342,7 @@ const localTime = (iso: string | null) => (iso ? `${dayOf(iso)} ${hhmmOf(iso)}` 
 /** One row per lifting session (D76): start/end, the program day, done sets and lb lifted. */
 export function sessionsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string {
   return toCsv(
-    ['date', 'start', 'end', 'minutes', 'program', 'week', 'phase', 'day', 'status', 'sets_done', 'lb_lifted', 'skipped', 'notes', 'coros_ids'],
+    ['date', 'start', 'end', 'minutes', 'program', 'week', 'phase', 'day', 'status', 'sets_done', 'lb_lifted', 'skipped', 'notes', 'coros_ids', 'cardio'],
     [...sessions]
       .sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1))
       .map((s) => {
@@ -361,40 +362,47 @@ export function sessionsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): str
           s.items.filter((i) => i.skipped).map((i) => i.name).join('; '),
           s.items.filter((i) => i.note.trim()).map((i) => `${i.swapped && i.swapName ? i.swapName : i.name}: ${i.note.trim()}`).join('; '),
           (s.corosIds ?? []).join('; '),
+          cardioText(s, '; '),
         ];
       }),
   );
 }
 
-/** One row per logged (✓) set (D76), oldest first. lb_lifted per D77 (dumbbells ×2, per side ×2, bands and sec 0). */
+/** One row per logged (✓) set (D76), oldest first. lb_lifted per D77 (dumbbells ×2, per side ×2, bands and sec 0).
+ * After a session's sets, one row per ticked cardio item (D83): unit "min", minutes and machine, no lb. */
 export function setsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string {
-  const byId = new Map(sessions.map((s) => [s.id!, s]));
   return toCsv(
-    ['date', 'session_start', 'day', 'exercise', 'planned_exercise', 'set', 'weight_lb', 'reps', 'unit', 'reps_left', 'load', 'per_side', 'lb_lifted', 'logged_at'],
-    sets
-      .filter((x) => x.done && byId.has(x.sessionId))
-      .sort((a, b) => byId.get(a.sessionId)!.startedAt.localeCompare(byId.get(b.sessionId)!.startedAt) || (a.loggedAt ?? '').localeCompare(b.loggedAt ?? '') || a.idx - b.idx)
-      .map((x) => {
-        const s = byId.get(x.sessionId)!;
-        const item = s.items.find((i) => i.id === x.itemId);
-        const sameItemSets = sets.filter((y) => y.sessionId === x.sessionId && y.itemId === x.itemId).sort((a, b) => a.idx - b.idx);
-        return [
-          s.date,
-          localTime(s.startedAt),
-          s.dayName,
-          x.exercise,
-          item && item.name !== x.exercise ? item.name : '',
-          sameItemSets.indexOf(x) + 1,
-          x.weightLb,
-          x.reps,
-          x.unit,
-          x.repsLeft == null ? null : x.repsLeft >= 4 ? '4+' : x.repsLeft,
-          x.load,
-          x.perSide,
-          Math.round(setVolume(x) * 10) / 10,
-          localTime(x.loggedAt),
-        ];
-      }),
+    ['date', 'session_start', 'day', 'exercise', 'planned_exercise', 'set', 'weight_lb', 'reps', 'unit', 'reps_left', 'load', 'per_side', 'lb_lifted', 'logged_at', 'minutes', 'machine'],
+    [...sessions]
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+      .flatMap((s) => [
+        ...sets
+          .filter((x) => x.done && x.sessionId === s.id)
+          .sort((a, b) => (a.loggedAt ?? '').localeCompare(b.loggedAt ?? '') || a.idx - b.idx)
+          .map((x) => {
+            const item = s.items.find((i) => i.id === x.itemId);
+            const sameItemSets = sets.filter((y) => y.sessionId === x.sessionId && y.itemId === x.itemId).sort((a, b) => a.idx - b.idx);
+            return [
+              s.date,
+              localTime(s.startedAt),
+              s.dayName,
+              x.exercise,
+              item && item.name !== x.exercise ? item.name : '',
+              sameItemSets.indexOf(x) + 1,
+              x.weightLb,
+              x.reps,
+              x.unit,
+              x.repsLeft == null ? null : x.repsLeft >= 4 ? '4+' : x.repsLeft,
+              x.load,
+              x.perSide,
+              Math.round(setVolume(x) * 10) / 10,
+              localTime(x.loggedAt),
+              null,
+              '',
+            ];
+          }),
+        ...doneCardio(s).map((i) => [s.date, localTime(s.startedAt), s.dayName, i.name, '', null, null, null, 'min', null, '', false, 0, null, cardioMinutes(i), i.machine ?? '']),
+      ]),
   );
 }
 

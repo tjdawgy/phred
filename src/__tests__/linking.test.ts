@@ -367,8 +367,8 @@ describe('store: manual workouts, links, dismissals, backup', () => {
     expect(csv[0].replace(/^\uFEFF/, '')).toBe('date,start,type,minutes,miles,effort,zone2_min_estimate,gym_day,notes');
     expect(csv[1]).toBe('2026-12-19,2026-12-19 18:00,Pickleball,75,,7,20,no,"with Sam, ""fun"""');
     const sess = sessionsCsv(await db.workoutSessions.toArray(), []).split('\r\n');
-    expect(sess[0].endsWith(',notes,coros_ids')).toBe(true);
-    expect(sess[1].endsWith(',L; B')).toBe(true);
+    expect(sess[0].endsWith(',notes,coros_ids,cardio')).toBe(true);
+    expect(sess[1].endsWith(',L; B,')).toBe(true);
     expect(sess[2].endsWith(',')).toBe(true);
     expect(allCsvFiles({ water: [], caffeine: [], sleep: [], daily: [], workouts: [], targets: [] }).map((f) => f.name)).toContain('manual_workouts.csv');
   });
