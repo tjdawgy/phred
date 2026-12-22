@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "check:calc": "node scripts/check-calc-sheet.mjs",
     "icons": "python3 scripts/make-icons.py"
   },
   "dependencies": {

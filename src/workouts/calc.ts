@@ -63,6 +63,13 @@ export function pressKey(s: CalcState, key: string): CalcState {
   return { text: current === '0' ? text.slice(0, -1) + key : text + key, fresh: false };
 }
 
+/** The same keypad typing a custom bar's weight: digits, '.', 'back' and 'clear' (up to 6 characters). */
+export function pressBarKey(text: string, key: string): string {
+  if (isOp(key)) return text;
+  const next = pressKey({ text, fresh: false }, key).text;
+  return next.length > 6 ? text : next;
+}
+
 // ---- plates
 
 /** Starting plates (editable in Settings, never used once they're saved there). */

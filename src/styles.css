@@ -2683,37 +2683,76 @@ input.text.set-input {
   gap: var(--space-3);
 }
 
-/* Weight calculator (D86) */
-.calc-display {
+/* Weight calculator (D86). Nothing here may move while it's open: every part has a fixed height
+   and one-line text, and only .plate-info scrolls. Check with `npm run check:calc`. */
+.sheet-backdrop.still,
+.sheet.still {
+  touch-action: none; /* a finger sliding off a key drags neither the sheet nor the page behind */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.sheet.still {
+  bottom: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-  min-height: 44px;
+  flex-direction: column;
+  max-height: calc(100% - env(safe-area-inset-top) - var(--space-2));
+  animation: none;
+}
+.sheet.still > * {
+  flex: none;
+}
+.sheet.still .sheet-head {
+  height: 44px;
+}
+.sheet.still .sheet-head h2 {
+  max-height: 100%;
+  overflow: hidden;
+}
+@media (max-height: 560px) {
+  .sheet-backdrop.still,
+  .sheet.still {
+    touch-action: pan-y; /* phone on its side: the keys don't all fit */
+  }
+}
+.calc-display {
+  height: 76px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--c-border);
   border-radius: var(--r-small);
   background: var(--c-bg);
+  font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
 }
+.calc-expr,
+.calc-result {
+  height: 29px;
+  line-height: 29px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Starts at the left; once longer than the line, its end stays in view. */
 .calc-expr {
-  font-size: var(--fs-lg);
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: row-reverse;
+}
+.calc-expr span {
+  flex: none;
+  margin-right: auto;
 }
 .calc-result {
-  margin-left: auto;
-  font-size: var(--fs-lg);
   font-weight: 650;
+  text-overflow: ellipsis;
 }
 .calc-keys {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 48px;
   gap: var(--space-2);
   margin: var(--space-3) 0;
 }
 .calc-key {
-  min-height: 48px;
+  padding: 0;
   border: 1px solid var(--c-border);
   border-radius: var(--r-control);
   background: var(--c-bg);
@@ -2721,7 +2760,6 @@ input.text.set-input {
   font: inherit;
   font-size: var(--fs-lg);
   cursor: pointer;
-  touch-action: manipulation; /* fast taps never zoom */
 }
 .calc-key:active {
   background: var(--c-card-pressed);
@@ -2733,27 +2771,54 @@ input.text.set-input {
 .calc-key.edit {
   color: var(--c-muted);
 }
+.calc-key:disabled {
+  opacity: 0.35;
+}
 .calc-actions {
   display: grid;
-  grid-template-columns: 1fr 2fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: var(--space-2);
 }
 .calc-actions .button {
+  height: 50px;
   margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
-.plates {
-  margin-top: var(--space-4);
+.sheet.still > .plates {
+  flex: 0 1 auto; /* a short screen takes its space from .plate-info */
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-3);
+}
+.plates .label {
+  flex: none;
+  margin: 0 0 var(--space-1);
 }
 .plates .chips {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: var(--space-2);
 }
-input.text.bar-input {
-  width: 88px;
-  margin: 0;
+.plates .chip {
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
-.plate-line {
-  margin: var(--space-2) 0 0;
+.plate-info {
+  flex: 0 1 176px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   font-variant-numeric: tabular-nums;
+}
+.plate-info p {
+  margin: 0 0 var(--space-1);
 }
 .plate-note {
   color: var(--c-moderate);

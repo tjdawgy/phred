@@ -302,7 +302,8 @@ Screens:
   with a 400 at random (checked Dec 21–22 2026). It also reads the typed text as search syntax ("1/2 cup", "egg!", "rice (",
   a lone AND/OR/NOT → 400 every time, POST too), so `cleanQuery` turns `! ( ) { } [ ] ^ " ~ * ? : \ /` into spaces first. A
   USDA call that fails (network, 400, 5xx) is tried once more after 0.5 s (`fetchWithRetry`; not for a refused key or 429).
-- Vitest unit tests: `npm test`. Build: `npm run build`.
+- Vitest unit tests: `npm test`. Build: `npm run build`. `npm run check:calc` (real Chromium, ~10 s, not part of the deploy) measures that
+  the weight calculator sheet and its keys never move (D86); run it after touching the calculator, `Sheet` or their CSS.
 - Routing (D30, D46): hash routes (`src/router.ts`), route = `{ tab, page? }`.
   A lifting session in progress (localStorage `phred.activeWorkout`) reopens at launch instead of Today (D76); an explicit
   deep link still wins.
@@ -991,6 +992,11 @@ The decisions are D73, D76, D77 and D78 (see Decisions). Details:
   Plates (load barbell only): any number of each size; heaviest first, else the fewest plates that fit; not loadable → nearest below and
   above, each tappable; up to 2,000 lb (`MAX_PLATE_LB`). Bar default 45 (25 when the name says EZ), remembered per logged exercise name.
   "lb each" (`weightIsEach`) = load dumbbells, or load dumbbell that is per side or named one-arm / single-arm. Lb lifted is unchanged (D77).
+  The sheet holds still from open to "Use": `Sheet still` ignores `visualViewport`, has no slide-in, sits at the bottom by CSS alone and
+  can't be dragged; `afterKeyboard` (`AddSheets.tsx`) first lets an open keyboard slide away (at most 0.7 s). Fixed heights in
+  `styles.css`: expression line (its end stays in view), result line, keys, buttons, four equal bar buttons, `.plate-info` (176 px,
+  reserved while empty, scrolls inside; a shorter screen shrinks only this area). No text field: "Custom" bar is typed on the same
+  keypad ("Bar: 22.5 lb" → "Set bar 22.5 lb"; operators off; tap Custom again to cancel). Never add content there without a fixed height.
 - Out of scope now: month/year totals (Insights), a rest timer. (Manual workouts and COROS linking came with v1b, D74 and
   D81; tests with v1c, D80.)
 
@@ -1688,7 +1694,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D83 Cardio logging: a cardio item in the lifting log has the checkbox, minutes (prefilled with the plan's, editable) and a machine picker (Bike, Elliptical, Rower, Incline walk, Stair stepper, Treadmill, Other = type a name, remembered and offered next time). Default machine: the plan item's name if it matches, else the machine used last time for that item. Stored with the session; shown in session history, sessions.csv and sets.csv. Zone 2 still comes only from COROS and manual estimates, never from these minutes.
 - D84 Weekly time in zones: a Training card with a bar chart (uPlot) of minutes in Zones 1–5 for one Mon–Sun week, ‹ › through past weeks (back to the first week with data), same max-HR zones and FIT data as the Zone 2 card. Every workout with FIT heart rate counts, strength included; hand-entered Zone 2 is a lighter segment "entered by hand" on the Zone 2 bar. Under it "Zone 2 goal (cardio only): N of 120 min": N is the Zone 2 card's number (cardio + hand-entered), 120 is the program's editable Zone 2 goal (D80).
 - D85 Drink barcodes: "Scan barcode" on Caffeine "+ Add" (D66's scanner). Lookup order: my drinks (offline too) → my foods → USDA Branded → Open Food Facts; the first source with a match wins. When it's a USDA food with no caffeine, Open Food Facts is also asked for just the caffeine (prefilled, editable, noted "Caffeine from Open Food Facts, check the can"; nothing there → empty and required). A saved drink goes straight to the Add sheet with its usual values. Otherwise a "New drink" review (name, brand, serving, fl oz, caffeine, date/time); caffeine is prefilled only from the data, else empty and required, never guessed. Saving stores the barcode on the drink and its food, links them (D65), leaves "Counts toward water" off unless switched on, and logs it. Not found → the same review with empty fields, and Scan label makes the linked food. Caffeine is never counted twice (D65).
-- D86 Weight calculator: a button beside each weight box in the lifting log opens a keypad (digits, ., +, −, ×, ÷, delete, clear) with the expression, the result and "Use 155 lb". Barbell exercises also show plates per side for the chosen bar (45, 35, 25 EZ bar or custom, remembered per exercise) from my plates (default 45, 35, 25, 10, 5, 2.5 lb, editable in Settings), and the nearest loadable weights below and above when it can't be loaded exactly. The weight label is "lb each" on dumbbells and one-arm dumbbell exercises.
+- D86 Weight calculator: a button beside each weight box in the lifting log opens a keypad (digits, ., +, −, ×, ÷, delete, clear) with the expression, the result and "Use 155 lb". Barbell exercises also show plates per side for the chosen bar (45, 35, 25 EZ bar or custom, remembered per exercise) from my plates (default 45, 35, 25, 10, 5, 2.5 lb, editable in Settings), and the nearest loadable weights below and above when it can't be loaded exactly. The weight label is "lb each" on dumbbells and one-arm dumbbell exercises. The sheet never moves or changes size while open: fixed heights with reserved space for the expression, result and plates, and no iPhone keyboard (a custom bar is typed on the same keypad).
 - D75 Night check-in "Grateful for…": an optional multi-line text box after the 1–5 scales and before the note (tags sit between them, as before), skippable and editable like the rest. Shown as a one-line preview on night check-ins in the Check-ins list and in full when opened. In backups and checkins.csv (`grateful` column); no schema bump (older backups restore without it). No reminders or prompts.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
@@ -1713,7 +1719,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 
 ## iPhone notes
 
-- Bottom sheets: always use `Sheet`. `vh` ignores the keyboard, so sheets are sized from `visualViewport`: with the keyboard up
+- Bottom sheets: always use `Sheet` (with `still` when it has its own keypad and no text fields, D86). `vh` ignores the keyboard, so sheets are sized from `visualViewport`: with the keyboard up
   they fit the visible area, scroll inside, and keep the focused field in view.
 - Don't use `window.confirm` / `window.alert` / `prompt`: they behave badly in
   iOS home-screen apps. Use in-page confirms.
