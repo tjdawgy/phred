@@ -34,7 +34,7 @@ export async function setUsdaKey(db: HealthDB, key: string): Promise<void> {
 export type FoodInput = Food | FoodData;
 const isStored = (f: FoodInput): f is Food & { id: number } => (f as Food).id != null;
 
-function newFoodRow(data: FoodData, stamp: string): Food {
+export function newFoodRow(data: FoodData, stamp: string): Food {
   return { ...data, hidden: false, lastUsedAt: '', useCount: 0, createdAt: stamp, updatedAt: stamp };
 }
 

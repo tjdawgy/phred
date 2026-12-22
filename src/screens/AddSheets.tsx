@@ -24,6 +24,7 @@ import type { LogsData } from '../logging/useLogs';
 import { defaultWhen, onDay, whenProblem, type When } from '../logging/when';
 import { useToast } from '../ui/Toast';
 import { fitSheet, scrollToShow, type Visible } from '../ui/sheetFit';
+import { DrinkBarcodeFlow } from './DrinkBarcode';
 import { keyboardField, SheetTopContext, WhenField } from './WhenField';
 
 /** The date + time a sheet starts with (D70): the day shown, now; late at night yesterday 23:59. */
@@ -219,6 +220,9 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
   const toast = useToast();
   const [f, setF] = useState<CaffeineForm>(emptyCaffeine);
   const [nameFocused, setNameFocused] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  /** Back from a scan with a saved drink filled in: don't jump into its name. */
+  const [scanned, setScanned] = useState(false);
   const mgRef = useRef<HTMLInputElement>(null);
   const w = useWhen(data.day);
   const parsed = caffeineFromForm({ ...f, time: w.when.time }, w.when.date);
@@ -228,6 +232,8 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
 
   const open = () => {
     setF(emptyCaffeine());
+    setScanning(false);
+    setScanned(false);
     w.reset();
     sheet.show();
   };
@@ -261,7 +267,24 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
       <button className={className} onClick={open}>
         + Add
       </button>
-      {sheet.open && (
+      {sheet.open && scanning && (
+        <DrinkBarcodeFlow
+          drinks={data.drinks}
+          w={w}
+          onClose={() => setScanning(false)}
+          onDrink={(d) => {
+            // Same as tapping that drink: its usual values, all editable.
+            setF((prev) => ({ ...prev, name: d.name, mg: String(d.mg), oz: d.oz == null ? '' : String(d.oz), countsAsWater: d.countsAsWater }));
+            setScanned(true);
+            setScanning(false);
+          }}
+          onSaved={() => {
+            setScanning(false);
+            sheet.close();
+          }}
+        />
+      )}
+      {sheet.open && !scanning && (
         <Sheet title="Add caffeine" onClose={sheet.close}>
           <form
             onSubmit={(e) => {
@@ -269,12 +292,15 @@ export function AddCaffeineButton({ data, className = 'button primary add-button
               submit();
             }}
           >
+            <button type="button" className="button secondary small" onClick={() => setScanning(true)}>
+              Scan barcode
+            </button>
             <label className="field">
               <span className="label">Drink (optional)</span>
               <input
                 ref={sheet.focusRef}
                 className="text"
-                autoFocus
+                autoFocus={!scanned}
                 autoComplete="off"
                 autoCorrect="off"
                 enterKeyHint="next"

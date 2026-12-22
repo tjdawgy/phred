@@ -148,67 +148,70 @@ export async function addWater(db: HealthDB, oz: number, time = isoWithOffset())
  * the meal from the time, no caffeine in its snapshot); the two point at each other.
  */
 export async function addCaffeine(db: HealthDB, c: NewCaffeine, now = new Date()): Promise<number> {
-  const name = c.drinkName.trim().replace(/\s+/g, ' ');
-  const countsAsWater = c.countsAsWater && c.oz != null;
-  const id = await db.transaction('rw', [db.caffeineEntries, db.drinks, db.foods, db.foodLogs], async () => {
-    let drinkId: number | null = null;
-    let link: DrinkFoodLink | null = null;
-    let entryName = name;
-    if (name) {
-      const key = drinkKey(name);
-      const prev = await db.drinks.where('key').equals(key).first();
-      const lastUsedAt = prev?.lastUsedAt && new Date(prev.lastUsedAt) > new Date(c.time) ? prev.lastUsedAt : c.time;
-      const isLatest = lastUsedAt === c.time;
-      link = prev?.foodLink ?? null;
-      if (prev) entryName = prev.name;
-      const row: Drink = {
-        key,
-        name: prev ? prev.name : name, // a typed name in another case or spacing matches; renaming is in the drinks list
-        mg: isLatest || !prev ? c.mg : prev.mg,
-        oz: isLatest || !prev ? c.oz : prev.oz,
-        countsAsWater: isLatest || !prev ? countsAsWater : prev.countsAsWater,
-        lastUsedAt,
-        uses: (prev?.uses ?? 0) + 1,
-        foodLink: link,
-        source: 'manual',
-      };
-      drinkId = prev?.id != null ? (await db.drinks.put({ ...prev, ...row, id: prev.id }), prev.id) : ((await db.drinks.add(row)) as number);
-    }
-    const caffeineId = (await db.caffeineEntries.add({
-      time: c.time,
-      date: dayOf(c.time),
-      mg: c.mg,
-      drinkId,
-      drinkName: entryName,
-      oz: c.oz,
-      countsAsWater,
-      foodLogId: null,
-      source: 'manual',
-    })) as number;
-    const food = link ? await db.foods.get(link.foodId) : undefined;
-    const v = link && food ? linkedEntryValues(food, link, c.mg) : null;
-    if (food && v) {
-      const stamp = isoWithOffset(now);
-      const logId = (await db.foodLogs.add({
-        date: dayOf(c.time),
-        at: c.time,
-        meal: mealForTime(hhmmOf(c.time)),
-        foodId: food.id!,
-        foodName: food.name,
-        kind: food.kind,
-        ...v,
-        caffeineEntryId: caffeineId,
-        source: 'manual',
-        createdAt: stamp,
-        updatedAt: stamp,
-      })) as number;
-      await db.foods.update(food.id!, { lastUsedAt: c.time > food.lastUsedAt ? c.time : food.lastUsedAt, useCount: food.useCount + 1 });
-      await db.caffeineEntries.update(caffeineId, { foodLogId: logId });
-    }
-    return caffeineId;
-  });
+  const id = await db.transaction('rw', [db.caffeineEntries, db.drinks, db.foods, db.foodLogs], () => addCaffeineInTx(db, c, now));
   notifyChanged();
   return id;
+}
+
+/** addCaffeine's work, inside the caller's transaction (caffeineEntries, drinks, foods, foodLogs); the caller notifies. */
+export async function addCaffeineInTx(db: HealthDB, c: NewCaffeine, now: Date): Promise<number> {
+  const name = c.drinkName.trim().replace(/\s+/g, ' ');
+  const countsAsWater = c.countsAsWater && c.oz != null;
+  let drinkId: number | null = null;
+  let link: DrinkFoodLink | null = null;
+  let entryName = name;
+  if (name) {
+    const key = drinkKey(name);
+    const prev = await db.drinks.where('key').equals(key).first();
+    const lastUsedAt = prev?.lastUsedAt && new Date(prev.lastUsedAt) > new Date(c.time) ? prev.lastUsedAt : c.time;
+    const isLatest = lastUsedAt === c.time;
+    link = prev?.foodLink ?? null;
+    if (prev) entryName = prev.name;
+    const row: Drink = {
+      key,
+      name: prev ? prev.name : name, // a typed name in another case or spacing matches; renaming is in the drinks list
+      mg: isLatest || !prev ? c.mg : prev.mg,
+      oz: isLatest || !prev ? c.oz : prev.oz,
+      countsAsWater: isLatest || !prev ? countsAsWater : prev.countsAsWater,
+      lastUsedAt,
+      uses: (prev?.uses ?? 0) + 1,
+      foodLink: link,
+      source: 'manual',
+    };
+    drinkId = prev?.id != null ? (await db.drinks.put({ ...prev, ...row, id: prev.id }), prev.id) : ((await db.drinks.add(row)) as number);
+  }
+  const caffeineId = (await db.caffeineEntries.add({
+    time: c.time,
+    date: dayOf(c.time),
+    mg: c.mg,
+    drinkId,
+    drinkName: entryName,
+    oz: c.oz,
+    countsAsWater,
+    foodLogId: null,
+    source: 'manual',
+  })) as number;
+  const food = link ? await db.foods.get(link.foodId) : undefined;
+  const v = link && food ? linkedEntryValues(food, link, c.mg) : null;
+  if (food && v) {
+    const stamp = isoWithOffset(now);
+    const logId = (await db.foodLogs.add({
+      date: dayOf(c.time),
+      at: c.time,
+      meal: mealForTime(hhmmOf(c.time)),
+      foodId: food.id!,
+      foodName: food.name,
+      kind: food.kind,
+      ...v,
+      caffeineEntryId: caffeineId,
+      source: 'manual',
+      createdAt: stamp,
+      updatedAt: stamp,
+    })) as number;
+    await db.foods.update(food.id!, { lastUsedAt: c.time > food.lastUsedAt ? c.time : food.lastUsedAt, useCount: food.useCount + 1 });
+    await db.caffeineEntries.update(caffeineId, { foodLogId: logId });
+  }
+  return caffeineId;
 }
 
 export async function updateWater(db: HealthDB, id: number, oz: number, time: string) {
@@ -328,6 +331,14 @@ export async function setDrinkLink(db: HealthDB, id: number, link: DrinkFoodLink
     await db.drinks.update(id, { foodLink: link, ...(link && oz != null && d.oz == null ? { oz } : {}) });
     return d.foodLink ?? null;
   });
+  notifyChanged();
+  return old;
+}
+
+/** Sets or removes (null) a drink's barcode (D85). Returns the old one, for Undo. */
+export async function setDrinkBarcode(db: HealthDB, id: number, barcode: string | null): Promise<string | null> {
+  const old = (await db.drinks.get(id))?.barcode ?? null;
+  await db.drinks.update(id, { barcode });
   notifyChanged();
   return old;
 }

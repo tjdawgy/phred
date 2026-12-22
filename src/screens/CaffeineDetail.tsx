@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { db, type Drink, type Food } from '../db';
 import { amountText, foodLabel } from '../food/food';
+import { formatBarcode } from '../barcode/barcode';
 import { navigate } from '../router';
 import { linkProblem } from '../logging/drinkLink';
 import { activeAt, bedtimeOn, isLate, usualBedtimeMinutes, HALF_LIFE_HOURS } from '../logging/caffeine';
 import { clock12, dayOf } from '../logging/day';
 import { dayText, onDay } from '../logging/when';
-import { deleteCaffeine, deleteDrink, displayName, editDrink, parseAmount, restoreCaffeine, setDrinkLink, updateCaffeine } from '../logging/store';
+import { deleteCaffeine, deleteDrink, displayName, editDrink, parseAmount, restoreCaffeine, setDrinkBarcode, setDrinkLink, updateCaffeine } from '../logging/store';
 import { caffeineDay, cutoffLabel, fmt } from '../logging/summary';
 import { useLogs, type LogsData } from '../logging/useLogs';
 import { isoWithOffset } from '../util/time';
@@ -163,7 +164,7 @@ function DrinkRow({ drink }: { drink: Drink }) {
           <span className="drink-main">
             <span>{drink.name}</span>
             <span className="muted small-text">
-              {[`${fmt(drink.mg)} mg`, drink.oz != null && `${fmt(drink.oz)} fl oz`, drink.countsAsWater && 'counts as water', `logged ${drink.uses}×`]
+              {[drink.brand, `${fmt(drink.mg)} mg`, drink.oz != null && `${fmt(drink.oz)} fl oz`, drink.countsAsWater && 'counts as water', `logged ${drink.uses}×`]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
@@ -214,6 +215,22 @@ function DrinkRow({ drink }: { drink: Drink }) {
           )}
         </div>
       </div>
+      {drink.barcode && (
+        <p className="muted small-text">
+          Barcode {formatBarcode(drink.barcode)} ·{' '}
+          <button
+            className="text-link"
+            onClick={async () => {
+              const old = await setDrinkBarcode(db, drink.id!, null);
+              toast(`Removed the barcode from ${drink.name}`, async () => {
+                await setDrinkBarcode(db, drink.id!, old);
+              });
+            }}
+          >
+            Remove
+          </button>
+        </p>
+      )}
       {error && <p className="error small-text">{error}</p>}
       {confirmDelete ? (
         <div className="confirm">

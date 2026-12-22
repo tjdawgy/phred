@@ -28,8 +28,8 @@ import {
   FOOD_EVENT,
   type FoodInput,
 } from '../food/store';
-import { DISH_TYPE, fetchUsdaFood, GRAM_PORTIONS, ML_PER_FL_OZ, type FoodData, type UsdaHit } from '../food/usda';
-import type { FoodDraft } from '../food/barcodeLookup';
+import { DISH_TYPE, fetchUsdaFood, ML_PER_FL_OZ, type FoodData, type UsdaHit } from '../food/usda';
+import { servingPortions, type FoodDraft } from '../food/barcodeLookup';
 import { formatBarcode } from '../barcode/barcode';
 import { PhotoInput } from '../labels/PhotoInput';
 import { hhmmOf } from '../logging/day';
@@ -772,10 +772,7 @@ export function CustomFoodScreen({ id, forDrink }: { id: string; forDrink?: stri
       basis: 'perServing',
       servingGrams: grams,
       nutrients,
-      portions: [
-        { label, grams, servings: 1 },
-        ...(grams ? GRAM_PORTIONS(grams) : servingMl ? [{ label: 'fl oz', grams: null, servings: ML_PER_FL_OZ / servingMl }] : []),
-      ],
+      portions: servingPortions(label, grams, servingMl),
       barcode,
       source: food ? food.source : (origin?.source ?? 'manual'),
     };

@@ -3,10 +3,10 @@
 // no account). A USDA or Open Food Facts result becomes a draft for the review
 // screen (Create food, prefilled); nothing is saved until you save it there.
 // Pure mappers + injectable fetch; tested in foodscan.test.ts.
-import type { Food, HealthDB, Nutrients } from '../db';
+import type { Food, HealthDB, Nutrients, Portion } from '../db';
 import { canonicalBarcode, formatBarcode, type Barcode } from '../barcode/barcode';
 import { fmtNutrient, foodNutrient, unitOf } from './nutrients';
-import { fetchUsdaFood, UsdaError, USDA_BASE, fetchWithRetry, type FetchFn, type FoodData } from './usda';
+import { fetchUsdaFood, GRAM_PORTIONS, ML_PER_FL_OZ, UsdaError, USDA_BASE, fetchWithRetry, type FetchFn, type FoodData } from './usda';
 
 // ---- drafts (what the review screen shows)
 export type DraftSource = 'USDA' | 'Open Food Facts';
@@ -26,6 +26,33 @@ export interface FoodDraft {
   origin: { source: DraftSource; product: string; fdcId: number | null; usdaDataType: string | null } | null;
   /** Things left out on purpose ("Vitamin A in IU: not converted"). */
   notes: string[];
+  /** Open Food Facts lists it per 100 ml or sells it by volume, so a "gram" serving is really ml (D85: drinks only). */
+  liquid?: boolean;
+  /** The whole package in ml, when Open Food Facts gives it (a hint only). */
+  packageMl?: number | null;
+}
+
+/** A reviewed food's portions: its serving, then g and oz (grams known) or fl oz (ml known). */
+export const servingPortions = (label: string, grams: number | null, ml: number | null): Portion[] => [
+  { label, grams, servings: 1 },
+  ...(grams ? GRAM_PORTIONS(grams) : ml ? [{ label: 'fl oz', grams: null, servings: ML_PER_FL_OZ / ml }] : []),
+];
+
+/** A draft as a food to save, exactly as reviewed. */
+export function foodFromDraft(d: FoodDraft): FoodData {
+  return {
+    name: d.name.trim(),
+    brand: d.brand.trim() || null,
+    kind: d.origin?.source === 'USDA' ? 'usda' : 'custom',
+    fdcId: d.origin?.fdcId ?? null,
+    usdaDataType: d.origin?.usdaDataType ?? null,
+    basis: 'perServing',
+    servingGrams: d.servingGrams,
+    nutrients: d.nutrients,
+    portions: servingPortions(d.servingLabel.trim() || '1 serving', d.servingGrams, d.servingMl),
+    barcode: d.barcode,
+    source: d.origin?.source ?? 'manual',
+  };
 }
 
 export interface Candidate {
@@ -101,7 +128,7 @@ export async function usdaIdsForBarcode(b: Barcode, key: string, fetchFn: FetchF
 // ---- Open Food Facts
 export const OFF_BASE = 'https://world.openfoodfacts.org/api/v2/product';
 /** Only the fields we read (OFF asks apps to request what they need). */
-export const OFF_FIELDS = 'code,product_name,product_name_en,generic_name,brands,serving_size,serving_quantity,serving_quantity_unit,nutrition_data_per,nutriments';
+export const OFF_FIELDS = 'code,product_name,product_name_en,generic_name,brands,serving_size,serving_quantity,serving_quantity_unit,nutrition_data_per,product_quantity,product_quantity_unit,nutriments';
 /**
  * OFF's API rules: read-only calls need no account but must name the app.
  * Browsers can't set User-Agent, so the app sends X-User-Agent (OFF's CORS
@@ -223,9 +250,13 @@ export function mapOffProduct(json: unknown, barcode: string | null): FoodDraft 
     if (isMl) servingMl = 100;
     else servingGrams = 100;
   }
+  const byVolume = String(p.product_quantity_unit ?? '').toLowerCase() === 'ml';
+  const packageMl = byVolume ? numOf(p.product_quantity) : null;
   return {
     name,
     brand,
+    ...(isMl || byVolume || p.nutrition_data_per === '100ml' ? { liquid: true } : {}),
+    ...(packageMl ? { packageMl } : {}),
     servingLabel,
     servingGrams,
     servingMl,

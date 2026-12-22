@@ -237,6 +237,10 @@ export interface Drink {
   uses: number;
   /** Nutrition (D65, version 13): logging this drink also logs this food; null = not linked. */
   foodLink?: DrinkFoodLink | null;
+  /** The can's barcode in canonical form (D85; no index, no version bump); missing/null = none. */
+  barcode?: string | null;
+  /** From the "New drink" review (D85), when known. */
+  brand?: string | null;
   source: ManualSource;
 }
 

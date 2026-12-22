@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82) + Food v2b: saved meals and USDA Dishes (D72) + cardio logging, weekly time in zones and the weight calculator (D83, D84, D86)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82) + Food v2b: saved meals and USDA Dishes (D72) + cardio logging, weekly time in zones and the weight calculator (D83, D84, D86) + drink barcode scanning in Caffeine "+ Add" (D85)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -224,6 +224,11 @@ Screens:
   "Drinks you've used" (rename, change default mg, fl oz, "Counts toward water", Nutrition
   link (D65): "Nutrition: linked to [food]" + "1 can (473 ml) = 200 mg caffeine", Change / Unlink, delete).
   A caffeine log with a linked food entry shows a "+ food" tag.
+- **Drink barcode** (D85, from Caffeine "+ Add" → "Scan barcode", `DrinkBarcode.tsx`): scanner → "Looking up" → a saved drink → back
+  to the Add sheet filled in (several: "Which drink?") → else the **New drink** sheet: where it's from, notes, name, brand, the
+  serving, fl oz, mg caffeine (blank and required when unknown: "Check the can"), "Counts toward water" (off), Scan label / Paste
+  from label (not for a library food), "Nutrition in this drink" (closed), When, "Save and log" (Undo). Several products: "Which
+  product?"; error or offline: Try again / Enter it by hand / Scan again.
 - **Link drink** (`#/food/drink/<id>/link`, D65): a "Create food" button at the top (→
   `#/food/custom/new/drink/<id>`; after Save it comes back with the new food picked), then Add food's
   search (library, USDA) → "mg caffeine in this serving" + the amount form without meal/time → Link (Undo).
@@ -346,6 +351,9 @@ Screens:
   `scaleLog`, `mealAfterMove`, `portionFlOz`. The Dexie side is in `logging/store.ts` (addCaffeine,
   updateCaffeine, deleteCaffeine/restoreCaffeine, setDrinkLink) and `food/store.ts` (updateLog,
   deleteLog/restoreLog, ensureFood). Tested in `drinklink.test.ts`.
+- `src/logging/scanDrink.ts` (D85) – `lookupDrinkBarcode`, `drinkDraft`, `drinkServing` / `servingScale` / `scaledMg` / `drinkPortion`
+  (pure), `saveScannedDrink` / `undoScannedDrink` (one transaction each). `src/screens/DrinkBarcode.tsx` – the flow and the New
+  drink review. Tested in `drinkscan.test.ts`.
 - `src/ui/Ring.tsx`, `Sparkline.tsx` (+ `sparkline.ts` geometry), `icons.tsx` – hand-drawn SVG.
   `src/ui/Chart.tsx` – uPlot wrapper for full charts (memoize its labels/series).
 - `src/training/training.ts` – pure: workout date/order, sport filters, training load (per workout, and
@@ -1113,6 +1121,13 @@ The decisions are D38, D39 and D40 (see Decisions). Details:
   (`linkProblem`), and the toast says "No food entry: check its Nutrition link"; caffeine is still logged.
   Unlinked drinks work exactly as before. "Counts toward water" is per drink in the drinks list
   (needs fl oz, off by default) and prefills the Add sheet's toggle.
+- Drink barcodes (D85): a drink matches by its own `barcode`, or by being linked to a food that has it. Caffeine comes only from the
+  data (USDA nutrient 1057; Open Food Facts grams → mg, per serving, else per 100 × serving); missing or 0 → blank. On Open Food
+  Facts a liquid (`liquid`: listed per 100 ml, or package sold in ml) with a "355 g" serving is 355 ml. Changing the fl oz scales
+  caffeine (until typed by hand) and the linked amount; data only per 100 ml / 100 g needs the fl oz (or servings) typed first.
+  A new food is saved with the checked mg as its own `caffeine`; the drink's food entry still leaves caffeine out. No nutrition → no
+  food, only the drink with its barcode. A typed name you already have gets the barcode (its nutrition link stays); if it has
+  another barcode, it's refused. The drink's edit form shows "Barcode … · Remove".
 - A drink that counts as water adds its oz to that day's water total and shows
   in the water list as "from Brewed coffee" (edited on the Caffeine screen).
 - Caffeine at bedtime (rough estimate, labelled so): bedtime = median sleep
@@ -1579,6 +1594,8 @@ Version 19 adds (no data to move) (D72):
 - `savedMeals`: ++id: name, items[{id, kind 'food' | 'estimate', foodId|null, lostFoodId?, name, amount, portion, nutrients (in one
   portion; estimates only)|null}], useCount, lastUsedAt, source 'manual', createdAt, updatedAt.
 
+- `drinks.barcode` (canonical code | null) and `drinks.brand` (D85; no index, no version bump; missing = none; in every backup).
+
 Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - `supplementItems` gets an index on barcode (`'++id, name, barcode'`); `barcode` = the canonical code
   (src/barcode/barcode.ts) | null. In every backup; an older backup restores with null.
@@ -1667,7 +1684,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D82 Phred is the only source of truth for lifting sets, reps and weights. COROS strength data (auto-counted reps, its set list, body-area names) is inaccurate and display only: it never feeds lb lifted, exercise history, "Last:", prefilled weights, add-weight hints, tests or goals. For strength workouts COROS supplies only time, heart rate, calories, HR zones and FIT charts. In a linked workout Phred's exercises and sets come first, COROS's time/HR/calories/zones/HR chart below, and COROS's own set list only in a closed, muted "COROS set detail (auto-counted, not accurate)". Unlinked COROS strength workouts still show their data, with the note "Reps auto-counted by the watch; log sets in Phred for accurate numbers". (workouts.csv keeps COROS's own sets/reps columns; sessions.csv and sets.csv are the real lifting data.)
 - D83 Cardio logging: a cardio item in the lifting log has the checkbox, minutes (prefilled with the plan's, editable) and a machine picker (Bike, Elliptical, Rower, Incline walk, Stair stepper, Treadmill, Other = type a name, remembered and offered next time). Default machine: the plan item's name if it matches, else the machine used last time for that item. Stored with the session; shown in session history, sessions.csv and sets.csv. Zone 2 still comes only from COROS and manual estimates, never from these minutes.
 - D84 Weekly time in zones: a Training card with a bar chart (uPlot) of minutes in Zones 1–5 for one Mon–Sun week, ‹ › through past weeks (back to the first week with data), same max-HR zones and FIT data as the Zone 2 card. Every workout with FIT heart rate counts, strength included; hand-entered Zone 2 is a lighter segment "entered by hand" on the Zone 2 bar. Under it "Zone 2 goal (cardio only): N of 120 min": N is the Zone 2 card's number (cardio + hand-entered), 120 is the program's editable Zone 2 goal (D80).
-- D85 Reserved for a later caffeine change.
+- D85 Drink barcodes: "Scan barcode" on Caffeine "+ Add" (D66's scanner). Lookup order: my drinks (offline too) → my foods → USDA Branded → Open Food Facts; the first source with a match wins, even if it has no caffeine. A saved drink goes straight to the Add sheet with its usual values. Otherwise a "New drink" review (name, brand, serving, fl oz, caffeine, date/time); caffeine is prefilled only from the data, else empty and required, never guessed. Saving stores the barcode on the drink and its food, links them (D65), leaves "Counts toward water" off unless switched on, and logs it. Not found → the same review with empty fields, and Scan label makes the linked food. Caffeine is never counted twice (D65).
 - D86 Weight calculator: a button beside each weight box in the lifting log opens a keypad (digits, ., +, −, ×, ÷, delete, clear) with the expression, the result and "Use 155 lb". Barbell exercises also show plates per side for the chosen bar (45, 35, 25 EZ bar or custom, remembered per exercise) from my plates (default 45, 35, 25, 10, 5, 2.5 lb, editable in Settings), and the nearest loadable weights below and above when it can't be loaded exactly. The weight label is "lb each" on dumbbells and one-arm dumbbell exercises.
 - D75 Night check-in "Grateful for…": an optional multi-line text box after the 1–5 scales and before the note (tags sit between them, as before), skippable and editable like the rest. Shown as a one-line preview on night check-ins in the Check-ins list and in full when opened. In backups and checkins.csv (`grateful` column); no schema bump (older backups restore without it). No reminders or prompts.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
