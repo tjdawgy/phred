@@ -14,6 +14,7 @@ export const colors = {
   muted: '#8B97A4', // small labels
   faint: '#5D6874',
   accent: '#5FD8C0', // mint/teal
+  accentLight: '#BFF0E5', // a lighter part of an accent bar (hand-entered Zone 2)
   onAccent: '#06231E', // text on accent buttons
   good: '#7CC492', // green
   moderate: '#E2B562', // amber

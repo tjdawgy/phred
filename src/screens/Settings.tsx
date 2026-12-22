@@ -12,6 +12,7 @@ import { hasSleep, isLowHrv, isNotWorn } from '../util/display';
 import { daysAgo, isoDate } from '../util/time';
 import { BackBar } from './BackBar';
 import { BackupSection } from './BackupSection';
+import { PlatesSection } from './WeightCalc';
 import { TagsSection } from './TagsSection';
 import { UsdaKeySection } from './UsdaKeySection';
 
@@ -87,6 +88,8 @@ export function Settings({ s }: { s: SyncController }) {
       <TagsSection />
 
       <HrZonesSection />
+
+      <PlatesSection />
 
       <UsdaKeySection />
 

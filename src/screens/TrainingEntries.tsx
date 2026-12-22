@@ -14,6 +14,7 @@ import { useToast } from '../ui/Toast';
 import { formatDuration, kmToMiles } from '../util/units';
 import { corosSetsView, linkCandidates, linkedIds } from '../workouts/links';
 import { dismissSuggestion, linkWorkout, undismiss, unlinkWorkout } from '../workouts/linkStore';
+import { cardioText } from '../workouts/cardio';
 import { lbText } from '../workouts/program';
 import { CorosSetDetail } from './CorosSets';
 import { WorkoutZones } from './HrZones';
@@ -81,6 +82,7 @@ export function entryFacts(e: TrainingEntry): string {
     e.durationSec != null && formatDuration(e.durationSec),
     `${e.setsDone} set${e.setsDone === 1 ? '' : 's'}`,
     `${lbText(e.lb)} lb`,
+    cardioText(e.session),
     hr != null && `${hr} bpm avg`,
     kcal != null && `${kcal} kcal (estimate)`,
   ]

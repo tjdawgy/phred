@@ -2596,23 +2596,39 @@ button.result > .clamp-2 {
 }
 .set-main {
   display: grid;
-  grid-template-columns: 1.5em minmax(0, 1fr) minmax(0, 1fr) 44px;
-  align-items: center;
+  grid-template-columns: 1.5em minmax(0, 1fr) 44px minmax(0, 1fr) 44px;
+  align-items: end; /* the unit sits above each box */
   gap: var(--space-2);
 }
 .set-n {
+  line-height: 44px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .set-field {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
+  margin: 0;
+  display: block;
   min-width: 0;
 }
+.set-unit {
+  display: block;
+  padding-right: var(--space-2);
+  font-size: var(--fs-xs);
+  text-align: right;
+  white-space: nowrap;
+}
+.set-band {
+  grid-column: span 2;
+  line-height: 44px;
+}
+.set-calc {
+  color: var(--c-accent);
+}
 input.text.set-input {
+  display: block;
   margin: 0;
   min-width: 0;
+  padding: var(--space-2);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -2658,6 +2674,105 @@ input.text.set-input {
   background: var(--c-accent);
   border-color: var(--c-accent);
   color: var(--c-on-accent);
+}
+
+/* Cardio in the lifting log (D83) */
+.cardio-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-3);
+}
+
+/* Weight calculator (D86) */
+.calc-display {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-small);
+  background: var(--c-bg);
+  font-variant-numeric: tabular-nums;
+}
+.calc-expr {
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
+.calc-result {
+  margin-left: auto;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+.calc-keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+.calc-key {
+  min-height: 48px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-control);
+  background: var(--c-bg);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-lg);
+  cursor: pointer;
+  touch-action: manipulation; /* fast taps never zoom */
+}
+.calc-key:active {
+  background: var(--c-card-pressed);
+}
+.calc-key.op {
+  color: var(--c-accent);
+  font-weight: 650;
+}
+.calc-key.edit {
+  color: var(--c-muted);
+}
+.calc-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--space-2);
+}
+.calc-actions .button {
+  margin: 0;
+}
+.plates {
+  margin-top: var(--space-4);
+}
+.plates .chips {
+  margin-bottom: var(--space-2);
+}
+input.text.bar-input {
+  width: 88px;
+  margin: 0;
+}
+.plate-line {
+  margin: var(--space-2) 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.plate-note {
+  color: var(--c-moderate);
+}
+.plate-near {
+  min-height: 44px;
+  border-top: 1px solid var(--c-border);
+}
+.accent-text {
+  color: var(--c-accent);
+}
+
+/* Time in zones (D84) */
+.zone-mins {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  text-align: center;
 }
 
 /* Program tests and goals (D80) */

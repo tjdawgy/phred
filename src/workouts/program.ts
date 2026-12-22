@@ -490,6 +490,10 @@ export interface SessionItem {
   done: boolean;
   /** Your note for this exercise in this session. */
   note: string;
+  /** Cardio (D83): minutes done (starts as the plan's; null = left blank). Missing = a session from before D83. */
+  actualMin?: number | null;
+  /** Cardio (D83): the machine used; null = not picked. */
+  machine?: string | null;
 }
 
 /** The name sets are logged under (the swap's own name when swapped). */
@@ -647,6 +651,10 @@ export function setVolume(s: SetLike): number {
   if (s.load === 'band' || s.unit === 'sec' || s.weightLb == null || s.reps == null) return 0;
   return s.weightLb * s.reps * (s.load === 'dumbbells' ? 2 : 1) * (s.perSide ? 2 : 1);
 }
+
+/** Whether the weight box means one dumbbell of a pair, or the one dumbbell of a one-arm exercise ("lb each", D86). */
+export const weightIsEach = (s: { load: Load | null; perSide: boolean; exercise: string }) =>
+  s.load === 'dumbbells' || (s.load === 'dumbbell' && (s.perSide || /\b(one|single|1)[ -]arm(ed)?\b/i.test(s.exercise)));
 
 /** Best set: the heaviest weight (more reps break ties); with no weights, the most reps. */
 export function bestSet<T extends SetLike>(sets: T[]): T | null {

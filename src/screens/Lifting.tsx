@@ -7,7 +7,7 @@ import { dayText, whenIso, whenProblem, type When } from '../logging/when';
 import { goBack, navigate } from '../router';
 import { isoDate } from '../util/time';
 import { useToast } from '../ui/Toast';
-import { ChevronRight } from '../ui/icons';
+import { CalculatorIcon, ChevronRight } from '../ui/icons';
 import {
   bestSet,
   dayPlan,
@@ -28,11 +28,13 @@ import {
   targetText,
   weekdayOf,
   weightHint,
+  weightIsEach,
   WEEKDAY_SHORT,
   type Load,
   type RepUnit,
   type SessionItem,
 } from '../workouts/program';
+import { cardioMinutes, cardioText, customMachines, MACHINES, tidyMachine } from '../workouts/cardio';
 import {
   addExtra,
   addSet,
@@ -47,6 +49,7 @@ import {
   removeExtra,
   removeSet,
   restoreSession,
+  setCardio,
   setItemDone,
   setItemNote,
   setSkipped,
@@ -61,6 +64,7 @@ import {
 import { testsForDay } from '../workouts/tests';
 import { BackBar } from './BackBar';
 import { DayTests, sessionResultAt } from './ProgramTests';
+import { WeightCalcSheet } from './WeightCalc';
 import { WhenField } from './WhenField';
 import { CorosLinksCard, CorosSuggestions } from './TrainingEntries';
 
@@ -447,10 +451,11 @@ function ItemBlock({
             }}
           />
           <span className="row-text">
-            <strong>{item.name}</strong> <span className="muted">· {item.minutes} min</span>
+            <strong>{item.name}</strong> {item.minutes != null && <span className="muted">· {item.minutes} min</span>}
             {item.optional && <span className="tag">optional</span>}
           </span>
         </label>
+        {item.kind === 'cardio' && <CardioFields sid={sid} item={item} />}
         {item.notes && <p className="small-text muted lift-cue">{item.notes}</p>}
       </div>
     );
@@ -566,6 +571,64 @@ function ItemBlock({
   );
 }
 
+/** Minutes done and the machine (D83). Every change is saved. Zone 2 never comes from these minutes. */
+function CardioFields({ sid, item }: { sid: number; item: SessionItem }) {
+  const [minutes, setMinutes] = useState(() => String(cardioMinutes(item) ?? ''));
+  const [machine, setMachine] = useState(item.machine ?? '');
+  const [typing, setTyping] = useState(false);
+  const [custom, setCustom] = useState<string[]>([]);
+  useEffect(() => {
+    db.workoutSessions.toArray().then((all) => setCustom(customMachines(all)));
+  }, []);
+  const save = (name: string) => {
+    setMachine(name);
+    setCardio(db, sid, item.id, { machine: tidyMachine(name) || null });
+  };
+  const options = [...MACHINES, ...custom];
+  if (!typing && machine && !options.includes(machine)) options.push(machine);
+  return (
+    <>
+      <div className="cardio-fields">
+        <label className="field">
+          <span className="label">Minutes</span>
+          <input
+            className="text"
+            inputMode="decimal"
+            value={minutes}
+            placeholder={item.minutes == null ? 'min' : String(item.minutes)}
+            onChange={(e) => {
+              setMinutes(e.target.value);
+              setCardio(db, sid, item.id, { actualMin: numOrNull(e.target.value) });
+            }}
+          />
+        </label>
+        <label className="field">
+          <span className="label">Machine</span>
+          <select
+            className="text"
+            aria-label="Machine"
+            value={typing ? 'other:' : machine}
+            onChange={(e) => {
+              const other = e.target.value === 'other:';
+              setTyping(other);
+              save(other ? '' : e.target.value);
+            }}
+          >
+            <option value="">Pick one</option>
+            {options.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+            <option value="other:">Other…</option>
+          </select>
+        </label>
+      </div>
+      {typing && <input className="text" value={machine} placeholder="Machine name" aria-label="Machine name" autoFocus onChange={(e) => save(e.target.value)} />}
+    </>
+  );
+}
+
 const unitLabel = (u: RepUnit) => (u === 'sec' ? 'sec' : u);
 const numOrNull = (s: string) => {
   const t = s.trim().replace(',', '.');
@@ -580,30 +643,47 @@ function SetRow({ set, n, item }: { set: WorkoutSet; n: number; item: SessionIte
   const [reps, setReps] = useState(set.reps == null ? '' : String(set.reps));
   const [left, setLeft] = useState<number | null>(set.repsLeft);
   const [done, setDone] = useState(set.done);
+  const [calc, setCalc] = useState(false);
   const hasWeight = set.load !== 'band';
+  const wUnit = set.load === 'bodyweight' ? '+lb' : weightIsEach(set) ? 'lb each' : 'lb';
+  const saveWeight = (text: string) => {
+    setWeight(text);
+    updateSet(db, set.id!, { weightLb: numOrNull(text) ?? (set.load === 'bodyweight' ? 0 : null) });
+  };
   return (
     <div className={`set-row${done ? ' done' : ''}`}>
       <div className="set-main">
         <span className="set-n muted">{n}</span>
         {hasWeight ? (
           <label className="set-field">
+            <span className="muted set-unit">{wUnit}</span>
             <input
               className="text set-input"
               inputMode="decimal"
               value={weight}
               placeholder={set.load === 'bodyweight' ? '0' : 'lb'}
-              aria-label={`Set ${n} ${set.load === 'bodyweight' ? 'added weight' : 'weight'} lb`}
-              onChange={(e) => {
-                setWeight(e.target.value);
-                updateSet(db, set.id!, { weightLb: numOrNull(e.target.value) ?? (set.load === 'bodyweight' ? 0 : null) });
-              }}
+              aria-label={`Set ${n} ${set.load === 'bodyweight' ? 'added weight' : 'weight'} ${wUnit === 'lb each' ? 'lb each' : 'lb'}`}
+              onChange={(e) => saveWeight(e.target.value)}
             />
-            <span className="muted small-text">{set.load === 'bodyweight' ? '+lb' : 'lb'}</span>
           </label>
         ) : (
-          <span className="muted small-text set-field">band</span>
+          <span className="muted small-text set-band">band</span>
+        )}
+        {hasWeight && (
+          <button
+            type="button"
+            className="icon-button set-calc"
+            aria-label={`Set ${n} weight calculator`}
+            onClick={() => {
+              (document.activeElement as HTMLElement | null)?.blur(); // puts the iPhone keyboard away
+              setCalc(true);
+            }}
+          >
+            <CalculatorIcon />
+          </button>
         )}
         <label className="set-field">
+          <span className="muted set-unit">{unitLabel(set.unit)}</span>
           <input
             className="text set-input"
             inputMode="numeric"
@@ -616,7 +696,6 @@ function SetRow({ set, n, item }: { set: WorkoutSet; n: number; item: SessionIte
               updateSet(db, set.id!, { reps: v == null ? null : Math.round(v) });
             }}
           />
-          <span className="muted small-text">{unitLabel(set.unit)}</span>
         </label>
         <button
           className={`set-check${done ? ' on' : ''}`}
@@ -630,6 +709,19 @@ function SetRow({ set, n, item }: { set: WorkoutSet; n: number; item: SessionIte
           ✓
         </button>
       </div>
+      {calc && (
+        <WeightCalcSheet
+          exercise={set.exercise}
+          initial={weight}
+          unit={wUnit}
+          barbell={set.load === 'barbell'}
+          onUse={(lb) => {
+            saveWeight(String(lb));
+            setCalc(false);
+          }}
+          onClose={() => setCalc(false)}
+        />
+      )}
       {set.unit === 'reps' && (
         <div className="rir-chips" role="group" aria-label={`Set ${n} reps left`}>
           <span className="muted small-text">left</span>
@@ -812,6 +904,7 @@ export function SessionsScreen() {
       {data?.sessions.map((s) => {
         const ss = bySession.get(s.id!) ?? [];
         const done = ss.filter((x) => x.done).length;
+        const cardio = cardioText(s);
         return (
           <section className="card small" key={s.id}>
             <button className="list-row" onClick={() => navigate({ name: 'session', id: String(s.id) })}>
@@ -821,6 +914,7 @@ export function SessionsScreen() {
                   {shortDay(s.date, today)} · {clock12(s.startedAt)}
                   {s.status === 'active' ? ' · in progress' : s.endedAt ? ` · ${minutesBetween(s.startedAt, s.endedAt)} min` : ''} · {done} set{done === 1 ? '' : 's'}
                 </span>
+                {cardio && <span className="muted block small-text">{cardio}</span>}
               </span>
               <span className="row-nums">{lbText(sessionVolume(ss))} lb</span>
               <span className="chevron">

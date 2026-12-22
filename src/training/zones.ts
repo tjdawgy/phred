@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import type { HealthDB, Workout } from '../db';
 import { getSetting, setSetting, deleteSetting } from '../coros/tokens';
+import { addDays } from '../weight/weight';
 import { weekOf, workoutDate } from './training';
 
 /** Lower bound of zones 1–5 as a share of max HR (formula constant). */
@@ -122,6 +123,40 @@ export function zone2Between(workouts: Workout[], from: string, to: string, maxH
     sec = (sec ?? 0) + timeInZones(hist, maxHr).zones[1];
   }
   return { minutes: sec == null ? null : Math.round(sec / 60), workouts: count, withHr, manualMin };
+}
+
+export interface WeekZones {
+  from: string; // Monday
+  to: string; // Sunday
+  /** Whole minutes in zones 1–5 from FIT heart rate, strength included. */
+  fit: number[];
+  /** Zone 2 minutes entered by hand (D74), not in `fit`. */
+  manualMin: number;
+  /** COROS workouts that week (strength included), and how many had FIT heart rate. */
+  workouts: number;
+  withHr: number;
+  /** Zone 2 toward the goal: cardio only plus hand-entered, exactly the Zone 2 card's number (null = none). */
+  goalMin: number | null;
+}
+
+/** Minutes per zone for the Monday–Sunday week holding `date` (D84). Every workout with FIT heart rate counts. */
+export function weekZones(workouts: Workout[], date: string, maxHr: number, manual: ManualZone2[] = []): WeekZones {
+  const from = weekOf(date);
+  const to = addDays(from, 6);
+  const sec = ZONE_PCTS.map(() => 0);
+  let count = 0;
+  let withHr = 0;
+  for (const w of workouts) {
+    const d = workoutDate(w);
+    if (d < from || d > to) continue;
+    count++;
+    const hist = w.fit?.hrSeconds;
+    if (!hist) continue;
+    withHr++;
+    timeInZones(hist, maxHr).zones.forEach((s, i) => (sec[i] += s));
+  }
+  const goal = zone2Between(workouts, from, to, maxHr, manual);
+  return { from, to, fit: sec.map((s) => Math.round(s / 60)), manualMin: goal.manualMin, workouts: count, withHr, goalMin: goal.minutes };
 }
 
 /** A typed max HR → bpm, or an error in words. */

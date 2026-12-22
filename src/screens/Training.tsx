@@ -14,7 +14,7 @@ import { AUTO_REPS_NOTE } from '../workouts/links';
 import { axisDate } from '../ui/axis';
 import { isoDate } from '../util/time';
 import { useTodayData } from '../today/useTodayData';
-import { Zone2Card } from './HrZones';
+import { WeekZonesCard, Zone2Card } from './HrZones';
 import { TodaysWorkoutCard } from './Lifting';
 import { GoalsCard, ThisWeeksTests } from './ProgramTests';
 import { EntryRow, LinkBanner } from './TrainingEntries';
@@ -39,6 +39,7 @@ export function Training({ s }: { s: SyncController }) {
       <LoadCard version={s.version} />
       {t && <WeeklySummary entries={t.entries} />}
       {t && <Zone2Card workouts={t.workouts} manual={manualZ2} />}
+      {t && <WeekZonesCard workouts={t.workouts} manual={manualZ2} />}
       {t && <WorkoutList entries={t.entries} />}
     </main>
   );

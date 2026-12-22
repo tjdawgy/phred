@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82) + Food v2b: saved meals and USDA Dishes (D72)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82) + Food v2b: saved meals and USDA Dishes (D72) + cardio logging, weekly time in zones and the weight calculator (D83, D84, D86)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -140,7 +140,8 @@ Screens:
   (COROS estimate, trend only)" from the latest recovery snapshot; hidden until either exists), Weekly (this week's count and minutes; uPlot bars of minutes
   for the last 8 Monday-start weeks, plus a training-load line when COROS gave one), Zone 2 (D62: this
   week's Zone 2 minutes incl. manual estimates ("includes N min entered by hand"), 8-week bars, "From N of M workouts this
-  week"), then "Workouts (n)": every entry newest first (D74, D81: unlinked COROS workouts → workout detail; manual workouts
+  week"), Time in zones (D84: ‹ Dec 14 – Dec 20 ›, bars of minutes in Z1–Z5, the minutes per zone under them, "Zone 2 goal
+  (cardio only): N of 120 min"), then "Workouts (n)": every entry newest first (D74, D81: unlinked COROS workouts → workout detail; manual workouts
   with a "Manual" tag → their form; finished Phred sessions "Leg Day 1 · Mon, 12/21" tagged "Phred" or "Phred + COROS ×2",
   "1:25:00 · 12 sets · 2,160 lb · 112 bpm avg · 600 kcal (estimate)" and the linked workouts' "Indoor Bike 1:10–1:40 AM" →
   the log; one muted line above the list says COROS strength reps are auto-counted while it shows an unlinked one, D82), sport filter chips (All + one per sport with its count; sessions count as Strength).
@@ -152,9 +153,10 @@ Screens:
   (kept current), then the week's notes, then (D81) a mint card per link suggestion "Link to COROS Strength 12:05–1:10 PM?"
   (its time, HR and calories, no watch reps; Link / Not this one, Undo toasts), then every item in order, pairs in one card ("Pair A · alternate sets"). An exercise:
   its name (→ history), "3 × 6–8 · 2 reps left" (easy: "· about 10% lighter"), its cue, grey "Last: 185 × 8, 8, 7 · Jan 5",
-  the "Try +10 lb → 195" chip, set rows (weight lb ("+lb" for bodyweight, none for bands), reps/steps/sec with the target
+  the "Try +10 lb → 195" chip, set rows (weight with its unit above the box: lb, "lb each" (D86), "+lb" for bodyweight, none for bands;
+  a calculator button beside it → the weight calculator sheet, D86), reps/steps/sec with the target
   as placeholder, ✓; reps-left chips 0 1 2 3 4+ on rep sets), then + Set / − Set / "Swap: <swap>" ("Back to …") / Skip /
-  Note. Cardio and stretch: a checkbox with minutes and notes. "+ Add an exercise" (name with suggestions, load, count,
+  Note. Cardio (D83): a checkbox, Minutes, a Machine picker and notes; stretch: a checkbox with minutes and notes. "+ Add an exercise" (name with suggestions, load, count,
   per side; 3 sets), then, below Phred's sets (D82), a card per linked COROS workout ("COROS · Strength", time · duration,
   avg / max HR, calories (estimate), time in zones, the FIT heart-rate chart, the closed, muted "COROS set detail
   (auto-counted, not accurate)" for strength, "Heart rate & charts" → workout detail, Unlink with Undo) and on a finished
@@ -186,8 +188,8 @@ Screens:
   Retire program (confirm, Undo), Retired programs (Make active). **Import program** (`#/training/program/import`):
   paste → preview (rows, weeks, days, exercises, phases; problems row by row with every reason; Import disabled until
   none) → Replace "<name>" plan / New program, name, start date → import.
-- **Lifting sessions** (`#/training/sessions`): every session newest first (day, date, time, minutes, sets, lb) → its
-  log. **Exercise** (`#/training/exercise/<name>`): best set, then each session's sets ("185 × 8, 190 × 7"), best, lb.
+- **Lifting sessions** (`#/training/sessions`): every session newest first (day, date, time, minutes, sets, lb, ticked cardio
+  "Bike 30 min · Rower 10 min") → its log. **Exercise** (`#/training/exercise/<name>`): best set, then each session's sets ("185 × 8, 190 × 7"), best, lb.
 - **Health** (tab): Sleep (with sparkline), Heart, Weight card (→ Weight screen),
   one-line summaries of today's done check-ins, the "Check-ins" row (→ list), and the Labs
   row ("Last panel Nov 25, 2026 · 5 outside range · next ~May 25"; "~" = the default date) → Labs.
@@ -232,7 +234,7 @@ Screens:
   list (tap → edit) with "+ Add goal" (nutrient search, Per meal / Per day, At most / At least /
   Between, values, Starts) and "Delete goal" (from a date, in-page confirm, Undo).
 - **Settings** (`#/settings`): link to Goals, "Check-in tags" (rename / hide), "Heart-rate zones"
-  (D62: max HR field, Save / Remove, the 5 zones in bpm), "USDA API key"
+  (D62: max HR field, Save / Remove, the 5 zones in bpm), "Weight plates" (D86: the plate sizes; tap to remove, add one, back to the default), "USDA API key"
   (paste, show/hide, Test, Remove, sign-up link), COROS connection status, last sync, "Sync now",
   Connect/Disconnect, warnings, "COROS tools (n)" (the server's tool list), "Latest raw COROS replies", "Backup & restore" (Back up now, Export CSV,
   Restore from backup, "Last backup: …"), plus the 14-day diagnostics table
@@ -452,6 +454,11 @@ Screens:
   `src/screens/Lifting.tsx` (Training card, day preview, log, sessions, exercise history), `ProgramScreens.tsx` (Program
   with the week switcher, Import).
   Tested in `workouts.test.ts`.
+- `src/workouts/cardio.ts` (D83) – pure: `MACHINES`, `machineInName`, `defaultMachine`, `lastMachine`, `customMachines`, `tidyMachine`,
+  `cardioMinutes`, `doneCardio`, `cardioText`. Saved by `setCardio` in `store.ts`; fields in `Lifting.tsx` (`CardioFields`).
+- `src/workouts/calc.ts` (D86) – pure: `evaluate`, `pressKey`, `plateBreakdown`, `platesText`, `parseLb`, `DEFAULT_PLATES`, `BARS`,
+  `defaultBar`. `src/workouts/plateStore.ts` – the plates and bar settings. `src/screens/WeightCalc.tsx` – the sheet and Settings'
+  Weight plates. `weekZones` (D84) is in `src/training/zones.ts`, its card in `HrZones.tsx`. Tested in `cardiocalc.test.ts`.
 - `src/workouts/manual.ts` (D74) – pure: `MANUAL_TYPES`, `GYM_DAY_TYPES`, `defaultGymDay`, `tidyType`, `customTypes`,
   `checkManual`. `src/workouts/manualStore.ts` – Dexie: add / update (returns the old row) / delete / restore.
   `src/screens/ManualWorkout.tsx` – the form.
@@ -510,7 +517,8 @@ color; `scripts/make-icons.py` reads `bg` for the icon.
 
 - Always dark, calm (no light mode). Background `#0B0F14`, cards `#151B23`
   with a subtle 1px border `#232C37`, rounded corners (cards 18px, controls 14px).
-- One accent: mint/teal `#5FD8C0` (buttons, links, sparklines, progress bars).
+- One accent: mint/teal `#5FD8C0` (buttons, links, sparklines, progress bars); its light tint `#BFF0E5` (`accentLight`) only for the
+  hand-entered part of a bar (D84).
 - Status colors, muted: good = green `#7CC492`, moderate = amber `#E2B562`,
   low = coral `#E8866E` (also errors). No harsh red.
 - Apple system font (-apple-system). Big numbers use tabular figures. Labels
@@ -966,6 +974,15 @@ The decisions are D73, D76, D77 and D78 (see Decisions). Details:
   applied to not-done sets on tap. Not on easy days or swapped items.
 - Lb lifted per set = weight × reps, × 2 for dumbbells, × 2 per side; bodyweight = the added weight; bands and sec sets
   0. "This week" = Monday–Sunday. Best set = heaviest weight, more reps break ties.
+- Cardio (D83): `items[].actualMin` (starts as the plan's minutes; null = left blank) and `machine` (null = not picked), saved on every
+  change. Default machine at Start: the one machine the item's name says ("Easy bike" → Bike; "Bike or rower" = none), else the machine
+  the last time that item was ticked, else none. Custom names = every non-built-in name in any session, newest first. A session from
+  before D83 has neither key: its plan minutes are shown. Only ticked cardio is in history and CSV. Never counted as Zone 2 or lb.
+- Weight calculator (D86): × and ÷ before + and −, rounded to 0.01; an unfinished sum, ÷ 0 or a result under 0 shows a message and "Use"
+  is off. It opens with the box's weight: a digit replaces it, an operator adds to it. "Use" fills that one box (saved like typing).
+  Plates (load barbell only): any number of each size; heaviest first, else the fewest plates that fit; not loadable → nearest below and
+  above, each tappable; up to 2,000 lb (`MAX_PLATE_LB`). Bar default 45 (25 when the name says EZ), remembered per logged exercise name.
+  "lb each" (`weightIsEach`) = load dumbbells, or load dumbbell that is per side or named one-arm / single-arm. Lb lifted is unchanged (D77).
 - Out of scope now: month/year totals (Insights), a rest timer. (Manual workouts and COROS linking came with v1b, D74 and
   D81; tests with v1c, D80.)
 
@@ -1246,9 +1263,10 @@ owner asks, and update this list and its tests.
 - Lab markers, panels, results and lab settings are in every backup. An older backup (before
   version 11) restores with none (default prep list). CSV: labs.csv (the import format, above).
 - Programs, lifting sessions and sets are in every backup. An older backup (before version 16) restores with none.
-  CSVs: sessions.csv (date, start, end, minutes, program, week, phase, day, status, sets_done, lb_lifted, skipped, notes)
+  CSVs: sessions.csv (date, start, end, minutes, program, week, phase, day, status, sets_done, lb_lifted, skipped, notes, coros_ids, cardio (D83: "Bike 30 min; Rower 10 min"))
   and sets.csv (one row per ✓ set: date, session_start, day, exercise, planned_exercise (when swapped), set, weight_lb,
-  reps, unit, reps_left, load, per_side, lb_lifted, logged_at). A lifting session counts as hand-logged data for the
+  reps, unit, reps_left, load, per_side, lb_lifted, logged_at, minutes, machine; after a session's sets, a row per ticked
+  cardio item with unit "min", its minutes and machine (D83)). A lifting session counts as hand-logged data for the
   backup reminder.
 - Program test results are in every backup (`testResults`); an older backup (before version 17) restores with none. CSV:
   tests.csv (date, time, program, test, test_key, role, measure, result as shown ("225 lb", "7:36", "-1.5 in", "No"), value
@@ -1541,6 +1559,7 @@ Version 16 adds (no data to move) (D73, D76–D78):
 - `workoutSessions`: ++id, date, status: status ('active' | 'done'), startedAt, endedAt|null (ISO with offset),
   programId, programName, week, phase, dayName, weekday, weekNotes[], items[] (SessionItem), source 'manual', createdAt,
   updatedAt.
+  Cardio items may have `actualMin` and `machine` (D83; no index, no version bump; missing = before D83).
 - `workoutSets`: ++id, sessionId, exerciseKey, date: itemId, exercise, idx, weightLb|null, reps|null, repsLeft (0–4,
   4 = "4+")|null, unit, load, perSide, done, loggedAt|null, source 'manual'.
 
@@ -1567,7 +1586,8 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - Never change a shipped schema version; add a new `db.version(n)` instead.
   The schema lives in `STORES` (and data upgrades in `UPGRADES`) in `src/db.ts`;
   backups use them to migrate old files, so add new versions there.
-- Settings keys `backup.lastAt` (ISO) and `backup.bannerDismissedOn` (date); `heart.maxHr` (bpm, D62); `fit.autoDay` ({date, count}, D63).
+- Settings keys `backup.lastAt` (ISO) and `backup.bannerDismissedOn` (date); `heart.maxHr` (bpm, D62); `fit.autoDay` ({date, count}, D63);
+  `lifting.plates` (lb[], missing = the default plates) and `lifting.bars` ({exercise key: bar lb}) (D86, both in backups).
 
 ## Decisions
 
@@ -1645,6 +1665,10 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D74 Manual workouts (no watch): Training "+ Add workout" with type (Basketball, Walk, Run, Bike, Row, Elliptical, Stair stepper, Hike, Strength, Other, plus custom types typed before), date + start time (D70), minutes, optional miles, effort 1–10, notes, "Zone 2 minutes (estimate)" and "Counts as a gym day" (on by default for Bike, Row, Elliptical, Stair stepper, Strength). Source manual (D16); edit and delete with Undo. They show in the workouts list ("Manual"), the Today tile, days since and the weekly chart (minutes); no HR numbers. Their Zone 2 estimate counts in the Zone 2 card and the consistency Zone 2 ("includes N min entered by hand"); the gym-day toggle counts toward gym days. Finished Phred sessions also show in the workouts list, Today tile and days since. New table, in backups (older ones restore), manual_workouts.csv.
 - D81 Linking COROS workouts to Phred workouts: a Phred session links to any number of COROS workouts; each COROS workout links to at most one session. Suggestions (overlapping times, or starting within 30 minutes; absolute times) show on the session page ("Link to COROS Strength 12:05–1:10 PM?" Link / Not this one) and as a "N workouts to link" banner on Training until answered; never linked without a tap; "Not this one" stays dismissed. "Link a COROS workout" lists that day's unlinked ones; Unlink always available. A linked set is ONE workout everywhere (list shows the Phred session with the COROS details inside; days since, Today tile, weekly chart and gym days count it once); Zone 2 and training load still come from the COROS data. Links on the session (`corosIds`), dismissals in their own table, both in backups; sessions.csv gains coros_ids.
 - D82 Phred is the only source of truth for lifting sets, reps and weights. COROS strength data (auto-counted reps, its set list, body-area names) is inaccurate and display only: it never feeds lb lifted, exercise history, "Last:", prefilled weights, add-weight hints, tests or goals. For strength workouts COROS supplies only time, heart rate, calories, HR zones and FIT charts. In a linked workout Phred's exercises and sets come first, COROS's time/HR/calories/zones/HR chart below, and COROS's own set list only in a closed, muted "COROS set detail (auto-counted, not accurate)". Unlinked COROS strength workouts still show their data, with the note "Reps auto-counted by the watch; log sets in Phred for accurate numbers". (workouts.csv keeps COROS's own sets/reps columns; sessions.csv and sets.csv are the real lifting data.)
+- D83 Cardio logging: a cardio item in the lifting log has the checkbox, minutes (prefilled with the plan's, editable) and a machine picker (Bike, Elliptical, Rower, Incline walk, Stair stepper, Treadmill, Other = type a name, remembered and offered next time). Default machine: the plan item's name if it matches, else the machine used last time for that item. Stored with the session; shown in session history, sessions.csv and sets.csv. Zone 2 still comes only from COROS and manual estimates, never from these minutes.
+- D84 Weekly time in zones: a Training card with a bar chart (uPlot) of minutes in Zones 1–5 for one Mon–Sun week, ‹ › through past weeks (back to the first week with data), same max-HR zones and FIT data as the Zone 2 card. Every workout with FIT heart rate counts, strength included; hand-entered Zone 2 is a lighter segment "entered by hand" on the Zone 2 bar. Under it "Zone 2 goal (cardio only): N of 120 min": N is the Zone 2 card's number (cardio + hand-entered), 120 is the program's editable Zone 2 goal (D80).
+- D85 Reserved for a later caffeine change.
+- D86 Weight calculator: a button beside each weight box in the lifting log opens a keypad (digits, ., +, −, ×, ÷, delete, clear) with the expression, the result and "Use 155 lb". Barbell exercises also show plates per side for the chosen bar (45, 35, 25 EZ bar or custom, remembered per exercise) from my plates (default 45, 35, 25, 10, 5, 2.5 lb, editable in Settings), and the nearest loadable weights below and above when it can't be loaded exactly. The weight label is "lb each" on dumbbells and one-arm dumbbell exercises.
 - D75 Night check-in "Grateful for…": an optional multi-line text box after the 1–5 scales and before the note (tags sit between them, as before), skippable and editable like the rest. Shown as a one-line preview on night check-ins in the Check-ins list and in full when opened. In backups and checkins.csv (`grateful` column); no schema bump (older backups restore without it). No reminders or prompts.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.
