@@ -490,7 +490,7 @@ export interface SessionItem {
   done: boolean;
   /** Your note for this exercise in this session. */
   note: string;
-  /** Cardio (D83): minutes done (starts as the plan's; null = left blank). Missing = a session from before D83. */
+  /** Cardio (D83), stretch (D87): minutes done (starts as the plan's; null = left blank). Missing = a session from before that. */
   actualMin?: number | null;
   /** Cardio (D83): the machine used; null = not picked. */
   machine?: string | null;

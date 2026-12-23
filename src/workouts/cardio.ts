@@ -1,5 +1,5 @@
-// Cardio items in the lifting log (D83), pure: the machines offered, the default machine for a plan
-// item, custom names typed before, and the text used in history and CSV.
+// Cardio (D83) and stretch (D87) items in the lifting log, pure: the machines offered, the default machine
+// for a cardio item, custom names typed before, and the minutes and text used in history and CSV.
 import type { WorkoutSession } from '../db';
 import { exerciseKey, type SessionItem } from './program';
 
@@ -59,17 +59,20 @@ export function lastMachine(name: string, sessions: SessionLike[]): string | nul
 /** Default: the plan item's name if it is a machine, else the machine used last time for it, else none. */
 export const defaultMachine = (name: string, sessions: SessionLike[]): string | null => machineInName(name, customMachines(sessions)) ?? lastMachine(name, sessions);
 
-/** Minutes done: as typed; sessions from before D83 have only the plan's. */
-export const cardioMinutes = (i: Pick<SessionItem, 'actualMin' | 'minutes'>): number | null => (i.actualMin === undefined ? i.minutes : i.actualMin);
+/** Minutes done: as typed; items from before D83 (cardio) / D87 (stretch) have only the plan's. */
+export const actualMinutes = (i: Pick<SessionItem, 'actualMin' | 'minutes'>): number | null => (i.actualMin === undefined ? i.minutes : i.actualMin);
 
-/** Cardio items ticked off in a session. */
-export const doneCardio = (s: Pick<WorkoutSession, 'items'>): SessionItem[] => s.items.filter((i) => i.kind === 'cardio' && i.done);
+type TimedKind = 'cardio' | 'stretch';
+const BOTH: TimedKind[] = ['cardio', 'stretch'];
 
-/** "Bike 30 min", "Bike 30 min; Rower 10 min" ('' = none done). The machine, else the item's name. */
-export const cardioText = (s: Pick<WorkoutSession, 'items'>, sep = ' · '): string =>
-  doneCardio(s)
+/** Cardio and stretch items ticked off in a session, in the plan's order. */
+export const doneTimed = (s: Pick<WorkoutSession, 'items'>, kinds: TimedKind[] = BOTH): SessionItem[] => s.items.filter((i) => i.done && kinds.some((k) => k === i.kind));
+
+/** "Bike 25 min · After-lift stretch 4 min" ('' = none done). The machine (cardio), else the item's name. */
+export const timedText = (s: Pick<WorkoutSession, 'items'>, sep = ' · ', kinds: TimedKind[] = BOTH): string =>
+  doneTimed(s, kinds)
     .map((i) => {
-      const min = cardioMinutes(i);
+      const min = actualMinutes(i);
       return `${i.machine || i.name}${min == null ? '' : ` ${min} min`}`;
     })
     .join(sep);
