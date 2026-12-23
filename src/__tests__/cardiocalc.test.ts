@@ -5,10 +5,10 @@ import { backupToJson, createBackup, migrateBackup, parseBackup } from '../backu
 import { sessionsCsv, setsCsv } from '../backup/csv';
 import { weeklyZone2, weekZones } from '../training/zones';
 import { DEFAULT_PLATES, defaultBar, evaluate, parseLb, plateBreakdown, platesText, pressKey, tidyPlates, type CalcState } from '../workouts/calc';
-import { cardioMinutes, cardioText, customMachines, defaultMachine, machineInName, tidyMachine } from '../workouts/cardio';
+import { actualMinutes, customMachines, defaultMachine, machineInName, tidyMachine, timedText } from '../workouts/cardio';
 import { getBar, getPlates, saveBar, savePlates } from '../workouts/plateStore';
 import { parseProgramCsv, weightIsEach, type SessionItem } from '../workouts/program';
-import { activeProgram, finishSession, importProgram, loadSession, setCardio, setItemDone, startSession } from '../workouts/store';
+import { activeProgram, finishSession, importProgram, loadSession, setTimed, setItemDone, startSession } from '../workouts/store';
 
 const CSV = [
   'kind,phase,weeks,weekday,day_name,order,name,sets,reps_low,reps_high,unit,per_side,load,pair,step_lb,reps_left,minutes,optional,easy,swap,notes',
@@ -65,8 +65,8 @@ describe('cardio items (D83)', () => {
     let [, bike, easy] = await items(id);
     expect(bike).toMatchObject({ actualMin: 30, machine: 'Bike' });
     expect(easy).toMatchObject({ actualMin: 10, machine: null });
-    await setCardio(db, id, bike.id, { actualMin: 25 });
-    await setCardio(db, id, easy.id, { machine: 'Ski erg' });
+    await setTimed(db, id, bike.id, { actualMin: 25 });
+    await setTimed(db, id, easy.id, { machine: 'Ski erg' });
     await setItemDone(db, id, bike.id, true);
     await setItemDone(db, id, easy.id, true);
     await finishSession(db, id, at('2027-01-04T18:00:00-07:00'));
@@ -74,10 +74,10 @@ describe('cardio items (D83)', () => {
     expect(bike).toMatchObject({ actualMin: 25, minutes: 30, done: true }); // the plan's minutes stay
 
     const sessions = await db.workoutSessions.toArray();
-    expect(cardioText(sessions[0])).toBe('Bike 25 min · Ski erg 10 min');
+    expect(timedText(sessions[0])).toBe('Bike 25 min · Ski erg 10 min');
     const s = sessionsCsv(sessions, []).split('\r\n');
-    expect(s[0]).toMatch(/,cardio$/);
-    expect(s[1]).toMatch(/,Bike 25 min; Ski erg 10 min$/);
+    expect(s[0]).toMatch(/,cardio,stretch$/);
+    expect(s[1]).toMatch(/,Bike 25 min; Ski erg 10 min,$/);
     const rows = setsCsv(sessions, await db.workoutSets.toArray()).split('\r\n');
     expect(rows[0]).toMatch(/,minutes,machine$/);
     expect(rows.slice(1, 3)).toEqual(['2027-01-04,2027-01-04 17:00,Leg Day 1,Bike,,,,,min,,,no,0,,25,Bike', '2027-01-04,2027-01-04 17:00,Leg Day 1,Easy cardio,,,,,min,,,no,0,,10,Ski erg']);
@@ -92,9 +92,54 @@ describe('cardio items (D83)', () => {
   });
 
   it('blank minutes stay blank; sessions from before D83 show the plan’s', () => {
-    expect(cardioMinutes({ minutes: 30, actualMin: null })).toBeNull();
-    expect(cardioMinutes({ minutes: 30 })).toBe(30);
-    expect(cardioText(session('2027-01-04', [{ name: 'Bike', minutes: 30 }]))).toBe('Bike 30 min');
+    expect(actualMinutes({ minutes: 30, actualMin: null })).toBeNull();
+    expect(actualMinutes({ minutes: 30 })).toBe(30);
+    expect(timedText(session('2027-01-04', [{ name: 'Bike', minutes: 30 }]))).toBe('Bike 30 min');
+  });
+});
+
+describe('stretch items (D87)', () => {
+  const STRETCH = [
+    ...CSV.split('\n').slice(0, 3),
+    'stretch,1,1-4,Mon,Leg Day 1,4,After-lift stretch,,,,,,,,,,6,,,,',
+    'stretch,1,1-4,Mon,Leg Day 1,5,Full routine,,,,,,,,,,15,,,,',
+  ].join('\n');
+
+  it('saves the minutes done, shows and exports ticked ones only, and starts from the plan again next time', async () => {
+    await importProgram(db, { rows: parseProgramCsv(STRETCH).rows, csv: STRETCH, name: 'Plan', startDate: '2027-01-04' });
+    const p = (await activeProgram(db))!;
+    const id = await startSession(db, p, 1, at('2027-01-04T17:00:00-07:00'));
+    const items = async (i: number) => (await loadSession(db, i))!.session.items.slice(1);
+    const [bike, after, full] = await items(id);
+    expect([after.actualMin, full.actualMin]).toEqual([6, 15]);
+    expect(after).not.toHaveProperty('machine');
+    await setTimed(db, id, bike.id, { actualMin: 25 });
+    await setTimed(db, id, after.id, { actualMin: 4 });
+    await setTimed(db, id, full.id, { actualMin: 9 }); // changed but never ticked
+    await setItemDone(db, id, bike.id, true);
+    await setItemDone(db, id, after.id, true);
+    await finishSession(db, id, at('2027-01-04T18:00:00-07:00'));
+
+    const sessions = await db.workoutSessions.toArray();
+    expect(sessions[0].items[2]).toMatchObject({ actualMin: 4, minutes: 6, done: true });
+    expect(timedText(sessions[0])).toBe('Bike 25 min · After-lift stretch 4 min');
+    expect(sessionsCsv(sessions, []).split('\r\n')[1]).toMatch(/,Bike 25 min,After-lift stretch 4 min$/);
+    expect(setsCsv(sessions, await db.workoutSets.toArray()).split('\r\n').filter(Boolean).slice(1)).toEqual([
+      '2027-01-04,2027-01-04 17:00,Leg Day 1,Bike,,,,,min,,,no,0,,25,Bike',
+      '2027-01-04,2027-01-04 17:00,Leg Day 1,After-lift stretch,,,,,min,,,no,0,,4,',
+    ]);
+    const back = await migrateBackup(parseBackup(backupToJson(await createBackup(db))));
+    expect(back.workoutSessions).toEqual(sessions);
+
+    const next = await startSession(db, p, 1, at('2027-01-11T17:00:00-07:00'));
+    expect((await items(next)).map((i) => i.actualMin)).toEqual([30, 6, 15]); // the plan's, not last time's 25 / 4 / 9
+  });
+
+  it('a stretch ticked before D87 shows the plan’s minutes; a blank one only its name', () => {
+    const s = (i: Partial<SessionItem>) => ({ items: [{ kind: 'stretch', name: 'After-lift stretch', done: true, minutes: 6, ...i }] }) as unknown as WorkoutSession;
+    expect(timedText(s({}))).toBe('After-lift stretch 6 min');
+    expect(timedText(s({ actualMin: null }))).toBe('After-lift stretch');
+    expect(timedText(s({ done: false }))).toBe('');
   });
 });
 

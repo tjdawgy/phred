@@ -1,6 +1,6 @@
 // CSV export for spreadsheets: US units, local times, ISO dates.
 import type { ManualWorkout, Program, SavedMeal, TestResult, WorkoutSession, WorkoutSet } from '../db';
-import { cardioMinutes, cardioText, doneCardio } from '../workouts/cardio';
+import { actualMinutes, doneTimed, timedText } from '../workouts/cardio';
 import { setVolume } from '../workouts/program';
 import { MEASURE_UNIT, testValueInput } from '../workouts/tests';
 import type { CaffeineEntry, Checkin, DailyMetrics, Drink, Food, FoodLog, NutrientGoal, LabMarker, LabPanel, LabResult, SleepNight, SupplementItem, SupplementLog, SupplementSchedule, Tag, Target, WaterEntry, WeightEntry, Workout } from '../db';
@@ -342,7 +342,7 @@ const localTime = (iso: string | null) => (iso ? `${dayOf(iso)} ${hhmmOf(iso)}` 
 /** One row per lifting session (D76): start/end, the program day, done sets and lb lifted. */
 export function sessionsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string {
   return toCsv(
-    ['date', 'start', 'end', 'minutes', 'program', 'week', 'phase', 'day', 'status', 'sets_done', 'lb_lifted', 'skipped', 'notes', 'coros_ids', 'cardio'],
+    ['date', 'start', 'end', 'minutes', 'program', 'week', 'phase', 'day', 'status', 'sets_done', 'lb_lifted', 'skipped', 'notes', 'coros_ids', 'cardio', 'stretch'],
     [...sessions]
       .sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1))
       .map((s) => {
@@ -362,14 +362,15 @@ export function sessionsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): str
           s.items.filter((i) => i.skipped).map((i) => i.name).join('; '),
           s.items.filter((i) => i.note.trim()).map((i) => `${i.swapped && i.swapName ? i.swapName : i.name}: ${i.note.trim()}`).join('; '),
           (s.corosIds ?? []).join('; '),
-          cardioText(s, '; '),
+          timedText(s, '; ', ['cardio']),
+          timedText(s, '; ', ['stretch']),
         ];
       }),
   );
 }
 
 /** One row per logged (✓) set (D76), oldest first. lb_lifted per D77 (dumbbells ×2, per side ×2, bands and sec 0).
- * After a session's sets, one row per ticked cardio item (D83): unit "min", minutes and machine, no lb. */
+ * After a session's sets, one row per ticked cardio (D83) or stretch (D87) item: unit "min", minutes, machine (cardio), no lb. */
 export function setsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string {
   return toCsv(
     ['date', 'session_start', 'day', 'exercise', 'planned_exercise', 'set', 'weight_lb', 'reps', 'unit', 'reps_left', 'load', 'per_side', 'lb_lifted', 'logged_at', 'minutes', 'machine'],
@@ -401,7 +402,7 @@ export function setsCsv(sessions: WorkoutSession[], sets: WorkoutSet[]): string 
               '',
             ];
           }),
-        ...doneCardio(s).map((i) => [s.date, localTime(s.startedAt), s.dayName, i.name, '', null, null, null, 'min', null, '', false, 0, null, cardioMinutes(i), i.machine ?? '']),
+        ...doneTimed(s).map((i) => [s.date, localTime(s.startedAt), s.dayName, i.name, '', null, null, null, 'min', null, '', false, 0, null, actualMinutes(i), i.machine ?? '']),
       ]),
   );
 }

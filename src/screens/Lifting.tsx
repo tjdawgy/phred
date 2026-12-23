@@ -34,7 +34,7 @@ import {
   type RepUnit,
   type SessionItem,
 } from '../workouts/program';
-import { cardioMinutes, cardioText, customMachines, MACHINES, tidyMachine } from '../workouts/cardio';
+import { actualMinutes, customMachines, MACHINES, tidyMachine, timedText } from '../workouts/cardio';
 import {
   addExtra,
   addSet,
@@ -49,7 +49,7 @@ import {
   removeExtra,
   removeSet,
   restoreSession,
-  setCardio,
+  setTimed,
   setItemDone,
   setItemNote,
   setSkipped,
@@ -456,7 +456,7 @@ function ItemBlock({
             {item.optional && <span className="tag">optional</span>}
           </span>
         </label>
-        {item.kind === 'cardio' && <CardioFields sid={sid} item={item} />}
+        <TimedFields sid={sid} item={item} />
         {item.notes && <p className="small-text muted lift-cue">{item.notes}</p>}
       </div>
     );
@@ -572,18 +572,19 @@ function ItemBlock({
   );
 }
 
-/** Minutes done and the machine (D83). Every change is saved. Zone 2 never comes from these minutes. */
-function CardioFields({ sid, item }: { sid: number; item: SessionItem }) {
-  const [minutes, setMinutes] = useState(() => String(cardioMinutes(item) ?? ''));
+/** Minutes done (cardio D83, stretch D87) and, for cardio, the machine. Every change is saved. Zone 2 never comes from these minutes. */
+function TimedFields({ sid, item }: { sid: number; item: SessionItem }) {
+  const [minutes, setMinutes] = useState(() => String(actualMinutes(item) ?? ''));
   const [machine, setMachine] = useState(item.machine ?? '');
   const [typing, setTyping] = useState(false);
   const [custom, setCustom] = useState<string[]>([]);
+  const isCardio = item.kind === 'cardio';
   useEffect(() => {
-    db.workoutSessions.toArray().then((all) => setCustom(customMachines(all)));
-  }, []);
+    if (isCardio) db.workoutSessions.toArray().then((all) => setCustom(customMachines(all)));
+  }, [isCardio]);
   const save = (name: string) => {
     setMachine(name);
-    setCardio(db, sid, item.id, { machine: tidyMachine(name) || null });
+    setTimed(db, sid, item.id, { machine: tidyMachine(name) || null });
   };
   const options = [...MACHINES, ...custom];
   if (!typing && machine && !options.includes(machine)) options.push(machine);
@@ -599,31 +600,33 @@ function CardioFields({ sid, item }: { sid: number; item: SessionItem }) {
             placeholder={item.minutes == null ? 'min' : String(item.minutes)}
             onChange={(e) => {
               setMinutes(e.target.value);
-              setCardio(db, sid, item.id, { actualMin: numOrNull(e.target.value) });
+              setTimed(db, sid, item.id, { actualMin: numOrNull(e.target.value) });
             }}
           />
         </label>
-        <label className="field">
-          <span className="label">Machine</span>
-          <select
-            className="text"
-            aria-label="Machine"
-            value={typing ? 'other:' : machine}
-            onChange={(e) => {
-              const other = e.target.value === 'other:';
-              setTyping(other);
-              save(other ? '' : e.target.value);
-            }}
-          >
-            <option value="">Pick one</option>
-            {options.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-            <option value="other:">Other…</option>
-          </select>
-        </label>
+        {isCardio && (
+          <label className="field">
+            <span className="label">Machine</span>
+            <select
+              className="text"
+              aria-label="Machine"
+              value={typing ? 'other:' : machine}
+              onChange={(e) => {
+                const other = e.target.value === 'other:';
+                setTyping(other);
+                save(other ? '' : e.target.value);
+              }}
+            >
+              <option value="">Pick one</option>
+              {options.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+              <option value="other:">Other…</option>
+            </select>
+          </label>
+        )}
       </div>
       {typing && <input className="text" value={machine} placeholder="Machine name" aria-label="Machine name" autoFocus onChange={(e) => save(e.target.value)} />}
     </>
@@ -902,7 +905,7 @@ export function SessionsScreen() {
       {data?.sessions.map((s) => {
         const ss = bySession.get(s.id!) ?? [];
         const done = ss.filter((x) => x.done).length;
-        const cardio = cardioText(s);
+        const timed = timedText(s);
         return (
           <section className="card small" key={s.id}>
             <button className="list-row" onClick={() => navigate({ name: 'session', id: String(s.id) })}>
@@ -912,7 +915,7 @@ export function SessionsScreen() {
                   {shortDay(s.date, today)} · {clock12(s.startedAt)}
                   {s.status === 'active' ? ' · in progress' : s.endedAt ? ` · ${minutesBetween(s.startedAt, s.endedAt)} min` : ''} · {done} set{done === 1 ? '' : 's'}
                 </span>
-                {cardio && <span className="muted block small-text">{cardio}</span>}
+                {timed && <span className="muted block small-text">{timed}</span>}
               </span>
               <span className="row-nums">{lbText(sessionVolume(ss))} lb</span>
               <span className="chevron">

@@ -145,9 +145,12 @@ export async function startSession(db: HealthDB, program: Program, weekday: numb
   const date = isoDate(now);
   const { week: w, day, items: planned } = dayPreview(program.rows, program.startDate, date, weekday, week);
   if (!day) throw new Error('That day has nothing planned.');
-  // Cardio (D83) starts with the plan's minutes and a default machine.
+  // Cardio (D83) and stretches (D87) always start with the plan's minutes, never last time's; cardio also gets a default machine.
   const before = planned.some((i) => i.kind === 'cardio') ? await db.workoutSessions.toArray() : [];
-  const items = planned.map((i) => (i.kind === 'cardio' ? { ...i, actualMin: i.minutes, machine: defaultMachine(i.name, before) } : i));
+  const items = planned.map((i) => {
+    if (i.kind === 'cardio') return { ...i, actualMin: i.minutes, machine: defaultMachine(i.name, before) };
+    return i.kind === 'stretch' ? { ...i, actualMin: i.minutes } : i;
+  });
   const lasts = new Map<string, WorkoutSet[]>();
   for (const i of items) if (i.kind === 'exercise') lasts.set(i.id, (await lastSetsFor(db, loggedName(i)))?.sets ?? []);
   const at = isoWithOffset(now);
@@ -213,8 +216,8 @@ export const setSkipped = (db: HealthDB, sessionId: number, itemId: string, skip
 export const setItemNote = (db: HealthDB, sessionId: number, itemId: string, note: string) => updateItem(db, sessionId, itemId, { note });
 export const setItemDone = (db: HealthDB, sessionId: number, itemId: string, done: boolean) => updateItem(db, sessionId, itemId, { done });
 
-/** A cardio item's minutes and machine (D83). */
-export const setCardio = (db: HealthDB, sessionId: number, itemId: string, patch: Partial<Pick<SessionItem, 'actualMin' | 'machine'>>) => updateItem(db, sessionId, itemId, patch);
+/** A cardio item's minutes and machine (D83), or a stretch's minutes (D87). */
+export const setTimed = (db: HealthDB, sessionId: number, itemId: string, patch: Partial<Pick<SessionItem, 'actualMin' | 'machine'>>) => updateItem(db, sessionId, itemId, patch);
 
 /** Add a set: a copy of the item's last set's weight. */
 export async function addSet(db: HealthDB, sessionId: number, itemId: string): Promise<void> {
