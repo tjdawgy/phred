@@ -2967,3 +2967,9 @@ input.text.set-input {
 .meal-total {
   margin: var(--space-3) 0;
 }
+
+/* ---------- Paste from Claude (D88) ---------- */
+.claude-line {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}

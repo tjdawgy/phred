@@ -239,7 +239,7 @@ export function foodLogCsv(logs: FoodLog[], foods: Food[] = [], caffeine: Caffei
   const byId = new Map(foods.map((f) => [f.id!, f]));
   const caf = new Map(caffeine.map((c) => [c.id!, c]));
   return toCsv(
-    ['date', 'time', 'meal', 'food', 'display_name', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg', 'linked_caffeine_mg'],
+    ['date', 'time', 'meal', 'food', 'display_name', 'amount', 'portion', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fiber_g', 'sugars_g', 'added_sugars_g', 'fat_g', 'sat_fat_g', 'sodium_mg', 'linked_caffeine_mg', 'source'],
     [...logs]
       .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
       .map((l) => {
@@ -263,6 +263,7 @@ export function foodLogCsv(logs: FoodLog[], foods: Food[] = [], caffeine: Caffei
           n1(n.sat_fat),
           n0(n.sodium),
           l.caffeineEntryId != null ? (caf.get(l.caffeineEntryId)?.mg ?? null) : null,
+          l.source,
         ];
       }),
   );

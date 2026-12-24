@@ -370,9 +370,9 @@ describe('food in backups and CSV (D49, D50)', () => {
     const db = await withFood();
     const lines = (csv: string) => csv.replace(/^﻿/, '').trimEnd().split('\r\n');
     expect(lines(foodLogCsv(await db.foodLogs.toArray(), await db.foods.toArray()))).toEqual([
-      'date,time,meal,food,display_name,amount,portion,grams,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg,linked_caffeine_mg',
-      '2026-12-16,12:30,lunch,Crunchy Granola Bars,Crunchy Granola Bars,1.5,1 serving (42 g),63,285,4.5,43.5,3,16.5,16.5,10.5,1.5,210,',
-      '2026-12-16,19:05,dinner,"Burrito, ""big""","Burrito, ""big""",1,serving,,850,,90,,,,,,,',
+      'date,time,meal,food,display_name,amount,portion,grams,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg,linked_caffeine_mg,source',
+      '2026-12-16,12:30,lunch,Crunchy Granola Bars,Crunchy Granola Bars,1.5,1 serving (42 g),63,285,4.5,43.5,3,16.5,16.5,10.5,1.5,210,,manual',
+      '2026-12-16,19:05,dinner,"Burrito, ""big""","Burrito, ""big""",1,serving,,850,,90,,,,,,,,manual',
     ]);
     expect(lines(foodLibraryCsv(await db.foods.toArray()))).toEqual([
       'name,display_name,brand,kind,usda_fdc_id,usda_data_type,basis,serving_grams,portions,kcal,protein_g,carbs_g,fiber_g,sugars_g,added_sugars_g,fat_g,sat_fat_g,sodium_mg,uses,last_used,hidden',

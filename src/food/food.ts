@@ -102,6 +102,9 @@ export function snapshotFood(log: Pick<FoodLog, 'factor' | 'nutrients' | 'amount
   return { basis: 'perServing' as const, servingGrams: null, portions: [own], nutrients };
 }
 
+/** The kind an entry of this food gets: a food saved from "Paste from Claude" (D88) still logs as an estimate. */
+export const entryKind = (f: Pick<Food, 'kind' | 'source'>) => (f.source === 'Claude estimate' ? 'estimate' : f.kind);
+
 // ---- totals and targets (D51)
 export const mealLogs = (logs: FoodLog[], meal: Meal) => logs.filter((l) => l.meal === meal).sort((a, b) => a.at.localeCompare(b.at));
 export const totals = (logs: Pick<FoodLog, 'nutrients'>[]): Nutrients => sumNutrients(logs.map((l) => l.nutrients));
