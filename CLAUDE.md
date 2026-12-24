@@ -17,7 +17,7 @@ per day, max / min / range, and can be added or deleted (D58).
 Max, added to the home screen. The owner is not a developer: when they need to do
 something on GitHub, give exact plain-English click steps.
 
-Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82) + Food v2b: saved meals and USDA Dishes (D72) + cardio logging, weekly time in zones and the weight calculator (D83, D84, D86) + drink barcode scanning in Caffeine "+ Add" (D85) + stretch minutes (D87)**.
+Current stage: **Flexible logging + Goals + Backup + Check-ins + Weight + Tabs + Supplements & meds v1 + Ingredients & label reading + Food v1 (meal logging) + Labs v1 + Training step 1 (workouts list, weekly chart, Today Workouts tile, raw data copy) + Food v1.1 (flexible nutrient goals, full nutrient panel with %DV, supplements in totals, upper limits, display names, 2-line list rows) + Training step 2 (workout details, laps, strength sets, FIT charts, heart-rate zones, weekly Zone 2, automatic FIT loading) + readable chart axes (D64) + drinks with nutrition (D65) + supplement barcode scanning (D66, D67) + logging and editing on past days (D70) + Food v2a: food barcode scanning (D66–D68), Nutrition Facts label scanning (D68), "Add another" (D71) and the meal time default (D69) + night check-in "Grateful for…" (D75) + Workouts v1a: training program import and the live lifting log (D73, D76–D78) + workout day preview (D79) + Workouts v1c: program tests and goal progress (D80) + Workouts v1b: manual workouts (D74) and linking COROS workouts to Phred workouts (D81) + Phred as the only source of truth for sets, reps and weights (D82) + Food v2b: saved meals and USDA Dishes (D72) + cardio logging, weekly time in zones and the weight calculator (D83, D84, D86) + drink barcode scanning in Caffeine "+ Add" (D85) + stretch minutes (D87) + "Paste from Claude" food import (D88)**.
 A fixed bottom tab bar (D46): Today · Food · Supplements · Training · Health.
 Tab roots are `#/today`, `#/food`, `#/supplements`, `#/training`, `#/health`;
 sub-pages open inside the tab you're in as `#/<tab>/<page>` (e.g. `#/health/weight`,
@@ -71,7 +71,10 @@ Screens:
   nutrients, meal, time) → Add (adds the food to the library) → the page stays with "✓ Added Granola Bar to
   Dinner", "Add another to Dinner" (back to search; the next entry keeps that date, meal and time, shown as
   "Next entry: Dinner · Today · 6:40 PM") and "Done" (D71). "Create food" and "Quick estimate" buttons at the
-  bottom (Quick estimate also ends with Add another / Done).
+  bottom (Quick estimate also ends with Add another / Done), and "Paste from Claude" (D88, also at the top of Quick estimate).
+- **Paste from Claude** (D88, opens inside Add food / Quick estimate): reads the clipboard in the tap; unreadable or not Phred food text → a paste
+  box ("Check") + "The format". Preview: per item its name, amount, kcal, protein · carbs · fat · fiber, every other value, "Save to my foods"
+  (off), amber lines for unknown columns; the total; "Can't be added (n)" with every reason; Meal + When; "Add 2 items" → Add another / Done.
 - **Saved meal review** (D72, from Add food): every item with a checkbox, amount and portion (changes are for this time only),
   "Missing food" rows (skipped), the checked items' totals, meal + When (same defaults as a single food), "Add all" ("Add 2 items"
   when some are left out) → "✓ Added Usual dinner (2 items) to Dinner", Add another / Done; Undo removes them all.
@@ -868,6 +871,33 @@ The decisions are D66–D69 and D71 (see Decisions). Details:
   meal's latest entry time (the day shown, or the date picked); picking another meal moves the time to its latest
   entry (or back to now) until the time is changed by hand. Not when Add another carried a time.
 
+## Paste from Claude (D88)
+
+The decision is D88 (see Decisions). Details:
+- Format (`src/food/claudeImport.ts`): first line exactly `phred-food v1` (any case), a header row, one CSV row per item. Columns in any
+  order: `name,amount,unit` (required), `grams` (optional), then any food nutrient key (`FOOD_NUTRIENTS`; Phred's own name for it, e.g.
+  "Calories" or "Saturated fat", also works; nothing looser). Values are for the whole amount, in Phred's food units, blank = unknown.
+  All columns, and an example (a test reads it from here):
+
+```
+phred-food v1
+name,amount,unit,grams,energy_kcal,fat,sat_fat,trans_fat,cholesterol,sodium,carbs,fiber,sugars,added_sugars,protein,vitamin_a,vitamin_c,vitamin_d,vitamin_e,vitamin_k1,vitamin_k2,thiamin,riboflavin,niacin,pantothenic_acid,vitamin_b6,biotin,folate,vitamin_b12,choline,calcium,iron,magnesium,zinc,selenium,copper,manganese,chromium,iodine,molybdenum,potassium,boron,epa,dha,omega_3,caffeine
+"Chicken burrito bowl, brown rice",1,bowl,520,640,22,7,0,125,1350,62,12,5,0,45,,,,,,,,,,,,,,,,180,4.5,,,,,,,,,1100,,,,,
+Fish taco,2,taco,,420,18,3.5,,60,780,42,5,4,1,24,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+```
+
+- Units: energy_kcal kcal; fat, sat_fat, trans_fat, carbs, fiber, sugars, added_sugars, protein, epa, dha, omega_3 g; vitamin_a (RAE), vitamin_d,
+  vitamin_k1, vitamin_k2, biotin, folate (DFE), vitamin_b12, selenium, chromium, iodine, molybdenum, boron mcg; everything else mg.
+- Whole text refused: another first line or version, no header or items, name / amount / unit column missing, a column twice. ``` lines
+  are ignored. A row can't be added (listed with every reason; the good rows still can): no name / unit, amount or grams not above 0, a value
+  that isn't a plain number ("~300", "12 g", "-5", "1,5"; "1,350" in quotes is fine), more or fewer values than columns, no nutrient
+  values, unit g with a different grams. Unknown columns: named on top and on each item with a value there; never counted.
+- `logClaudeItems` (one transaction; `undoClaudeItems`): entries have kind 'estimate', source 'Claude estimate', factor 1, amount and unit
+  as given. Saved foods (`claudeFood`): kind 'custom', source 'Claude estimate', one serving = the whole amount ("2 taco"), plus one unit
+  ("taco") and g / oz when grams are known; logging them again gives kind 'estimate' (`entryKind`).
+- The "estimate" tag on Food tab entries = kind 'estimate' (quick estimates too). A `caffeine` value counts in Food's nutrients only, not on the
+  Caffeine card. food_log.csv has a `source` column. No schema bump. Tested in `claudefood.test.ts`; screen: `ClaudePaste.tsx`.
+
 ## Food goals, nutrient panel, upper limits, display names (D58–D61)
 
 The decisions are D58–D61 (see Decisions). Details:
@@ -1273,7 +1303,7 @@ owner asks, and update this list and its tests.
 - Foods and food logs are in every backup. An older backup (before version 10) restores
   with none, plus the food and eating-window goals' first versions. CSVs: food_log.csv
   (date, time, meal, food, display_name, amount, portion, grams, kcal, protein, carbs, fiber, sugars,
-  added sugars, fat, sat fat, sodium; blank = unknown) and food_library.csv (name, display_name, brand,
+  added sugars, fat, sat fat, sodium, …, source (D88); blank = unknown) and food_library.csv (name, display_name, brand,
   kind, USDA id and data type, basis, serving grams, portions, main nutrients per basis,
   uses, last used, hidden).
 - Saved meals (`savedMeals`) are in every backup; an older backup (before version 19) restores with none. CSV: saved_meals.csv (one
@@ -1699,6 +1729,7 @@ Version 14 adds (migrateToV14: supplement items get `barcode: null`) (D66):
 - D85 Drink barcodes: "Scan barcode" on Caffeine "+ Add" (D66's scanner). Lookup order: my drinks (offline too) → my foods → USDA Branded → Open Food Facts; the first source with a match wins. When it's a USDA food with no caffeine, Open Food Facts is also asked for just the caffeine (prefilled, editable, noted "Caffeine from Open Food Facts, check the can"; nothing there → empty and required). A saved drink goes straight to the Add sheet with its usual values. Otherwise a "New drink" review (name, brand, serving, fl oz, caffeine, date/time); caffeine is prefilled only from the data, else empty and required, never guessed. Saving stores the barcode on the drink and its food, links them (D65), leaves "Counts toward water" off unless switched on, and logs it. Not found → the same review with empty fields, and Scan label makes the linked food. Caffeine is never counted twice (D65).
 - D86 Weight calculator: a button beside each weight box in the lifting log opens a keypad (digits, ., +, −, ×, ÷, delete, clear) with the expression, the result and "Use 155 lb". Barbell exercises also show plates per side for the chosen bar (45, 35, 25 EZ bar or custom, remembered per exercise) from my plates (default 45, 35, 25, 10, 5, 2.5 lb, editable in Settings), and the nearest loadable weights below and above when it can't be loaded exactly. The weight label is "lb each" on dumbbells and one-arm dumbbell exercises. The sheet never moves or changes size while open: fixed heights with reserved space for the expression, result and plates, and no iPhone keyboard (a custom bar is typed on the same keypad).
 - D87 Stretch logging: a stretch item in the lifting log works like cardio (D83): the checkbox plus minutes prefilled with the plan's and editable, no machine picker. Actual minutes are stored with the session and shown in session history ("After-lift stretch 4 min"), sessions.csv (`stretch` column) and sets.csv; only ticked items count. Cardio and stretch minutes both start from the plan's number every session, never last session's.
+- D88 "Paste from Claude": Claude (in the planning chat) writes nutrition estimates as "phred-food v1" CSV text; Add food and Quick estimate read it from the clipboard (paste box fallback) → preview (every item's numbers, unknown columns and bad values listed row by row, never guessed; meal, date and time for all items) → one normal entry per item with its own snapshot (D50), source "Claude estimate" (D16) and an "estimate" tag (quick estimates get it too), then Add another / Done (D71). "Save to my foods" per item (off by default) also saves it as a custom food. Entries count in totals, goals and upper limits like any food. Good rows can be added while bad ones are left out.
 - D75 Night check-in "Grateful for…": an optional multi-line text box after the 1–5 scales and before the note (tags sit between them, as before), skippable and editable like the rest. Shown as a one-line preview on night check-ins in the Check-ins list and in full when opened. In backups and checkins.csv (`grateful` column); no schema bump (older backups restore without it). No reminders or prompts.
 - D65 A caffeine drink can link to a food with a serving amount; logging it also creates a linked food entry so its nutrients count. The caffeine log is the source of truth for caffeine (excluded from the food entry). Edits/deletes stay in sync. Per-drink 'Counts toward water', off by default.
 - D46 Bottom tab bar: Today · Food · Supplements · Training · Health. Today = compact snapshot (Readiness, then Water and Caffeine side by side with '+ Add' right under it (the most-used logging), check-in when due, then the other tiles). Food = the day's totals with Water and Caffeine right under them at the top, then the meals. Training = activity, workouts, later lifting. Health = sleep, heart, weight, check-ins, labs. Tapping the active tab returns to its top. Week/month/year views are parked for Insights.

@@ -3,6 +3,7 @@
 import type { FoodLog, HealthDB, Meal, Portion, SavedMeal, SavedMealItem } from '../db';
 import { dayOf } from '../logging/day';
 import { isoWithOffset } from '../util/time';
+import { entryKind } from './food';
 import { itemValues, resolveItems } from './meals';
 import { notifyFood } from './store';
 
@@ -83,7 +84,7 @@ export async function logMeal(db: HealthDB, mealId: number, picks: MealPick[], t
         meal: to.meal,
         foodId: r.library?.id ?? null,
         foodName: r.library?.name ?? r.name,
-        kind: r.library?.kind ?? 'estimate',
+        kind: r.library ? entryKind(r.library) : 'estimate',
         ...v,
         source: 'manual',
         createdAt: stamp,

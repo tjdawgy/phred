@@ -208,10 +208,10 @@ export function AmountForm(props: {
 }
 
 /** "Nature Valley · 190 kcal per serving" style line for a library food. */
-export function foodLine(f: Pick<Food, 'brand' | 'kind' | 'basis' | 'nutrients' | 'portions' | 'usdaDataType'>): string {
+export function foodLine(f: Pick<Food, 'brand' | 'kind' | 'basis' | 'nutrients' | 'portions' | 'usdaDataType' | 'source'>): string {
   const kcal = f.nutrients.energy_kcal;
   const serving = f.portions.find((p) => p.servings === 1);
   const per = f.basis === 'per100g' ? 'per 100 g' : serving ? `per ${portionText(serving)}` : 'per serving';
-  const who = f.brand ?? (f.kind === 'custom' ? 'My food' : f.kind === 'estimate' ? 'Estimate' : f.usdaDataType === 'Branded' ? null : f.usdaDataType === DISH_TYPE ? 'Dish' : 'Whole food');
+  const who = f.brand ?? (f.source === 'Claude estimate' ? f.source : f.kind === 'custom' ? 'My food' : f.kind === 'estimate' ? 'Estimate' : f.usdaDataType === 'Branded' ? null : f.usdaDataType === DISH_TYPE ? 'Dish' : 'Whole food');
   return [who, kcal != null ? `${Math.round(kcal)} kcal ${per}` : null].filter(Boolean).join(' · ');
 }

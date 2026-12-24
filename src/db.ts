@@ -476,7 +476,7 @@ export interface Food {
   lastUsedAt: string; // ISO; '' if never logged
   useCount: number;
   /** Where its numbers came from: USDA, Open Food Facts (a barcode lookup, D67), or typed / read from a label. */
-  source: 'USDA' | 'Open Food Facts' | ManualSource;
+  source: 'USDA' | 'Open Food Facts' | 'Claude estimate' | ManualSource;
   createdAt: string;
   updatedAt: string;
 }
@@ -500,7 +500,8 @@ export interface FoodLog {
   nutrients: Nutrients;
   /** The caffeine log this entry was logged with (a linked drink, D65, version 13); null = none. Its snapshot has no caffeine. */
   caffeineEntryId?: number | null;
-  source: ManualSource;
+  /** 'Claude estimate': added with "Paste from Claude" (D88). */
+  source: ManualSource | 'Claude estimate';
   createdAt: string;
   updatedAt: string;
 }

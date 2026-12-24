@@ -39,6 +39,7 @@ import { goBack, navigate } from '../router';
 import { useToast } from '../ui/Toast';
 import { BackBar } from './BackBar';
 import { AmountForm, foodLine, MealPicker, newEntryStart, NutrientPreview, type AmountValues } from './FoodParts';
+import { ClaudePasteFlow, PasteFromClaudeButton } from './ClaudePaste';
 import { MealReview, MealSearchList } from './SavedMeals';
 import { WhenField } from './WhenField';
 import { amountLabel } from './Food';
@@ -87,6 +88,8 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
   }, [linkDrinkId]);
   const toast = useToast();
   const [scanning, setScanning] = useState(false);
+  /** "Paste from Claude" (D88): the clipboard's text ('' = couldn't read it). */
+  const [pasted, setPasted] = useState<string | null>(null);
   /** Set by "Add another": the next entry keeps this meal, date and time. */
   const [next, setNext] = useState<{ meal: Meal; when: When } | null>(null);
   /** The entry just added (the sheet stays with "Add another" / "Done"). */
@@ -228,6 +231,7 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
             setAdded(null);
             setPicked(null);
             setPickedMeal(null);
+            setPasted(null);
             setQuery('');
           }}
         />
@@ -245,6 +249,20 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
         day={day}
         carried={next?.when ?? null}
         onBack={() => setPickedMeal(null)}
+        onAdded={(title, m, when) => setAdded({ title, meal: m, when })}
+      />
+    );
+
+  if (pasted != null)
+    return (
+      <ClaudePasteFlow
+        text={pasted}
+        logs={data.logs}
+        meal={next?.meal ?? meal ?? null}
+        day={day}
+        carried={next?.when ?? null}
+        backTo="Search"
+        onBack={() => setPasted(null)}
         onAdded={(title, m, when) => setAdded({ title, meal: m, when })}
       />
     );
@@ -423,6 +441,7 @@ export function FoodAdd({ meal, linkDrinkId, savedMealId, day }: { meal?: Meal; 
           >
             Quick estimate
           </button>
+          {logging && <PasteFromClaudeButton onText={setPasted} />}
         </div>
       )}
     </main>
@@ -565,6 +584,7 @@ export function FoodEntryScreen({ id }: { id: string }) {
       <BackBar title={label} />
       {label !== original && <p className="muted small-text clamp-2">Original name: {original}</p>}
       <p className="muted small-text">
+        {log.source === 'Claude estimate' && 'Claude estimate · '}
         {amountLabel(log)} · logged {MEAL_LABEL[log.meal]}. Changes use this entry's own numbers.
       </p>
       {caffeine && (
@@ -992,6 +1012,7 @@ export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: st
   const [timeTouched, setTimeTouched] = useState(carried != null);
   const [save, setSave] = useState(false);
   const [added, setAdded] = useState<{ text: string; meal: Meal; when: When } | null>(null);
+  const [pasted, setPasted] = useState<string | null>(null);
   // D69: a meal that already has entries that day starts at its latest time (once the day's logs are loaded).
   const applied = useRef(false);
   useEffect(() => {
@@ -1021,6 +1042,20 @@ export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: st
       </main>
     );
 
+  if (pasted != null && data)
+    return (
+      <ClaudePasteFlow
+        text={pasted}
+        logs={data.logs}
+        meal={carried?.meal ?? routeMeal ?? null}
+        day={day}
+        carried={carried?.when ?? null}
+        backTo="Quick estimate"
+        onBack={() => setPasted(null)}
+        onAdded={(title, m, w) => setAdded({ text: `Added ${title} to ${MEAL_LABEL[m]}${onDay(w.date)}`, meal: m, when: w })}
+      />
+    );
+
   const { nutrients, allValid } = estimateNutrients(vals);
   const ok = allValid && whenProblem(when) == null && (name.trim() !== '' || Object.keys(nutrients).length > 0);
 
@@ -1028,6 +1063,9 @@ export function EstimateScreen({ meal: routeMeal, day }: { meal?: Meal; day?: st
     <main>
       <BackBar title="Quick estimate" />
       <p className="muted small-text">For eating out: your best guess. Any number can stay blank.</p>
+      <div className="button-row label-buttons">
+        <PasteFromClaudeButton small onText={setPasted} />
+      </div>
       <section className="card">
         <label className="field">
           <span className="label">What was it?</span>

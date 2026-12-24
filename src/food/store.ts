@@ -8,7 +8,8 @@ import { dayOf } from '../logging/day';
 import { viewDay } from '../logging/when';
 import { addDays } from '../weight/weight';
 import { isoDate, isoWithOffset } from '../util/time';
-import { entryValues } from './food';
+import { CLAUDE_SOURCE, claudeFood, type ClaudeItem } from './claudeImport';
+import { entryKind, entryValues } from './food';
 import type { FoodData } from './usda';
 
 export const FOOD_EVENT = 'phred:food-changed';
@@ -78,7 +79,7 @@ export async function logFood(
       meal: input.meal,
       foodId: food.id!,
       foodName: food.name,
-      kind: food.kind,
+      kind: entryKind(food),
       ...v,
       source: 'manual',
       createdAt: stamp,
@@ -151,6 +152,61 @@ export async function logEstimate(
   })) as number;
   notify();
   return { logId, foodId: null, createdFood: false };
+}
+
+export interface ClaudeLogResult {
+  logId: number;
+  foodId: number | null;
+}
+
+/**
+ * "Paste from Claude" (D88): one normal entry per item with its own snapshot (D50), all or nothing.
+ * `save`: the item also goes to the library as a custom food.
+ */
+export async function logClaudeItems(
+  db: HealthDB,
+  picks: { item: ClaudeItem; save: boolean }[],
+  to: { meal: Meal; at: string },
+  now = new Date(),
+): Promise<ClaudeLogResult[]> {
+  const stamp = isoWithOffset(now);
+  const out = await db.transaction('rw', db.foods, db.foodLogs, async () => {
+    const results: ClaudeLogResult[] = [];
+    for (const { item, save } of picks) {
+      const foodId = save ? ((await db.foods.add({ ...newFoodRow(claudeFood(item), stamp), lastUsedAt: to.at, useCount: 1 })) as number) : null;
+      const logId = (await db.foodLogs.add({
+        date: dayOf(to.at),
+        at: to.at,
+        meal: to.meal,
+        foodId,
+        foodName: item.name,
+        kind: 'estimate',
+        amount: item.amount,
+        portionLabel: item.unit,
+        grams: item.grams,
+        factor: 1, // one serving = the whole amount (claudeFood)
+        nutrients: { ...item.nutrients },
+        source: CLAUDE_SOURCE,
+        createdAt: stamp,
+        updatedAt: stamp,
+      })) as number;
+      results.push({ logId, foodId });
+    }
+    return results;
+  });
+  notify();
+  return out;
+}
+
+/** Undo: removes the entries, and the foods they saved unless something else uses them by now. */
+export async function undoClaudeItems(db: HealthDB, results: ClaudeLogResult[]): Promise<void> {
+  await db.transaction('rw', db.foods, db.foodLogs, db.savedMeals, async () => {
+    for (const { logId, foodId } of results) {
+      if (foodId != null) await undoLogFood(db, { logId, foodId, createdFood: true });
+      else await db.foodLogs.delete(logId);
+    }
+  });
+  notify();
 }
 
 const LOGS_EVENT = 'phred:logs-changed'; // the water/caffeine screens (a linked drink's caffeine log changes too)

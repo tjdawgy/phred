@@ -312,8 +312,8 @@ describe('backup and CSV', () => {
     expect(c[1]).toBe('2026-12-16,08:00,Celsius,200,,no,');
     expect(c[2]).toBe('2026-12-17,12:30,Celsius,200,,no,Celsius Sparkling Orange');
     const f = foodLogCsv(logs, await db.foods.toArray(), caffeine).replace(/^\uFEFF/, '').split('\r\n');
-    expect(f[0].endsWith(',linked_caffeine_mg')).toBe(true);
-    expect(f[1].endsWith(',200')).toBe(true);
+    expect(f[0].endsWith(',linked_caffeine_mg,source')).toBe(true);
+    expect(f[1].endsWith(',200,manual')).toBe(true);
   });
 });
 
